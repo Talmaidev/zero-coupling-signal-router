@@ -83,14 +83,18 @@ zcsr_gl_l2d_geo_tex_face(r, tex, corners_xyz, uv_st, tint_rgba,
 - 世界：X 东、Y 南、Z 上；地面 z=0；一切几何、光源、遮挡体用世界单位。
 - **G-buffer Position 必须是世界 XYZ**（VS varying 插值直传）。禁止用
   `gl_FragCoord` 反推——那会丢 z（本项目曾因此整层方向错误）。
-- 投影（唯一权威 = `zcsr_camera.height_shear`，任何 shader 禁止写死）：
+- 投影参数权威（CURRENT）：k=`height_shear`、PPU=`ppu`、center=`cam.cx/cy`
+  归 `zcsr_camera`；视口 W/H 取调用时 GL viewport（渲染目标为权威）。任何
+  shader 不许写第二份剪切常量、PPU 或视口尺寸。
+- 投影公式（CURRENT 技术债；单源目标见 `docs/PROJECTION_SOURCE_CONTRACT.md`）：
   ```
   screen_x = view_w/2 + (x − cam.cx) · ppu
   screen_y = view_h/2 + ((y − cam.cy) − k·z) · ppu      k = height_shear
   ```
+  现状同式手写三处重复（camera.c CPU、geo VS、testmain 镜像），由 ctest
+  `light2d_math` 断言守一致；TARGET(CONTRACT)=`.proj` 受限语法单源生成 C/GLSL。
   0 = 纯俯视；0.5 = 当前 2.5D 调试观感。这是**游戏剪切投影**，
-  不是真实斜俯视相机（地面 y 无 cosθ 压缩）。视口尺寸取调用时
-  GL viewport（渲染目标为权威）。
+  不是真实斜俯视相机（地面 y 无 cosθ 压缩）。
 - 面角点：`corners_xyz[12]` 边界顺序 4 点，拆 (0,1,2)+(0,2,3) 两个三角形；
   v1 只承诺简单凸平面四边形。`normal_xyz` 为世界轴法线。
 - **Normal 编码与实际支持范围**：FS 写 `n*0.5+0.5`；光照 shader 解码只读
@@ -161,7 +165,7 @@ LOW 档回退（调试级色块）。
 （D2：Normal.z 写而不读）；ray 阴影路径忽略遮挡体 factor/distance/reverse/
 self（G1）；sprite/instance 管线直接进 G-buffer（单输出 shader，需另建
 入口）；自动 alpha→遮挡体；图集/动画/Tilemap。缺陷登记：D1 已修复
-（height_shear 单源化）、D2/D3、G1 仍开放。
+（height_shear 参数单源化）、D2/D3、G1 仍开放。
 
 ## 8. 如何验证接入成功（工程教训）
 

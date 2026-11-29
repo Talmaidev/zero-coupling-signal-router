@@ -30,13 +30,17 @@
 
 ## 2. 管线 B：相机与坐标投影
 
-- 唯一权威：`zcsr_camera`（include/zcsr/camera.h，modules/camera/camera.c）。
-  字段 center_x/center_y/px_per_unit/view_w/view_h/height_shear。
+- 参数唯一权威：`zcsr_camera`（include/zcsr/camera.h，modules/camera/camera.c）。
+  字段 center_x/center_y/px_per_unit/view_w/view_h/height_shear。投影公式的
+  实现归属与单源目标见 `PROJECTION_SOURCE_CONTRACT.md`（现状三处重复，见下条）。
 - 投影（CURRENT，camera.c world_to_px + geo VS + testmain project 镜像）：
   ```
   px = (x − cx)·ppu + W/2
   py = (y − cy − k·z)·ppu + H/2
   ```
+  现状=三处手写同式重复（技术债）；TARGET(CONTRACT)：`.proj` 受限语法单源生成
+  C/GLSL，camera.c 符号名保留为生成产物入口，testmain `project()` 降为测试侧
+  镜像，详见 `PROJECTION_SOURCE_CONTRACT.md`。
 - 消费方与 uniform 更新责任：
   - geo 两个 program：`geo_begin` 每帧重设 u_cam/u_ppu/u_k/u_view
     （视口取实时 GL_VIEWPORT）——**begin 时相机快照生效一帧**，
@@ -47,8 +51,9 @@
   - sprite.c 用 world_to_px（wz=0）——普通精灵在地面，与 geo 共享同一
     公式与同一相机实例；**精灵不带高度**（带高度精灵是未来需求）。
 - 逆变换：`px_to_world` 恒为地面 z=0 反投影（鼠标语义，Math Model §3.3）。
-- 无重复实现的风险点：testmain 的 `project()` 是 LOW 调试路径的宿主镜像，
-  与 camera.c 公式逐项一致（test_light2d_math 断言覆盖）。
+- 重复实现点（CURRENT 技术债）：testmain 的 `project()` 是 LOW 调试路径的宿主镜像，
+  与 camera.c 公式逐项一致（test_light2d_math 断言覆盖）；目标降级为测试侧镜像，
+  由生成表驱动比对，见 `PROJECTION_SOURCE_CONTRACT.md` 与风险矩阵 R7。
 
 ## 3. 管线 C：平色几何输入
 
@@ -269,8 +274,9 @@ flowchart TD
   CAMC -.-> SPRC
 ```
 
-- 唯一权威数据源：相机=cam 实例；k=height_shear 字段；alpha 阈值=
-  geo_tex_fs:92 一处；遮挡体=ctx 注册表。
+- 参数唯一权威数据源：相机=cam 实例；k=height_shear 字段；alpha 阈值=
+  geo_tex_fs:92 一处；遮挡体=ctx 注册表。投影公式实现的单源目标见
+  `PROJECTION_SOURCE_CONTRACT.md`。
 - 直接改 GL 状态的模块：glrender_l2d_geo.c（表见 INTEGRATION §6）、
   glrender_light2d_ext.c（管线内部配对）、testmain dbg 窗格（自恢复）。
 - 测试程序不得成为模块依赖：camera/sprite 直编进 exe 的现状是历史
@@ -286,7 +292,7 @@ flowchart TD
 | R4 | P2 | 测试覆盖 | light2d 视觉路径无自动断言（D3 部分缓解：数学 ctest 29 项检查；视觉仍靠探针） | 回归保护 | ctest 23 项 | 回归 | 已加 test_light2d_math；视觉探针流程固化 | ✅部分 |
 | R5 | P2 | ext.c parallel 光分支 | 平行光从未有场景运行 [已声明未确认] | 证据分级要求 | 源码在/无运行证据 | 平行光用户 | 等真实需求+场景 | 登记 |
 | R6 | P2 | light2d.c LOW 档 | LOW=加法色斑/调试色块，非完整光照 | 契约注明"调试级" | 源码 | LOW 用户 | 维持；宿主用 HIGH | 登记 |
-| R7 | P3 | testmain project() | LOW 镜像投影与 camera.c 公式重复实现 | 单一权威原则 | test_light2d_math 断言两侧一致 | 维护成本 | 相机无 lib 前维持；建 lib 时收敛 | 登记 |
+| R7 | P3 | testmain project()（连同 camera.c CPU 版、geo VS，现状三处重复） | LOW 镜像投影与 camera.c 公式重复实现 | 公式单源原则（参数权威=zcsr_camera，见 §2） | test_light2d_math 断言两侧一致 | 维护成本 | 现状三处重复=技术债，维持待收敛；TARGET(CONTRACT)=`.proj` 单源生成 C/GLSL，testmain 降为测试侧镜像，见 `PROJECTION_SOURCE_CONTRACT.md` | 登记 |
 | R8 | P3 | 排序 | 无深度附件，painter order 责任在宿主，q 键仅参考 | INTEGRATION §4 已注明 | 源码（FBO 无深度附件） | 复杂遮挡场景 | 等宿主需求 | 登记 |
 | R9 | P3 | light2d.c 2D 掩码路径 | mask 路径（含 5-tap/属性）运行过但无独立视觉验证记录 | 证据分级 | gain A/B 间接 | 默认路径用户 | 需要时补场景 | 登记 |
 

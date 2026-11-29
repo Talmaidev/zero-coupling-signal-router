@@ -119,11 +119,17 @@
   证据：`include/zcsr/camera.h:3-11`；`LIGHT2D_INTEGRATION.md` §4。
 - [FROZEN] PPU = `px_per_unit`（像素/世界单位），zoom 钳位 [8, 1024]。
   证据：`camera.c:37-39`（`set_zoom` clamp）；头文件 `camera.h:23`。
-- [FROZEN] `height_shear` k 是唯一权威剪切常量，任何 shader 不许写第二份。
-  证据：`camera.h:8-9`；geo VS 从 uniform `u_k` 取（`glrender_l2d_geo.c:23,29`），无硬编码。
-- [FROZEN] 投影公式三处一致（camera.c / geo VS / testmain 镜像），由 ctest 29 断言守着：
-  `px = (x-cx)*ppu + W/2`；`py = (y-cy - k*z)*ppu + H/2`。
-  证据：`camera.c:55-59`；`glrender_l2d_geo.c:28-30`；`tests/test_light2d_math.c`。
+- [FROZEN] 参数权威：`height_shear` k 由 `zcsr_camera` 持有，是唯一权威剪切参数，
+  任何 shader 不许写第二份剪切常量。证据：`camera.h:8-9`；geo VS 从 uniform `u_k`
+  取（`glrender_l2d_geo.c:23,29`），无硬编码。公式实现的单源目标（现状三处手写
+  重复）见 `docs/PROJECTION_SOURCE_CONTRACT.md`；本条冻结的是参数归属，不改公式
+  实现口径。
+- [FROZEN] 投影公式现状三处手写一致（camera.c / geo VS / testmain 镜像），由 ctest
+  29 断言守着：`px = (x-cx)*ppu + W/2`；`py = (y-cy - k*z)*ppu + H/2`。三处重复
+  是 CURRENT 技术债；TARGET(CONTRACT) 为 `.proj` 单源生成 C/GLSL，见
+  `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：`camera.c:55-59`；
+  `glrender_l2d_geo.c:28-30`；`tests/test_light2d_math.c`。本条冻结的是公式形态与
+  当前一致性，不冻结三处重复这一实现方式。
 - [FROZEN] 屏幕坐标 y-down。证据：`camera.h:5`；VS 输出 `1.0 - sy/view_h*2.0`（`glrender_l2d_geo.c:30`）。
 - [FROZEN] 逆变换 `px_to_world` 恒为地面 z=0 反投影；灯高不来自鼠标，独立设置。
   证据：`camera.h:31-34`；`camera.c:63-74`。已知高度 z 的通用逆变换公式见 `LIGHT2D_MATH_MODEL.md` §1.3。
@@ -410,7 +416,8 @@
 ## 10. 跨模块交界（谁负责哪层换算，不许重复）
 
 - 局部 → 世界：宿主/适配层负责（pivot/scale/rotate 全在这一层做完），提交世界角点。证据：§3 FROZEN 条。
-- 世界 → 屏幕：唯一权威 `zcsr_camera` + `height_shear`；geo VS 经 u_k/u_ppu 同式。证据：§2。
+- 世界 → 屏幕：参数权威 = `zcsr_camera` + `height_shear`；geo VS 经 u_k/u_ppu 同式。
+  公式实现现状三处重复，单源目标见 `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：§2。
 - UV ↔ 翻转/图集：图集 region 是归一化子矩形，uv 直接交给 FS；翻转靠宿主改 uv 角点顺序，引擎不做。
   证据：`gl_render_l2d_geo.c:415-416` 直接透传 uv_st。
 - 法线空间：当前只在世界空间；局部→世界法线变换、切线空间都没有。证据：§4。

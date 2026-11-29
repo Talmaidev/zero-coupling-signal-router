@@ -92,6 +92,10 @@ Shader text does not travel in the bundle. A carrier is compiled only when its
 `ZCSR_SPACE_ENABLE_<id>` CMake gate is ON; a disabled carrier is absent, and a
 host that needs it must fail closed rather than silently using a fallback shader.
 
+The projection formula itself (forward/inverse arithmetic) is owned by a
+separate contract, `docs/PROJECTION_SOURCE_CONTRACT.md`; a space bundle carries
+ids and invariants only, never formula text.
+
 `pipeline_needs` contains at least:
 
 - `needs_depth`: the path must have a depth attachment and per-fragment depth.

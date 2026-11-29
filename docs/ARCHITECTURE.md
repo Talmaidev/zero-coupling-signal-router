@@ -34,6 +34,36 @@ source and pipeline declaration. The engine does not claim a depth-correct 3D
 orthographic or perspective scene renderer until those attachments and a pixel
 gate exist; the 3D ortho projected-quad path is painter-order.
 
+## Contract documents and ownership
+
+Each contract document owns one axis and does not restate the others. When two
+documents look like they disagree, the axis each owns decides, not the wording.
+
+| document | axis it owns | state |
+|---|---|---|
+| `docs/SPACE_CONTRACT.md` | projection-space classification, bundle fields, fail-closed rules | vocabulary is CURRENT; `zcsr_space_bundle` is a target name, no C type yet |
+| `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2.5D height-shear formula lives: single source, `.proj` restricted grammar, CPU↔GPU error criteria, per-artifact build gating | three hand-written copies are CURRENT debt; `.proj`, parser, codegen and gating are TARGET / UNIMPLEMENTED |
+| `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
+| `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |
+| `docs/ADMISSION_CONTRACT.md` | `func_id` ABI, registry shape (compile-time table, no dynamic loading), how external implementations are compiled in, their zero-heap boundary, L1/L2/L3 criteria, tool ownership | TARGET; `impl_registry.h`, id table and admission runner are UNIMPLEMENTED |
+| `docs/ARCHITECTURE.md` (this file) | zero-heap, zero-coupling, backends, thread model, and this index | CURRENT |
+
+Three rules follow from that table:
+
+- **Parameter authority is not formula authority.** `zcsr_camera` and the live
+  `GL_VIEWPORT` own the numbers; `PROJECTION_SOURCE_CONTRACT.md` owns where the
+  arithmetic is implemented.
+- **Determinism is not admission.** `DETERMINISM.md` owns which pixel domain is
+  compared and under which platform tier; `ADMISSION_CONTRACT.md` owns the
+  level names, epsilons and pass criteria. L3 never means "cross-platform
+  bit-exact".
+- **A space bundle is not the formula.** A bundle carries ids and invariants;
+  it never carries shader text or a second formula.
+
+Status labels used across those documents: `CURRENT` (verified in this tree),
+`TARGET(CONTRACT)` (committed target, not yet proven), `UNIMPLEMENTED` (absent
+from this tree and must not be cited as shipped).
+
 ## Zero-Heap Policy
 
 **Definition:** zcsr's own code does not call `malloc`, `free`, `calloc`, or `realloc`.

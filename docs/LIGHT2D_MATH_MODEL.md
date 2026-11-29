@@ -17,16 +17,23 @@ X 东、Y 南、Z 上；地面 z=0。几何角点、G-buffer Position、光源�
 遮挡体全部同一世界系（gl_render_l2d_geo.h、light2d.h 注释；测试：
 test_light2d_math 地面往返）。
 
-### 1.2 Height-shear 投影 【CURRENT】
+### 1.2 Height-shear 投影 【CURRENT；单源目标见 PROJECTION_SOURCE_CONTRACT.md】
 ```
 s_x = W/2 + (x − c_x)·p
 s_y = H/2 + ((y − c_y) − k·z)·p
 ```
-- 实现：camera.c `world_to_px`；geo VS（同式，k 经 u_k uniform）；
-  testmain `project()` 镜像（LOW 路径）。三处一致由 test_light2d_math
-  断言（投影往返、k-shift 定律：`ay − by = Δk·z·ppu`，k 增大→屏幕上移）。
-- k 唯一权威 = `zcsr_camera.height_shear`（camera.h）；shader 内无剪切
-  常量（grep 核对：geo shader 的 0.5 仅为视口居中与法线编码）。
+- 实现现状（CURRENT，技术债）：同式手写三处——camera.c
+  `world_to_px`/`px_to_world`（CPU）；geo VS（同式，k 经 u_k uniform 重写）；
+  testmain `project()` 镜像（LOW 路径）。三处一致由 test_light2d_math 断言守着
+  （投影往返、k-shift 定律：`ay − by = Δk·z·ppu`，k 增大→屏幕上移）。
+  **TARGET(CONTRACT)**：公式由 `.proj` 受限语法单源生成 C 与 GLSL；camera.c
+  符号名保留为生成产物的稳定入口（保留入口、替换实现），geo VS 与 2D shader
+  映射来自同一生成物；testmain `project()` 降级为测试侧镜像，由生成表驱动的
+  断言比对。契约全文：`docs/PROJECTION_SOURCE_CONTRACT.md`。
+- 参数权威（CURRENT）：k = `zcsr_camera.height_shear`（camera.h），PPU、视口
+  同理归相机与调用时 GL_VIEWPORT；shader 内无剪切常量（grep 核对：geo shader
+  的 0.5 仅为视口居中与法线编码）。本节"唯一权威"只指参数，不指公式实现；
+  公式单源归属见上条新契约。
 - 视口 W/H 取调用时 GL_VIEWPORT（geo_begin :284）——渲染目标为权威，
   相机 view 字段仅咨询。
 - p（PPU）来自相机，任何模块不硬编码（基线调试值 96）。
@@ -200,9 +207,12 @@ x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化�
 | 光累积 | G-buffer+光 | 光缓冲 RGBA16F | ext.c light program | emit 失败=false |
 | 合成 | 光缓冲+G0+G3 | RGBA16F 线性 frame（present 再 LUT encode） | ext.c deferred/bloom FS | 目标绑定失败=false |
 
-Light2D 2.5D 路径的唯一权威：投影/逆变换/往返→本文 §1 + camera.h；alpha→§3.1
-+ geo 头注释；遮挡语义→§5.2 + light2d.h。其他文档引用不复制。四类 projection
-space（含 3D ortho / perspective）不在这条 Light2D 公式链内，见 `SPACE_CONTRACT.md`。
+Light2D 2.5D 路径的参数权威：相机参数（center/PPU/height_shear）→本文 §1 +
+camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。投影/逆变换公式的
+实现归属：现状三处重复（§1.2，技术债），单源目标见
+`PROJECTION_SOURCE_CONTRACT.md`；"唯一权威"在此只用于参数。其他文档引用不复制。
+四类 projection space（含 3D ortho / perspective）不在这条 Light2D 公式链内，
+见 `SPACE_CONTRACT.md`。
 
 ## 7. 验证矩阵（项目→不变量→方式）
 
@@ -246,7 +256,8 @@ space（含 3D ortho / perspective）不在这条 Light2D 公式链内，见 `SP
 
 ## 8. 完成标准自查（对应补充令 §十二）
 
-1. 世界→屏幕：§1.2（三处实现一致，ctest 断言）。
+1. 世界→屏幕：§1.2（现状三处重复实现，ctest 断言守一致；目标单源=.proj 生成
+   C/GLSL，testmain 镜像为测试侧校验，见 PROJECTION_SOURCE_CONTRACT.md）。
 2. 几何→四附件：§2.2 生产者/消费者表。
 3. Normal 支持域：§2.3（朝上+轴对齐；斜面=PROPOSED 触发条件）。
 4. 线性化点：§3.2（几何提交边界唯一解码，G0 RGBA16F 线性）；输出编码：合成 FS 的
@@ -257,5 +268,5 @@ space（含 3D ortho / perspective）不在这条 Light2D 公式链内，见 `SP
 8. 改任意管线后的回归矩阵：PIPELINE_MAP §14 + INTEGRATION §8 +
    本文 §7。
 9. 证据分级已逐项标注（CURRENT/PROPOSED/UNSUPPORTED/未验证）。
-10. 宿主接入不可变约定：世界系、height_shear 单源、G-buffer 四通道、
+10. 宿主接入不可变约定：世界系、height_shear 参数单源、G-buffer 四通道、
     alpha-cutout 阈值、painter 排序责任、地面鼠标反投影。

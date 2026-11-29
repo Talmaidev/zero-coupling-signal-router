@@ -517,6 +517,9 @@ Benchmark coverage：
 | `docs/API_REFERENCE.md` | contract header index 与 API rules |
 | `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract；默认 2.5D space |
 | `docs/SPACE_CONTRACT.md` | 四类 projection space、bundle 字段、实现状态与 fail-closed 规则 |
+| `docs/PROJECTION_SOURCE_CONTRACT.md` | 投影公式单源、`.proj` 受限语法、CPU↔GPU 误差判据、按产物门控 |
+| `docs/DETERMINISM.md` | 时间所有权、帧哈希域（linear/encoded、scene/UI）、headless 语料范围、跨平台比较分层 |
+| `docs/ADMISSION_CONTRACT.md` | `func_id` ABI、编译期注册表、外部实现编入、零堆边界、L1/L2/L3 与工具归属 |
 | `docs/COLOR_LIGHT_SHADOW_CONTRACT.md` | color / light / shadow cross-module contract |
 | `docs/LIGHT2D_MATH_MODEL.md` | Light2D math |
 | `docs/LIGHT2D_INTEGRATION.md` | Light2D integration |
