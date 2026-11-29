@@ -15,7 +15,7 @@
 typedef struct {
     int            width;
     int            height;
-    const uint8_t* rgba; /* 8-bit RGBA, cache-owned (do not free) */
+    const uint8_t* rgba; /* 8-bit RGBA; caller-owned (do not free) */
 } zcsr_texture;
 
 /* Texture encodings are explicit because one RGBA8 byte pattern can mean

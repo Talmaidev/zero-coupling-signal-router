@@ -2,7 +2,8 @@
 
 封版版本：Q5（2026-10-26）；加固增量 v1.1（2026-10-26，见 §7 R1 与 §8）。
 范围：平色 + 纹理几何进入 G-buffer、世界坐标契约、
-共享相机高度剪切投影、逐像素射线阴影、延迟合成。
+共享相机高度剪切投影、逐像素射线阴影、延迟合成。这里的投影仅指 Light2D 的
+2.5D height-shear 路径；四类 projection space 的边界见 `SPACE_CONTRACT.md`。
 **这不是完整的游戏 Sprite/Tilemap 管线**—— sprite 管线集成、半透明混合、
 emissive 纹理等明确不支持（见"能力与限制"）。
 维护者文档：`LIGHT2D_PIPELINE_MAP.md`（结构/风险）；数学基准：

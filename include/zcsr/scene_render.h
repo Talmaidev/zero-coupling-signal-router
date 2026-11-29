@@ -1,7 +1,7 @@
 #ifndef ZCSR_SCENE_RENDER_H
 #define ZCSR_SCENE_RENDER_H
 
-/* 2.5D scene render bridge.
+/* Scene render bridge for projected quads.
  *
  * Converts zcsr_scene entities into two explicit submission forms:
  *   - zcsr_gl_instance rectangles in stable scene order (fast rectangle path);

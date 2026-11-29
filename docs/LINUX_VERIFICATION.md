@@ -76,18 +76,18 @@ Mesa llvmpipe 补充构建与真实回读。Windows 侧的 Intel Arc B580/WGL �
 ## 复现命令
 
 ```sh
-# X11 完整构建与测试
-cmake -S . -B build_linux_x11 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+# X11 完整构建与测试（构建树在源码外）
+cmake -S . -B /home/chen/zcsr-builds/zero-coupling-signal-router/linux-x11 -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DZCSR_LINUX_WINDOW_BACKEND=x11 -DZCSR_ENABLE_BOX2D=OFF
-cmake --build build_linux_x11 -j
+cmake --build /home/chen/zcsr-builds/zero-coupling-signal-router/linux-x11 -j
 xvfb-run -a -s '-screen 0 1280x720x24 +extension RANDR' \
-  ctest --test-dir build_linux_x11 --output-on-failure
+  ctest --test-dir /home/chen/zcsr-builds/zero-coupling-signal-router/linux-x11 --output-on-failure
 
 # 原生 Wayland/EGL（先启动 Weston headless）
 XDG_RUNTIME_DIR=/run/user/1234 weston --backend=headless-backend.so \
   --socket=zcsr-wayland --idle-time=0 --no-config
 XDG_RUNTIME_DIR=/run/user/1234 WAYLAND_DISPLAY=zcsr-wayland \
-  ctest --test-dir build_linux_wayland --output-on-failure
+  ctest --test-dir /home/chen/zcsr-builds/zero-coupling-signal-router/linux-wayland --output-on-failure
 
 # PipeWire（null sink）
 XDG_RUNTIME_DIR=/tmp/pw-run pipewire &

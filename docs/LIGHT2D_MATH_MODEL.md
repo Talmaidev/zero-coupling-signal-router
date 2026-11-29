@@ -1,6 +1,7 @@
 # LIGHT2D_MATH_MODEL.md — 数学与设计基准（证据分级）
 
-回答"坐标、投影、材质、光照、阴影的统一数学约定是什么、证据是什么"。
+回答"Light2D 这条 2.5D 路径的坐标、投影、材质、光照、阴影统一数学约定是什么、证据是什么"。
+这里的“统一”不覆盖 3D orthographic 或 perspective；四类 projection space 的定义与实现状态见 `SPACE_CONTRACT.md`。
 接入文档=LIGHT2D_INTEGRATION.md，结构地图=LIGHT2D_PIPELINE_MAP.md。
 
 证据等级：**CURRENT**=当前源码核实的实际行为；**CONTRACT**=公开接口/文档
@@ -199,8 +200,9 @@ x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化�
 | 光累积 | G-buffer+光 | 光缓冲 RGBA16F | ext.c light program | emit 失败=false |
 | 合成 | 光缓冲+G0+G3 | RGBA16F 线性 frame（present 再 LUT encode） | ext.c deferred/bloom FS | 目标绑定失败=false |
 
-同一约定唯一权威：投影/逆变换/往返→本文 §1 + camera.h；alpha→§3.1
-+ geo 头注释；遮挡语义→§5.2 + light2d.h。其他文档引用不复制。
+Light2D 2.5D 路径的唯一权威：投影/逆变换/往返→本文 §1 + camera.h；alpha→§3.1
++ geo 头注释；遮挡语义→§5.2 + light2d.h。其他文档引用不复制。四类 projection
+space（含 3D ortho / perspective）不在这条 Light2D 公式链内，见 `SPACE_CONTRACT.md`。
 
 ## 7. 验证矩阵（项目→不变量→方式）
 

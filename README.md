@@ -1,6 +1,6 @@
 # ZCSR
 
-ZCSR 是一个 C11 **2.5D engine library**：static libraries + contract headers。它不是可运行的游戏，也不持有 window。
+ZCSR 是一个 C11 **2.5D-first engine library with explicit projection-space contracts**：static libraries + contract headers。它不是可运行的游戏，也不持有 window。2D/2.5D 是当前默认已接通的渲染空间；3D orthographic 提供 camera math，并接入 `scene_render` 的 projected-quad path；perspective 只提供 CPU point/billboard 投影，不是 perspective scene。完整状态见 `docs/SPACE_CONTRACT.md`。
 
 ## Layers
 
@@ -22,9 +22,23 @@ ZCSR 是一个 C11 **2.5D engine library**：static libraries + contract headers
 | `engine library` | 本仓库的 C11 static libraries 与 contract headers；不持有 window |
 | `runtime host` | window、surface、main loop 的唯一 owner |
 | `editor workspace` | 由 runtime host 承载的 authoring UI |
-| `2.5D scene` | orthographic camera 下的 2D projected quad，不是 3D model scene |
+| `2.5D scene` | 默认 2.5D space 下的 2D projected quad；同一 `zcsr_scene` entity list 也可由 3D ortho camera 投影为 quad，但不是 3D model scene |
+| `projection space` | 一类投影代数与其 CPU/GPU/不变量/管线需求的 bundle；不是单个 camera 参数。四类空间与当前实现状态见 `docs/SPACE_CONTRACT.md` |
 | `quad` | 一个带 UV 与 tint 的四角 screen polygon |
 | `layer` | 显式 draw group，不是 painter depth |
+
+## Projection spaces
+
+`camera`、`scene_camera`、`camera3d` 是数学契约，不是渲染器。当前状态：
+
+| space | module | renderer status |
+|---|---|---|
+| 2D orthographic | `zcsr_camera`，`height_shear = 0` | shipped as the k=0 degeneration of the same 2.5D camera path |
+| 2.5D height-shear | `zcsr_camera`，`height_shear != 0` | shipped，2.5D path |
+| 3D orthographic | `zcsr_scene_camera` | camera math + `scene_render` projected-quad path + editor authoring；无 depth-correct scene raster |
+| perspective | `zcsr_camera3d` | CPU point/billboard only；不是 perspective scene |
+
+空间的 bundle 目标契约（字段、代数不变量和 fail-closed 规则）以 `docs/SPACE_CONTRACT.md` 为准；当前树还没有 `zcsr_space_bundle` C 类型，`RENDER2D_CONTRACT.md` 只冻结默认 2.5D 渲染空间，不否定其它 space bundle。
 
 ## Modules
 
@@ -348,7 +362,7 @@ Plain path：
 zcsr_gl_draw_instances_plain(renderer, texture, records, 65535);
 ```
 
-`zcsr_scene_camera` 与 `camera3d` 只做 projection math，不持有 GL。`glrender` 不读取 scene document，只接收 record array。
+`zcsr_scene_camera` 与 `camera3d` 只做 projection math，不持有 GL；两者都没有 depth/sort/clip 管线声明，不能单独当作完整 space：前者是 3D orthographic camera math，后者是 CPU point/billboard perspective utility。`glrender` 不读取 scene document，只接收 record array。空间状态与 fail-closed 规则见 `docs/SPACE_CONTRACT.md`。
 
 ## Build options
 
@@ -365,17 +379,17 @@ zcsr_gl_draw_instances_plain(renderer, texture, records, 65535);
 Windows：
 
 ```
-cmake -S . -B ..\zcsr-build\win-msvc -G "Visual Studio 18 2026" -A x64
-cmake --build ..\zcsr-build\win-msvc --config Release
-ctest --test-dir ..\zcsr-build\win-msvc -C Release --output-on-failure
+cmake -S . -B ..\..\build\zcsr\zero-coupling-signal-router\win-msvc -G "Visual Studio 18 2026" -A x64
+cmake --build ..\..\build\zcsr\zero-coupling-signal-router\win-msvc --config Release
+ctest --test-dir ..\..\build\zcsr\zero-coupling-signal-router\win-msvc -C Release --output-on-failure
 ```
 
 Linux：
 
 ```
-cmake -S . -B ../zcsr-build/linux-gcc -DCMAKE_BUILD_TYPE=Release
-cmake --build ../zcsr-build/linux-gcc -j
-ctest --test-dir ../zcsr-build/linux-gcc --output-on-failure
+cmake -S . -B /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc -DCMAKE_BUILD_TYPE=Release
+cmake --build /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc -j
+ctest --test-dir /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc --output-on-failure
 ```
 
 Linux backend dependencies：X11/GLX 需要 `libx11-dev`、`libgl1-mesa-dev`，`libxrandr-dev` 可选；`inputext_x11` 需要 `libxtst-dev`；Wayland/EGL 需要 `wayland-client`、`wayland-scanner`、`wayland-protocols`、`libxkbcommon-dev`、`libegl1-mesa-dev`；audio 可选 `libpipewire-0.3-dev` + `libspa-0.2-dev` 或 `libasound2-dev`。
@@ -499,7 +513,8 @@ Benchmark coverage：
 |---|---|
 | `docs/ARCHITECTURE.md` | zero-heap、zero-coupling、platform / audio / input backend 与 thread model |
 | `docs/API_REFERENCE.md` | contract header index 与 API rules |
-| `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract |
+| `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract；默认 2.5D space |
+| `docs/SPACE_CONTRACT.md` | 四类 projection space、bundle 字段、实现状态与 fail-closed 规则 |
 | `docs/COLOR_LIGHT_SHADOW_CONTRACT.md` | color / light / shadow cross-module contract |
 | `docs/LIGHT2D_MATH_MODEL.md` | Light2D math |
 | `docs/LIGHT2D_INTEGRATION.md` | Light2D integration |

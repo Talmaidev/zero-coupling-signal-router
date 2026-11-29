@@ -4,7 +4,7 @@
 `LIGHT2D_MATH_MODEL.md`）。所有行号对应当前工作树，
 源码改动会使行号漂移，函数名/符号优先于行号。
 
-基线：tag `light2d-baseline-v1`，commit `9ba19f4`。
+基线：tag `light2d-baseline-v1`，commit `9ba19f4`（历史结构参考）；当前行号与符号以工作树为准。
 
 ---
 

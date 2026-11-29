@@ -6,9 +6,10 @@
  * touch NO framebuffer state.
  *
  * Boundary: this is the Light2D deferred geometry phase, not a general forward
- * 2.5D scene renderer. Projection is fixed to zcsr_camera height-shear, there
+ * 2.5D Light2D geometry renderer. Projection is fixed to zcsr_camera height-shear, there
  * is no depth attachment, and the host must order faces far-to-near itself.
- * A scene quad path must be defined separately; do not overload this API.
+ * Scene submission is defined separately in scene_submit.h and reuses this
+ * geometry API for its path B; do not overload this API.
  *
  * USAGE (inside an open light2d geometry phase — after
  * zcsr_light2d_begin_geometry, before begin_lighting):

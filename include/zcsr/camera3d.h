@@ -2,16 +2,24 @@
 #define ZCSR_CAMERA3D_H
 /* Perspective camera projection utility: 3D world points -> 2D screen pixels.
  *
- * This module is a math utility. It is not a 3D renderer, not a 3D scene
- * camera and not a 3D model pipeline. It projects points and billboards for a
- * perspective effect; ZCSR scene rendering remains a 2.5D orthographic quad
- * pipeline.
+ * This module is a math utility, not a renderable space. It is not a 3D
+ * renderer, not a 3D scene camera and not a 3D model pipeline. It projects
+ * points and billboards for a perspective effect; the shipped ZCSR scene
+ * rendering is a projected-quad pipeline without a depth attachment. 2.5D is
+ * the default space, and zcsr_scene_camera adds 3D orthographic camera math for
+ * another projected-quad path; neither is a perspective scene.
+ *
+ * Status: CPU point/billboard perspective projection only. This module does not
+ * declare or satisfy needs_depth, sort_policy, or clip_policy, and it has no
+ * per-fragment depth. It must not be loaded as a perspective scene space; a
+ * host that cannot provide those pipeline requirements must fail closed. See
+ * docs/SPACE_CONTRACT.md.
  *
  * Why software: the renderer is a 2D quad batcher with no model/view/projection
  * stage, so a perspective camera cannot be expressed as a matrix upload. Instead
  * this module projects each 3D point (and each billboard's corners) itself and
  * feeds the result to the existing 2D pipeline. That keeps the renderer untouched
- * and still gives real perspective (depth scaling, off-axis vanishing points).
+ * by design; it is not evidence that a perspective scene renderer exists.
  *
  * Right-handed, camera looks down its own -Z. yaw rotates around +Y, pitch around
  * the camera's X. Angles in degrees. Zero heap, pure float math.
@@ -29,9 +37,9 @@ typedef struct {
     int   view_w, view_h;        /* viewport in pixels */
 } zcsr_camera3d;
 
-/* Canonical concept name. zcsr_camera3d is the legacy type name and remains
- * valid; new code should read this as a perspective projection camera, not a
- * 3D scene camera. */
+/* Preferred concept name. The struct tag `zcsr_camera3d` remains for source
+ * compatibility; both names mean the same CPU perspective projection utility,
+ * not a 3D scene camera. */
 typedef zcsr_camera3d zcsr_perspective_camera;
 
 void zcsr_camera3d_init(zcsr_camera3d* c, int view_w, int view_h,

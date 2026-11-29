@@ -519,11 +519,11 @@ zcsr_module(camera3d)  # software perspective camera (3D -> screen px)
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_camera3d PUBLIC m) # camera3d uses cosf/sinf/tanf/atan2f/sqrtf
 endif()
-zcsr_module(scene_camera) # 2.5D scene camera: yaw/pitch/roll/ortho + screen->ground
+zcsr_module(scene_camera) # 3D orthographic scene camera for 2.5D authoring and scene_render: yaw/pitch/roll/ortho + screen->ground
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_scene_camera PUBLIC m)
 endif()
-zcsr_module(scene)        # fixed-capacity 2.5D scene entity list + stable order
+zcsr_module(scene)        # fixed-capacity entity list for 2.5D/projected-quad scenes + stable order
 target_link_libraries(zcsr_scene PUBLIC zcsr_scene_camera)
 zcsr_module(scene_io)     # versioned .uiscene text IO shared by editor/player
 target_link_libraries(zcsr_scene_io PUBLIC zcsr_scene)

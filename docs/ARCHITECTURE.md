@@ -6,6 +6,33 @@ This repository is the engine layer. It contains independently built module libr
 
 UIM, the runtime shell, the editor and the 2.5D tools are separate repositories. They consume engine targets through CMake; the engine does not include their sources or know their product types.
 
+## Projection spaces and ownership
+
+A **projection space** is not a camera parameter and not a renderer. It is a
+bundle of four pieces: the CPU world-to-screen map, the GPU source that
+implements the same map, the invariants asserted by tests, and the pipeline
+requirements (`needs_depth`, `sort_policy`, `clip_policy`). The canonical
+definition and current status table are in `docs/SPACE_CONTRACT.md`.
+
+- `zcsr_camera` owns the 2D/2.5D height-shear math. `height_shear = 0` is the
+  2D orthographic degeneration; `height_shear != 0` is the 2.5D affine space.
+- `zcsr_scene_camera` owns 3D orthographic camera math (yaw, pitch, roll,
+  `ortho_size`). `scene_render` consumes it for projected quads and the editor
+  uses it for authoring; neither adds a depth attachment, so this is not a
+  depth-correct 3D scene rasterizer.
+- `zcsr_camera3d` owns point/billboard perspective projection. It is not a
+  perspective scene renderer and has no depth attachment.
+- `glrender` owns the render path. It consumes records, not a scene document,
+  and does not own camera selection. A space that needs depth or a different
+  sort policy must be rejected by a host that cannot satisfy those needs; do
+  not degrade silently.
+
+`RENDER2D_CONTRACT.md` freezes the default 2.5D space used by the shipped
+2D/2.5D paths. Alternate spaces are legal only as bundles with their own GPU
+source and pipeline declaration. The engine does not claim a depth-correct 3D
+orthographic or perspective scene renderer until those attachments and a pixel
+gate exist; the 3D ortho projected-quad path is painter-order.
+
 ## Zero-Heap Policy
 
 **Definition:** zcsr's own code does not call `malloc`, `free`, `calloc`, or `realloc`.

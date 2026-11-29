@@ -1,17 +1,20 @@
 # RENDER2D_CONTRACT.md — 2D 渲染基础契约
 
-基线：当前工作树（GPU-only 运行时 + 保留 CPU 后端接口）；不再引用已漂移的 `1911e3b` 行号。
-本文是 2D 渲染的唯一事实源；与 `LIGHT2D_INTEGRATION.md`、`LIGHT2D_MATH_MODEL.md`、`LIGHT2D_PIPELINE_MAP.md` 交叉引用，冲突时以本文 + 当前符号实现为准。源码位置用于核对，符号/函数名优先于行号。
+基线：当前工作树（GPU-only 运行时 + 保留 CPU 后端接口）。本文不锁定历史提交的行号；源码位置只用于核对，符号/函数名优先于行号。
+本文是 **2D 渲染通道、颜色空间与 G-buffer 的唯一事实源**；投影 space 的分类、bundle 和实现状态以 `docs/SPACE_CONTRACT.md` 为准。与 `LIGHT2D_INTEGRATION.md`、`LIGHT2D_MATH_MODEL.md`、`LIGHT2D_PIPELINE_MAP.md` 交叉引用，冲突时以本文 + 当前符号实现为准。
 
 状态标签（每条必须挂一个）：
 
 - FROZEN：已有实现与公开承诺一致，改它要动基线，不许顺手改。
+- CONTRACT：公开接口/文档承诺；必须用符号或测试证明，不表示已经跑过。
+- CURRENT：当前主干行为；有实现、有测试，但没有冻结为不可改的跨模块承诺。
 - CURRENT-LIMITED：行为明确但能力有限，限制写在同一条里。
 - PROPOSED：为后续 Sprite/Tilemap/材质接入建议的目标规范，**现在没有实现**。
+- RETIRED：曾经存在、已从当前树移除；保留条目只为解释历史名称，不得当作可用 API。
 - UNSUPPORTED：当前明确不支持，别当有。
 - UNKNOWN：源码/调用方/文档不足以判定，先挂着，不猜。
 
-行号对应 `1911e3b` 工作树；源码改动会漂移，符号/函数名优先于行号。
+行号仅用于快速定位；源码改动会漂移，符号/函数名优先于行号。
 
 ---
 
@@ -137,7 +140,7 @@
 - [FROZEN] 现有 GL 精灵带显式高度入口：`zcsr_sprite_draw_at_height`；
   `zcsr_sprite_draw` 是它的 `ground_z = 0` 兼容包装，lit 路径用同名 `ground_z`。
   证据：`sprite.c`、`sprite.h`。
-- [UNSUPPORTED] 相机旋转、透视、矩阵栈——camera.h 明说 "No rotation, no perspective, no matrices"。
+- [UNSUPPORTED] `zcsr_camera` 不提供相机旋转、透视或矩阵栈；camera.h 明说 "No rotation, no perspective, no matrices"。这是 **camera 模块本身的边界**，不是引擎没有 3D 数学：`zcsr_scene_camera` 提供 yaw/pitch/roll + ortho 的 3D 正交投影，`zcsr_camera3d` 提供 CPU point/billboard 透视投影；两者都不被这条 2D 渲染契约当作已接通的 scene space，状态见 `docs/SPACE_CONTRACT.md`。
   证据：`camera.h:4`。
 
 ---
@@ -302,8 +305,7 @@
   证据：`gl_render_l2d_geo.h:67-69`；`LIGHT2D_INTEGRATION.md` §3。
 - [FROZEN] 无效句柄（0 或已销毁）→ `tex_face` 在任何 GL 调用前返回 false，无崩溃无副作用。
   证据：`glrender_l2d_geo.c:393-394`（`zcsr_gl_find_tex` 返回 NULL/0 → false）。
-- [FROZEN] CPU 侧资源缓存：`zcsr_texture_cache` 按 PNG 路径去重，同路径返回同一 `zcsr_texture*`。
-  证据：`include/zcsr/texture.h:17-19`。注意这是 CPU 图像缓存，不是 GPU 纹理去重。
+- [RETIRED] CPU 侧 PNG 路径缓存 `zcsr_texture_cache` / `zcsr_texture_load` 已随 `modules/render` 删除；`include/zcsr/texture.h` 现在只保留 `zcsr_texture` 这个源兼容的 CPU 像素描述，不再提供按路径去重的缓存。运行时纹理走 `zcsr_gl_texture` 句柄。
 - [FROZEN] 子区域上传 `zcsr_gl_texture_upload_region`（公开头文件 `gl_render.h:191-195` 有声明，
   旧 API 摘要漏列，以头文件为准）。实际 GL 状态行为（`glrender_sprite.c:246-252`）：
   上传前 `glPixelStorei(GL_UNPACK_ALIGNMENT, 1)`、`GL_UNPACK_ROW_LENGTH = src_stride/4`；
@@ -515,14 +517,16 @@ UNKNOWN 两项（负 scale 镜像、像素对齐）源码无证据，未猜。
 
 ### 14.1 三层定义
 
-- **CORE（定死，游戏不可改）**：跨模块共同规则。游戏换个值可以，换公式不行。
+- **CORE（定死，游戏不可改）**：跨模块共同规则。默认 2.5D space 内换个值可以，换公式不行；换 space 必须走 `docs/SPACE_CONTRACT.md` 的 bundle，不得静默替换。
 - **MODULE-CFG（游戏可调旋钮）**：现有公开 API 已经暴露的参数。改值不改规则。
 - **ADAPTER（宿主自己负责）**：把游戏对象换算成引擎认识的数据。引擎不替你做这步。
 
 ### 14.2 CORE 冻结清单（5 条，游戏不可改）
 
-1. 世界系 + 唯一投影公式：X 东/Y 南/Z 上、`zcsr_camera` 活指针、PPU、height_shear、
-   viewport 取 GL viewport。证据：§2。
+1. 默认 2.5D space 的唯一投影公式：X 东/Y 南/Z 上、`zcsr_camera` 活指针、PPU、height_shear、
+   viewport 取 GL viewport。证据：§2。此条冻结的是 **默认 2.5D 渲染路径**；alternate
+   space 必须作为 bundle 携带自己的 GPU source 与 `needs_depth / sort_policy / clip_policy`，
+   宿主不满足时 fail-closed，不得复用本公式静默降级。四类 space 的边界见 `docs/SPACE_CONTRACT.md`。
 2. G-buffer 四附件布局：G0 RGBA16F 线性 albedo / G1 RGBA16F 世界XYZ /
    G2 RGBA8 编码法线 / G3 RGBA16F emissive + 清屏值。证据：§7。
 3. 帧序与 GL 状态配对：begin_geometry→geo→begin_lighting→add_light→end_lighting→HUD；
