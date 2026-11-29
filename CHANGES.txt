@@ -8,7 +8,10 @@ Text/comment audit across the five repositories
   input_android, input_keymap and version.
 - Added docs/SPACE_CONTRACT.md: four projection-space classes, current
   implementation status, bundle fields and fail-closed rule. README and
-  ARCHITECTURE now distinguish camera math from a renderable space.
+  ARCHITECTURE now distinguish camera math from a renderable space. The target
+  bundle separates CPU math from the GPU carrier, uses a three-entry cpu_map,
+  a z_semantics bitmask, a test-side invariant_set_id and a CMake-gated
+  gpu_source_id instead of embedding shader text.
 - Comment audit: scene_camera, scene_render, camera3d, scene and
   gl_render_l2d_geo now state the 3D-ortho projected-quad path and the
   2.5D height-shear path separately; texture.h's stale cache-owned comment is

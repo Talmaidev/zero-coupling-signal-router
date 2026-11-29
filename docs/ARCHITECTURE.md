@@ -9,10 +9,11 @@ UIM, the runtime shell, the editor and the 2.5D tools are separate repositories.
 ## Projection spaces and ownership
 
 A **projection space** is not a camera parameter and not a renderer. It is a
-bundle of four pieces: the CPU world-to-screen map, the GPU source that
-implements the same map, the invariants asserted by tests, and the pipeline
-requirements (`needs_depth`, `sort_policy`, `clip_policy`). The canonical
-definition and current status table are in `docs/SPACE_CONTRACT.md`.
+bundle of four pieces: the CPU map (`world_to_px`, `px_to_world`,
+`world_to_px_size`), the GPU carrier id (not shader text), the test-side
+invariant set id, and the pipeline requirements (`needs_depth`, `sort_policy`,
+`clip_policy`). The canonical definition and current status table are in
+`docs/SPACE_CONTRACT.md`.
 
 - `zcsr_camera` owns the 2D/2.5D height-shear math. `height_shear = 0` is the
   2D orthographic degeneration; `height_shear != 0` is the 2.5D affine space.

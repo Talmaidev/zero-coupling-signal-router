@@ -525,8 +525,9 @@ UNKNOWN 两项（负 scale 镜像、像素对齐）源码无证据，未猜。
 
 1. 默认 2.5D space 的唯一投影公式：X 东/Y 南/Z 上、`zcsr_camera` 活指针、PPU、height_shear、
    viewport 取 GL viewport。证据：§2。此条冻结的是 **默认 2.5D 渲染路径**；alternate
-   space 必须作为 bundle 携带自己的 GPU source 与 `needs_depth / sort_policy / clip_policy`，
-   宿主不满足时 fail-closed，不得复用本公式静默降级。四类 space 的边界见 `docs/SPACE_CONTRACT.md`。
+   space 必须作为 bundle 携带自己的 GPU carrier id（不携带 shader 文本）与
+   `needs_depth / sort_policy / clip_policy`，宿主不满足时 fail-closed，不得复用本公式静默降级。
+   四类 space 的边界见 `docs/SPACE_CONTRACT.md`。
 2. G-buffer 四附件布局：G0 RGBA16F 线性 albedo / G1 RGBA16F 世界XYZ /
    G2 RGBA8 编码法线 / G3 RGBA16F emissive + 清屏值。证据：§7。
 3. 帧序与 GL 状态配对：begin_geometry→geo→begin_lighting→add_light→end_lighting→HUD；

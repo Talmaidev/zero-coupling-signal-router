@@ -31,12 +31,14 @@ ZCSR 是一个 C11 **2.5D-first engine library with explicit projection-space co
 
 `camera`、`scene_camera`、`camera3d` 是数学契约，不是渲染器。当前状态：
 
-| space | module | renderer status |
-|---|---|---|
-| 2D orthographic | `zcsr_camera`，`height_shear = 0` | shipped as the k=0 degeneration of the same 2.5D camera path |
-| 2.5D height-shear | `zcsr_camera`，`height_shear != 0` | shipped，2.5D path |
-| 3D orthographic | `zcsr_scene_camera` | camera math + `scene_render` projected-quad path + editor authoring；无 depth-correct scene raster |
-| perspective | `zcsr_camera3d` | CPU point/billboard only；不是 perspective scene |
+| space | module | GPU carrier | renderer status |
+|---|---|---|---|
+| 2D orthographic | `zcsr_camera`，`height_shear = 0` | path A screen-space quad；`zcsr_sprite_draw` 在 CPU 映射；无 camera uniform | shipped as the k=0 degeneration of the same 2.5D camera math |
+| 2.5D height-shear | `zcsr_camera`，`height_shear != 0` | Light2D geometry shader，带 `u_k` | shipped，2.5D path |
+| 3D orthographic | `zcsr_scene_camera` | path A projected quad；path B 转 Light2D shear shader（yaw=0/roll=0，depth 近似）；无专用 3D shader | camera math + `scene_render` projected-quad path + editor authoring；无 depth-correct scene raster |
+| perspective | `zcsr_camera3d` | 无 scene shader；CPU point/billboard 生成 path A quad | CPU point/billboard only；不是 perspective scene |
+
+2D 与 2.5D 共用 `zcsr_camera` 的 CPU 数学，不共用 GPU carrier；同一模块不等于同一条 render path。
 
 空间的 bundle 目标契约（字段、代数不变量和 fail-closed 规则）以 `docs/SPACE_CONTRACT.md` 为准；当前树还没有 `zcsr_space_bundle` C 类型，`RENDER2D_CONTRACT.md` 只冻结默认 2.5D 渲染空间，不否定其它 space bundle。
 
