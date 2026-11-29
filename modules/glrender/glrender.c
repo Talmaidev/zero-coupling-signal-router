@@ -18,6 +18,12 @@
 
 #include <string.h> /* memset: zero the renderer buffer */
 
+/* The contract publishes ZCSR_GL_RENDERER_BYTES so hosts stop guessing. If the
+ * struct ever outgrows it, fail the build here instead of returning NULL in the
+ * field with only "no renderer" to show for it. */
+_Static_assert(sizeof(struct zcsr_gl_renderer) <= ZCSR_GL_RENDERER_BYTES,
+               "zcsr_gl_renderer outgrew ZCSR_GL_RENDERER_BYTES; update the contract size");
+
 /* ===========================================================================================
  * Lifecycle: platform_init → core_init → instanced_init (reverse on failure / destroy)
  * =========================================================================================== */
@@ -29,6 +35,7 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
     memset(r, 0, sizeof(*r));
     r->surface = surface;
     if (!zcsr_gl_platform_init(r, surface)) {
+        ZCSR_LOG_ERROR("glrender", "create: platform init failed (no GL 3.3 core context)");
         memset(r, 0, sizeof(*r));
         return 0;
     }
@@ -40,6 +47,7 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
     if (!zcsr_gl_core_init(r)) {
         /* core_init may have created partial GL resources (program/vao/vbo/fbo/white_tex/font_tex)
          * before failing — release them before tearing down platform. */
+        ZCSR_LOG_ERROR("glrender", "create: core init failed (sprite program/VAO/FBO)");
         zcsr_gl_core_destroy(r);
         zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
@@ -48,6 +56,7 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
     if (!zcsr_gl_instanced_init(r)) {
         /* N3 fix: instanced_init may have created partial GL resources (program/VAO/VBOs)
          * before failing — release them before tearing down core/platform. */
+        ZCSR_LOG_ERROR("glrender", "create: instanced init failed (instanced program/VAO/VBO)");
         zcsr_gl_instanced_destroy(r);
         zcsr_gl_core_destroy(r);
         zcsr_gl_platform_destroy(r);
@@ -57,6 +66,7 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
     if (!zcsr_gl_l2d_init(r)) {
         /* Same rollback shape as the instanced_init failure above: l2d_init may have created
          * partial GL resources (programs/VAO/VBO/MRT slots) before failing. */
+        ZCSR_LOG_ERROR("glrender", "create: light2d init failed (programs/MRT)");
         zcsr_gl_l2d_destroy(r);
         zcsr_gl_instanced_destroy(r);
         zcsr_gl_core_destroy(r);
@@ -68,6 +78,7 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
      * RGBA16F color attachment; creation fails loudly if the device cannot
      * provide one instead of silently falling back to display-domain writes. */
     if (!zcsr_gl_frame_init(r)) {
+        ZCSR_LOG_ERROR("glrender", "create: linear frame init failed (RGBA16F attachment)");
         zcsr_gl_frame_destroy(r);
         zcsr_gl_l2d_destroy(r);
         zcsr_gl_instanced_destroy(r);
