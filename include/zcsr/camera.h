@@ -1,10 +1,13 @@
 #ifndef ZCSR_CAMERA_H
 #define ZCSR_CAMERA_H
-/* 2D game camera: world units -> screen pixels (height-shear projection).
+/* Canonical 2D/2.5D camera: world units -> screen pixels (height-shear family).
  * Pan + zoom + the single height-shear constant. No rotation, no perspective,
- * no matrices. This is a legacy 2D/2.5D compatibility camera, not a general
- * scene camera. A 2.5D scene camera with yaw, pitch, roll and ortho size is a
- * separate contract; do not treat height_shear as a full 3D projection.
+ * no matrices. height_shear = 0 is the 2D orthographic similarity degeneration;
+ * height_shear != 0 is the 2.5D affine height-shear space.
+ * This is not a 3D scene camera: zcsr_scene_camera owns yaw/pitch/roll + ortho,
+ * and zcsr_camera3d owns point/billboard perspective. Do not treat height_shear
+ * as a full 3D projection. The four projection-space classes and their renderer
+ * status are defined in docs/SPACE_CONTRACT.md.
  * Pure float math, zero heap. Screen space is y-down:
  *   px = (wx - center_x) * px_per_unit + view_w * 0.5
  *   py = (wy - center_y - height_shear * wz) * px_per_unit + view_h * 0.5
