@@ -156,7 +156,10 @@ void              zcsr_gl_set_vsync(zcsr_gl_renderer*, bool on);
 void              zcsr_gl_present(zcsr_gl_renderer*);
 /* Read the encoded frame as tightly packed RGBA8, top-to-bottom rows.
  * Intended for deterministic editor/tool screenshots taken before present().
- * Caller supplies at least width*height*4 bytes; out_w/out_h may be NULL. */
+ * Caller supplies at least width*height*4 bytes; out_w/out_h may be NULL.
+ * Readback only: this is not a replay mechanism. It produces no frame hash,
+ * carries no determinism guarantee and no corpus entry. Cross-platform
+ * comparison scope and hash domains are defined in docs/DETERMINISM.md. */
 bool              zcsr_gl_read_rgba(zcsr_gl_renderer*, void* rgba, size_t bytes,
                                     int* out_w, int* out_h);
 /* Clear the linear frame with a display-domain RGBA color (decoded once).
