@@ -1,6 +1,7 @@
 /* modules/camera3d/camera3d.c — software perspective camera.
- * Zero heap, no GL: projects points and billboards to screen pixels so the 2D
- * quad renderer can draw 3D scenes without an MVP stage. */
+ * Zero heap, no GL: projects points and billboards to screen pixels; the 2D
+ * quad renderer draws them as projected quads. It does not draw a 3D scene
+ * and has no MVP/depth stage. */
 #include "zcsr/camera3d.h"
 
 #include <stddef.h>

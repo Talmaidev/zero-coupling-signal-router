@@ -1,10 +1,12 @@
 #ifndef ZCSR_SCENE_H
 #define ZCSR_SCENE_H
 
-/* Fixed-capacity 2.5D scene list.
+/* Fixed-capacity entity list for 2.5D and projected-quad scenes.
  *
- * A scene is a flat list of drawable entities with a 2.5D camera. It is not a
- * 3D scene graph, not a prefab system and not a renderer. Entities carry
+ * A scene is a flat list of drawable entities with a zcsr_scene_camera: 3D
+ * orthographic camera math used by the 2.5D authoring view and by
+ * scene_render's projected-quad path. It is not a 3D scene graph, not a
+ * prefab system and not a renderer. Entities carry
  * placement, size, rotation, tint, texture handle, layer and order. The scene
  * produces a stable index order; a renderer consumes that order.
  *

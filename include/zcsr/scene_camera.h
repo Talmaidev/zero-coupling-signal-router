@@ -1,14 +1,20 @@
 #ifndef ZCSR_SCENE_CAMERA_H
 #define ZCSR_SCENE_CAMERA_H
 
-/* 2.5D scene camera.
+/* 3D orthographic scene camera, used by the 2.5D authoring view and by
+ * scene_render's projected-quad path.
  *
  * This is the scene camera contract: a look-at target, yaw/pitch/roll,
  * orthographic size and viewport. It projects world points to screen pixels
- * and resolves screen pixels back to the y=0 ground plane.
+ * and resolves screen pixels back to the y=0 ground plane. Its algebra is a
+ * rank-2 parallel projection (eye at infinity), not the height-shear affine
+ * family in zcsr_camera.
  *
  * It is not a 3D scene, not a 3D renderer, not a model pipeline and not
- * zcsr_camera3d. zcsr_camera3d remains a perspective projection utility.
+ * zcsr_camera3d. zcsr_camera3d remains a CPU point/billboard perspective
+ * utility. This module provides camera math + authoring support; it does not
+ * declare a depth/sort/clip pipeline and must not be cited as a depth-correct
+ * scene rasterizer. See docs/SPACE_CONTRACT.md.
  * Pure float math, zero heap, C11. */
 
 #include <stdbool.h>
