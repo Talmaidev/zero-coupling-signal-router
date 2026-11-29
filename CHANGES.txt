@@ -18,9 +18,12 @@ Text/comment audit across the five repositories
   corrected and the file is normalized to LF.
 - Removed stale RENDER2D claims: fixed 1911e3b line-number baseline, defined
   CURRENT/RETIRED status tags, removed the deleted zcsr_texture_cache contract.
-- Current Windows CTest: 69 registered, 68 pass + audio_switch skip.
+- Glrender link closure: culling is a PRIVATE implementation dependency of
+  glrender; glrender_only_consumer links only zcsr_glrender and exercises
+  create/frame/present (skip 77 without display or GL 3.3).
+- Current Windows CTest: 70 registered, 69 pass + audio_switch skip.
   UIM 13/13, editor 44/44, runtime 16/16, tools 13/13:
-  154 pass + 1 skip, 0 fail.
+  155 pass + 1 skip, 0 fail.
 
 2026-11-25
 

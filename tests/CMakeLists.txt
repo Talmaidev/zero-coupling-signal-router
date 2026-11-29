@@ -160,6 +160,25 @@ endif()
 add_test(NAME instance_alpha_sort COMMAND instance_alpha_sort_test)
 set_tests_properties(instance_alpha_sort PROPERTIES RESOURCE_LOCK zcsr_gui_display)
 
+# --- glrender-only consumer gate --------------------------------------------
+# The link line below lists exactly one engine target: zcsr_glrender. Everything
+# else (platform / font / atlas / color_pipeline / culling) must arrive through
+# zcsr_glrender's own target definition, otherwise this target fails to link or
+# returns NULL from zcsr_gl_create at run time. That is the regression this gate
+# pins: an implementation dependency of glrender (culling's instance bitmap)
+# missing from the engine's link closure is an engine defect, and a consumer must
+# not have to know about it. Exit 77 = no display / no GL 3.3, reported Skipped.
+add_executable(glrender_only_consumer_test test_glrender_only_consumer.c)
+target_include_directories(glrender_only_consumer_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(glrender_only_consumer_test PRIVATE zcsr_glrender)
+add_test(NAME glrender_only_consumer COMMAND glrender_only_consumer_test)
+set_tests_properties(glrender_only_consumer PROPERTIES
+    TIMEOUT 30
+    SKIP_RETURN_CODE 77
+    LABELS "module;render;link"
+    RESOURCE_LOCK zcsr_gui_display)
+
 add_executable(ui_hit_test test_ui_hit.c)
 target_link_libraries(ui_hit_test PRIVATE zcsr_ui zcsr_core)
 add_test(NAME ui_hit COMMAND ui_hit_test)

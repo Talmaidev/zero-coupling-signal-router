@@ -370,7 +370,11 @@
 ## 9. 生命周期、状态与批处理
 
 - [FROZEN] renderer 本体住在宿主 caller buffer 里（无堆），`zcsr_gl_create`/`zcsr_gl_destroy` 成对。
-  证据：`gl_render.h:23-27`。
+  buffer 大小由契约常量 `ZCSR_GL_RENDERER_BYTES`（16 MiB）给出；`glrender.c` 用
+  `_Static_assert(sizeof(struct zcsr_gl_renderer) <= ZCSR_GL_RENDERER_BYTES)` 守住，
+  renderer 再增长时在编译期失败，而不是运行时让 `zcsr_gl_create` 静默返回 NULL。
+  验收：`tests/test_glrender_only_consumer.c` 只链 `zcsr_glrender` 就要能建面、出帧、present。
+  证据：`gl_render.h:31-46`。
 - [FROZEN] G-buffer MRT 由 light2d ctx 拥有，resize 必须事务式：失败保留旧目标可用。
   证据：`light2d.h:103-107`；`gl_render_light2d_ext.h:47-48`。
 - [CURRENT-LIMITED] resize/FBO 重建失败回退 = 接口承诺事务式，但**没有真实场景运行证据**，已登记为 v1.1 未验证项。
