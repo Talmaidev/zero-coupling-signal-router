@@ -30,13 +30,19 @@
 typedef struct zcsr_gl_renderer zcsr_gl_renderer; /* opaque; instance-owned */
 typedef uint32_t zcsr_gl_texture;                 /* GPU texture handle; 0 = invalid */
 
+/* Caller-buffer size for one renderer, owned by the contract instead of each
+ * consumer guessing. The renderer is large (fixed vertex batch + per-tier
+ * instance staging dominate it). Hosts reserve this much static/arena memory
+ * and pass it to zcsr_gl_create; a smaller buffer makes creation fail. */
+#define ZCSR_GL_RENDERER_BYTES (16u * 1024u * 1024u)
+
 /* Create a GL 3.3 Core context on the surface (Win32 wgl / X11 GLX / Cocoa NSOpenGL) and the
  * renderer state inside the caller buffer. NULL on failure / buffer too small.
  *
  * The renderer is large: the fixed vertex batch and the per-tier instance staging
- * array dominate it. The bundled tests/tools/Android host reserve a 16 MiB
- * static/arena pool; the layout is opaque and is never heap-allocated, so an
- * oversized static/arena buffer is the intended usage. */
+ * array dominate it. Reserve ZCSR_GL_RENDERER_BYTES for the buffer; the layout is
+ * opaque and is never heap-allocated, so an oversized static/arena buffer is the
+ * intended usage. */
 zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t bytes);
 void              zcsr_gl_destroy(zcsr_gl_renderer*);
 
