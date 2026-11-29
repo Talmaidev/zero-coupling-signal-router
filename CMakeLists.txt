@@ -482,10 +482,14 @@ zcsr_module(instance_sort) # Pipeline-stage instance order sort (4 B key / index
 zcsr_module(font)      # TrueType font loader/rasterizer (stb_truetype, no GL dependency)
 # glrender calls surface/font/atlas entry points; declare the dependency so
 # GNU ld orders them after libzcsr_glrender.a instead of reporting undefined
-# references when a consumer links only zcsr_glrender. glrender also calls the
-# culling instance-bitmap helpers, so zcsr_culling must be inherited by every
-# consumer that links glrender alone.
-target_link_libraries(zcsr_glrender PUBLIC zcsr_platform zcsr_font zcsr_atlas zcsr_culling zcsr_color_pipeline)
+# references when a consumer links only zcsr_glrender.
+target_link_libraries(zcsr_glrender PUBLIC zcsr_platform zcsr_font zcsr_atlas zcsr_color_pipeline)
+# glrender_instanced.c calls zcsr_bitmap_set/clear (culling). No culling type
+# appears in any public glrender header, so this is an implementation dependency:
+# PRIVATE keeps it out of the public link surface while CMake still propagates it
+# to final executables as LINK_ONLY, so consumers that list only zcsr_glrender
+# still resolve the symbols. tests/glrender_only_consumer pins that behavior.
+target_link_libraries(zcsr_glrender PRIVATE zcsr_culling)
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_font PUBLIC m)  # stb_truetype uses sqrt/floor/ceil/fmod/pow
 endif()
