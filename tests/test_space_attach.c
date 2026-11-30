@@ -108,6 +108,30 @@ int main(void) {
     a = zcsr_space_can_attach(zcsr_space_get(ZCSR_SPACE_PERSPECTIVE), &flat_host);
     CHECK(a.ok, "perspective allowed once depth sort exists");
 
+    /* --- 第四步：裁剪面。深度与载体都满足，只剩 clip 不满足 --- */
+    {
+        zcsr_space_bundle need_clip = *zcsr_space_get(ZCSR_SPACE_2D_ORTHO);
+        zcsr_space_host clip_host = capable;
+        clip_host.clip_planes = 0u;
+        need_clip.needs.clip = 1u;
+        a = zcsr_space_can_attach(&need_clip, &clip_host);
+        CHECK(reason_has(&a, "clip"), "missing clip planes is refused");
+        a = zcsr_space_can_attach(&need_clip, &capable);
+        CHECK(a.ok, "clip need satisfied when host has clip planes");
+        CHECK(a.reason == NULL, "ok still implies NULL reason");
+    }
+
+    /* --- status：DECLARED 一律拒绝，哪怕宿主全能力 --- */
+    {
+        zcsr_space_bundle declared = *zcsr_space_get(ZCSR_SPACE_2D_ORTHO);
+        declared.status = ZCSR_SPACE_DECLARED;
+        a = zcsr_space_can_attach(&declared, &capable);
+        CHECK(!a.ok, "declared space refused on capable host");
+        CHECK(reason_has(&a, "declared"), "refusal names declared status");
+        CHECK(zcsr_space_get(ZCSR_SPACE_2D_ORTHO)->status == ZCSR_SPACE_SHIPPED,
+              "table entry itself stays shipped");
+    }
+
     /* --- 全能力宿主：四个空间都能挂 --- */
     for (i = 0; i < 4; ++i) {
         a = zcsr_space_can_attach(zcsr_space_get((zcsr_space_id)i), &capable);

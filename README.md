@@ -40,7 +40,7 @@ ZCSR 是一个 C11 **2.5D-first engine library with explicit projection-space co
 
 2D 与 2.5D 共用 `zcsr_camera` 的 CPU 数学，不共用 GPU carrier；同一模块不等于同一条 render path。
 
-空间的 bundle 目标契约（字段、代数不变量和 fail-closed 规则）以 `docs/SPACE_CONTRACT.md` 为准；当前树还没有 `zcsr_space_bundle` C 类型，`RENDER2D_CONTRACT.md` 只冻结默认 2.5D 渲染空间，不否定其它 space bundle。
+空间的 bundle 契约（字段、代数不变量和 fail-closed 规则）以 `docs/SPACE_CONTRACT.md` 为准；类型与谓词已落地（`include/zcsr/space.h`、`modules/space/space.c`），渲染路径尚未采纳。`RENDER2D_CONTRACT.md` 只冻结默认 2.5D 渲染空间，不否定其它 space bundle。
 
 ## Modules
 
