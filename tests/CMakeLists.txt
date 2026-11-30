@@ -2,6 +2,11 @@
 # These targets build against the engine's own module targets; they do not
 # depend on game_test or any external harness.
 
+# Fast CPU contract tests finish in milliseconds; the 3 s cap only produced
+# cold-start timeouts (Defender scanning a freshly linked image), so the cap is
+# a hang guard, not a performance budget: 30 s.
+set(ZCSR_FAST_TEST_TIMEOUT 30)
+
 # Tests use assert() as their oracle; keep assertions active in Release builds.
 if(MSVC)
     add_compile_options(/UNDEBUG)
@@ -22,7 +27,7 @@ add_executable(light2d_environment_test test_light2d_environment.c)
 target_link_libraries(light2d_environment_test PRIVATE zcsr_light2d_environment)
 add_test(NAME light2d_environment COMMAND light2d_environment_test)
 set_tests_properties(light2d_environment PROPERTIES
-    TIMEOUT 3
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;light2d;fast")
 
 # Pure CPU shadow/projection math; documents in docs/LIGHT2D_* reference this
@@ -32,14 +37,14 @@ target_link_libraries(light2d_math_test PRIVATE zcsr_camera zcsr_core)
 target_include_directories(light2d_math_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 add_test(NAME light2d_math COMMAND light2d_math_test)
 set_tests_properties(light2d_math PROPERTIES
-    TIMEOUT 3
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;light2d;fast")
 
 add_executable(scene_submit_test test_scene_submit.c)
 target_link_libraries(scene_submit_test PRIVATE zcsr_scene_submit)
 add_test(NAME scene_submit COMMAND scene_submit_test)
 set_tests_properties(scene_submit PROPERTIES
-    TIMEOUT 3
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;scene;fast")
 
 add_executable(ui_runtime_test test_ui_runtime.c)
@@ -54,7 +59,7 @@ target_link_libraries(space_attach_test PRIVATE zcsr_space)
 target_include_directories(space_attach_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 add_test(NAME space_attach COMMAND space_attach_test)
 set_tests_properties(space_attach PROPERTIES
-    TIMEOUT 3
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;space;fast")
 
 if(MSVC)
