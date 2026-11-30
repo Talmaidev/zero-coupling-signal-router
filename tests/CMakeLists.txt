@@ -76,6 +76,22 @@ if(MSVC)
     else()
         message(WARNING "log_no_malloc test not registered: dumpbin not found")
     endif()
+
+    # Tier boundary, negative direction: the entry the active layout tier does
+    # not compile must not be defined by the library, so a caller that needs it
+    # fails at link time. The control entry proves the scan is not vacuous.
+    if(ZCSR_DUMPBIN_EXECUTABLE)
+        add_test(NAME glrender_tier_absence
+            COMMAND ${CMAKE_COMMAND}
+                "-DLIB=$<TARGET_FILE:zcsr_glrender>"
+                "-DTOOL=${ZCSR_DUMPBIN_EXECUTABLE}"
+                "-DABSENT=zcsr_gl_draw_instances_compact"
+                "-DPRESENT=zcsr_gl_draw_instances"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/check_tier_symbol_absence.cmake")
+        set_tests_properties(glrender_tier_absence PROPERTIES
+            TIMEOUT 30
+            LABELS "guard;link;fast")
+    endif()
 endif()
 
 # --- printf format gate (negative/positive fixture compile check) -----------
