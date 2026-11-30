@@ -13,7 +13,7 @@
  * 语义约定：
  * - bundle 是编译期只读表，指针稳定，调用方不得释放；
  * - reason 是静态字符串，零堆，不随宿主变化；
- * - 检查顺序固定：空指针 → 深度 → 深度排序 → 裁剪面 → 载体。
+ * - 检查顺序固定：空指针 → status → 深度 → 深度排序 → 裁剪面 → 载体。
  *   顺序进契约，是为了让拒绝原因可复现，而不是取决于调用顺序。
  * - cpu_map 三个槽位现在全为 NULL：类型先落地，接线（把 camera 的三个入口
  *   适配成这些签名）是下一步。测试把 NULL 钉住，防止表悄悄宣称已接线。
@@ -34,10 +34,14 @@ typedef enum zcsr_space_id {
     ZCSR_SPACE_PERSPECTIVE = 3 /* central projection, finite eye */
 } zcsr_space_id;
 
+/* status 说的是"渲染路径能拿它做什么"，与 cpu_map 是否接线是两个轴：
+ *   SHIPPED   = 已被某条出货渲染路径使用（2D / 2.5D）；
+ *   MATH_ONLY = 只有 CPU 数学，没有 depth-correct 光栅，只能走 CPU 投影/公告板；
+ *   DECLARED  = 只有名字，实现不存在，不得 attach。 */
 typedef enum zcsr_space_status {
-    ZCSR_SPACE_SHIPPED = 0,   /* CPU map + GPU carrier both in the tree */
-    ZCSR_SPACE_MATH_ONLY = 1, /* CPU map only; no camera-aware carrier */
-    ZCSR_SPACE_DECLARED = 2   /* named, not implemented */
+    ZCSR_SPACE_SHIPPED = 0,
+    ZCSR_SPACE_MATH_ONLY = 1,
+    ZCSR_SPACE_DECLARED = 2
 } zcsr_space_status;
 
 /* 逆变换能解析什么。位可以并置：地面 + 竖直面 = GROUND | PLANE。 */
@@ -70,7 +74,7 @@ typedef struct zcsr_space_pipeline_needs {
 typedef struct zcsr_space_bundle {
     zcsr_space_id id;
     zcsr_space_status status;
-    zcsr_space_cpu_map cpu_map;        /* 三个槽位；NULL = 未接线 */
+    zcsr_space_cpu_map cpu_map;        /* 三个槽位；NULL = 未接线（与 status 无关） */
     zcsr_space_z_semantics z_semantics;/* 位掩码，见上 */
     const char* gpu_source_id;         /* 载体模块 id；NULL = 无 camera-aware 载体 */
     const char* invariant_set_id;      /* 测试侧键，不是函数指针 */
@@ -96,6 +100,8 @@ const zcsr_space_bundle* zcsr_space_get(zcsr_space_id id);
 const char* zcsr_space_id_name(zcsr_space_id id);
 
 /* 对拍：bundle 能否挂到该宿主上。
+ * ok 的准确含义：status != DECLARED，且宿主满足 bundle 声明的每一条 needs。
+ * 它不表示"渲染路径一定接受"——采纳是调用方的事，本模块只回答前置条件。
  * ok == true  时 reason == NULL；
  * ok == false 时 reason 指向静态字符串，说明第一个不满足的条件。 */
 zcsr_space_attach zcsr_space_can_attach(const zcsr_space_bundle* bundle,
