@@ -92,8 +92,13 @@ zcsr_space_attach zcsr_space_can_attach(const zcsr_space_bundle* bundle,
         return result;
     }
 
-    /* 顺序固定：深度 → 深度排序 → 裁剪面 → 载体。
+    /* 顺序固定：status → 深度 → 深度排序 → 裁剪面 → 载体。
      * 顺序进契约，是为了让拒绝原因可复现，而不是取决于调用顺序。 */
+    if (bundle->status == ZCSR_SPACE_DECLARED) {
+        result.ok = false;
+        result.reason = "space is declared, not implemented";
+        return result;
+    }
     if (bundle->needs.depth && host->depth_attachment == 0u) {
         result.ok = false;
         result.reason = "needs a depth attachment";
