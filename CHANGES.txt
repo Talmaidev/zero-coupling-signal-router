@@ -11,8 +11,13 @@ Space bundles: type and fail-closed predicate
   records the declared needs of 3d_ortho and perspective, and states that the
   predicate answers host preconditions, not render-path adoption. The
   ZCSR_SPACE_ENABLE_<id> gate is described as intended, not present.
-- Counts: 78 headers; 71 registered tests, 70 pass + audio_switch skip;
-  five-repository gate 157 registered, 156 pass + 1 skip.
+- Added tests/check_tier_symbol_absence.cmake and the glrender_tier_absence
+  test: the layout tier is a compile-time choice, so the library must not define
+  the entry the active tier did not compile (zcsr_gl_draw_instances_compact in a
+  FULL build). A control symbol proves the scan is not vacuous; two negative
+  controls were run by hand to confirm the check fails when it should.
+- Counts: 78 headers; 72 registered tests, 71 pass + audio_switch skip;
+  five-repository gate 158 registered, 157 pass + 1 skip.
 
 2026-11-29
 Text/comment audit across the five repositories
