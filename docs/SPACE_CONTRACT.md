@@ -40,42 +40,17 @@ infer the same render path from the same `zcsr_camera` module.
 - **render path** consumes a space and owns the attachments and ordering. A
   space that requires depth cannot be attached to the painter-order 2D path.
 
-The proposed bundle shape is **not present as a C type in this tree**; the names
-below are the target contract names, not claims about an existing header.
+`include/zcsr/space.h` is the declaration: `zcsr_space_bundle` (id, status,
+`cpu_map`, `z_semantics`, `gpu_source_id`, `invariant_set_id`, `needs`),
+`zcsr_space_host` (depth attachment, depth sort, clip planes, carrier bits) and
+`zcsr_space_can_attach`. This document states semantics; the header states the C
+shape. The field list is not repeated here on purpose — a second copy of a
+declaration is the drift this file exists to prevent.
 
-```c
-typedef enum zcsr_space_z_semantics {
-    ZCSR_SPACE_Z_GROUND = 1u << 0, /* px_to_world resolves the y=0 ground plane */
-    ZCSR_SPACE_Z_PLANE  = 1u << 1, /* px_to_world needs caller-supplied plane_z */
-    ZCSR_SPACE_Z_DEPTH  = 1u << 2  /* forward depth is known; world z is not recoverable */
-} zcsr_space_z_semantics;
-
-typedef bool (*zcsr_space_world_to_px_fn)(
-    const void *space, float wx, float wy, float wz,
-    float *out_px, float *out_py);
-typedef bool (*zcsr_space_px_to_world_fn)(
-    const void *space, float px, float py, float plane_z,
-    float *out_wx, float *out_wy, float *out_wz);
-typedef bool (*zcsr_space_world_to_px_size_fn)(
-    const void *space, float wx, float wy, float wz,
-    float *out_sx, float *out_sy);
-
-typedef struct zcsr_space_cpu_map {
-    zcsr_space_world_to_px_fn    world_to_px;
-    zcsr_space_px_to_world_fn    px_to_world;
-    zcsr_space_world_to_px_size_fn world_to_px_size;
-} zcsr_space_cpu_map;
-
-typedef struct zcsr_space_bundle {
-    const char *id;                    /* stable space id */
-    zcsr_space_status status;          /* shipped / draft / unsupported */
-    zcsr_space_cpu_map cpu_map;        /* three entries; one map is not enough */
-    zcsr_space_z_semantics z_semantics; /* bitmask: ground / plane / depth */
-    const char *gpu_source_id;         /* shader module id, not GLSL text; NULL = no camera-aware carrier */
-    const char *invariant_set_id;      /* test-side registry key; no test code in the product */
-    zcsr_space_pipeline_needs needs;   /* depth, sort, clip policy */
-} zcsr_space_bundle;
-```
+`modules/space/space.c` carries the read-only table and the refusal predicate
+(fixed order: depth, then depth sort, then clip, then carrier). Every `cpu_map`
+slot is still NULL: the type landed before the adapters, and
+`tests/test_space_attach.c` pins that so the table cannot claim otherwise.
 
 `px_to_world` must be read together with `z_semantics`: with `GROUND` it
 resolves `y=0`; with `PLANE` it uses `plane_z`; with `DEPTH` only the forward

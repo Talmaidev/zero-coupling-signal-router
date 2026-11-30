@@ -41,7 +41,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 
 | document | axis it owns | state |
 |---|---|---|
-| `docs/SPACE_CONTRACT.md` | projection-space classification, bundle fields, fail-closed rules | vocabulary is CURRENT; `zcsr_space_bundle` is a target name, no C type yet |
+| `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2.5D height-shear formula lives: single source, `.proj` restricted grammar, CPU↔GPU error criteria, per-artifact build gating | three hand-written copies are CURRENT debt; `.proj`, parser, codegen and gating are TARGET / UNIMPLEMENTED |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |

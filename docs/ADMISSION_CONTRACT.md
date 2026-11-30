@@ -235,7 +235,7 @@
 | `func_id` 表头文件（id 段常量 / 分配表 / 枚举头） | **UNIMPLEMENTED** | §1 的段划分与数值规则是目标契约，尚无对应头文件。 |
 | 准入 runner / harness | **UNIMPLEMENTED** | 不在本仓库，也不在 zcsr_tools 当前树；归属见 §6.2。 |
 | 准入语料 corpus | **UNIMPLEMENTED** | 同上；引擎 shipping 产物不得携带语料。 |
-| `zcsr_space_bundle` C 类型 | **UNIMPLEMENTED** | 仅作为目标类型草图出现在 `docs/SPACE_CONTRACT.md:69-77`；当前树没有该 C 类型（`README.md:43`）。其 bundle 契约以 `docs/SPACE_CONTRACT.md` 为准，不在本文范围内实现。 |
+| `zcsr_space_bundle` C 类型 | **IMPLEMENTED（类型 + 谓词）** | `include/zcsr/space.h` 是唯一声明；表与拒绝谓词在 `modules/space/space.c`，`tests/test_space_attach.c` 钉住拒绝顺序与 cpu_map 未接线。渲染路径尚未调用该谓词；`cpu_map` 三槽位仍为 NULL。 |
 | `.proj` 工程文件 | **范围外 / UNIMPLEMENTED** | 不属于本契约范围；本文不声明任何 `.proj` 文件已存在或已实现。 |
 
 ---
@@ -247,7 +247,7 @@
 - `docs/ARCHITECTURE.md:5` — 权威模块集以顶层 CMake 的 `zcsr_module()` 为准；`:37-53` — Zero-Heap Policy 定义、范围与系统库排除；`:55-61` — Zero-Coupling Policy 与跨包含校验；`:163-172` — Zero-Heap Exception Boundary，例外不按文件路径 / 模块名扩大。
 - `include/zcsr/version.h:4-8` — 引擎版本宏。
 - `CMakeLists.txt:167-171` — `zcsr_contracts` INTERFACE 契约面；`:407-428` — `zcsr_module()` 静态目标编入模型。
-- `docs/SPACE_CONTRACT.md:43-44` — bundle 形状尚不是树中 C 类型；`:69-77` — `zcsr_space_bundle` 目标草图；`:86-88` — `invariant_set_id` 是测试侧注册表键，产品不链接测试代码。
+- `include/zcsr/space.h` — bundle 的 C 形状（唯一来源）；`docs/SPACE_CONTRACT.md` — 语义，字段表不再重复；`invariant_set_id` 是测试侧注册表键，产品不链接测试代码。
 - `docs/RENDER2D_CONTRACT.md:6-15` — 状态标签定义。
 - `docs/TESTING.md:87-93` — 70 项 CTest 注册 / 69 pass / `audio_switch` skip；计数是测试条目，不是注册表规模。
 - 容差先例：`tests/test_light2d_math.c:28`（`1e-4f`）；`tests/camera3d_test.c:83`（`1e-4f`）；`tests/test_scene_submit.c:76-81`（`1e-5f` 往返）；`tests/test_color_pipeline.c:28-29`（`0.002f` 颜色换算）。

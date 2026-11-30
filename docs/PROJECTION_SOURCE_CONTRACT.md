@@ -129,10 +129,9 @@ document can cite them as shipped:
   gate exists in `CMakeLists.txt`; the only guard today is the CPU ctest
   `light2d_math`.
 
-`zcsr_space_bundle` remains a **target contract name** only
-(see `docs/SPACE_CONTRACT.md` §2: no such C type exists in this tree). This
-contract does not introduce a bundle type, and no bundle carries projection
-formula text.
+`zcsr_space_bundle` now exists as a C type in `include/zcsr/space.h`; this
+contract still does not extend it. No bundle carries projection formula text —
+that text is what this contract is trying to single-source.
 
 ---
 
