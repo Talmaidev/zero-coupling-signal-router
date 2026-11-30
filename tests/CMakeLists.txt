@@ -47,6 +47,16 @@ target_link_libraries(ui_runtime_test PRIVATE zcsr_ui zcsr_core)
 target_include_directories(ui_runtime_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 add_test(NAME ui_runtime COMMAND ui_runtime_test)
 
+# Projection-space bundles: attachment must be refused with a reason when the
+# host cannot satisfy the declared needs (perspective on painter order).
+add_executable(space_attach_test test_space_attach.c)
+target_link_libraries(space_attach_test PRIVATE zcsr_space)
+target_include_directories(space_attach_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME space_attach COMMAND space_attach_test)
+set_tests_properties(space_attach PROPERTIES
+    TIMEOUT 3
+    LABELS "module;space;fast")
+
 if(MSVC)
     get_filename_component(ZCSR_MSVC_BIN "${CMAKE_AR}" DIRECTORY)
     find_program(ZCSR_DUMPBIN_EXECUTABLE dumpbin HINTS "${ZCSR_MSVC_BIN}" NO_DEFAULT_PATH)
