@@ -479,6 +479,7 @@ target_link_libraries(zcsr_assets PUBLIC zcsr_image zcsr_glrender zcsr_audiomix)
 zcsr_module(atlas)     # Texture atlas shelf-packing + region table (pure logic, no GL)
 zcsr_module(culling)   # Viewport culling: linear + uniform grid (pure logic, no GL)
 zcsr_module(instance_sort) # Pipeline-stage instance order sort (4 B key / index, pure CPU)
+zcsr_module(space)     # Projection-space bundles + attachment preconditions (pure logic, no GL)
 zcsr_module(font)      # TrueType font loader/rasterizer (stb_truetype, no GL dependency)
 # glrender calls surface/font/atlas entry points; declare the dependency so
 # GNU ld orders them after libzcsr_glrender.a instead of reporting undefined

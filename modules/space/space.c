@@ -1,0 +1,124 @@
+/* modules/space/space.c — Projection-space bundles and attachment preconditions
+ *
+ * 实现 docs/SPACE_CONTRACT.md 的 §1 表与 §5 拒绝语义：
+ * 表是编译期只读的，判定是纯函数，拒绝原因是静态字符串。
+ * 这里没有 GL 调用、没有堆、没有全局可变状态。
+ */
+#include "zcsr/space.h"
+
+#include <stddef.h>
+
+/* 三个 CPU 槽位今天都是 NULL：类型先落地，接线是下一步。
+ * 测试把 NULL 钉住，避免这张表宣称自己已经接线。 */
+#define ZCSR_SPACE_CPU_MAP_UNWIRED { NULL, NULL, NULL }
+
+static const zcsr_space_bundle k_zcsr_space_bundles[] = {
+    {
+        ZCSR_SPACE_2D_ORTHO,
+        ZCSR_SPACE_SHIPPED,
+        ZCSR_SPACE_CPU_MAP_UNWIRED,
+        ZCSR_SPACE_Z_GROUND,
+        "space_2d_ortho",
+        "inv_2d_ortho",
+        { 0u, 0u, 0u },
+    },
+    {
+        ZCSR_SPACE_2_5D_SHEAR,
+        ZCSR_SPACE_SHIPPED,
+        ZCSR_SPACE_CPU_MAP_UNWIRED,
+        ZCSR_SPACE_Z_GROUND,
+        "space_2_5d_shear",
+        "inv_2_5d_shear",
+        { 0u, 0u, 0u },
+    },
+    {
+        ZCSR_SPACE_3D_ORTHO,
+        ZCSR_SPACE_MATH_ONLY,
+        ZCSR_SPACE_CPU_MAP_UNWIRED,
+        (zcsr_space_z_semantics)(ZCSR_SPACE_Z_GROUND | ZCSR_SPACE_Z_PLANE),
+        NULL, /* 没有专用 3D 载体：现有路径把投影四边形塞进剪切着色器 */
+        "inv_3d_ortho",
+        { 1u, 1u, 0u },
+    },
+    {
+        ZCSR_SPACE_PERSPECTIVE,
+        ZCSR_SPACE_MATH_ONLY,
+        ZCSR_SPACE_CPU_MAP_UNWIRED,
+        (zcsr_space_z_semantics)(ZCSR_SPACE_Z_GROUND | ZCSR_SPACE_Z_DEPTH),
+        NULL, /* 点/公告板投影，CPU 侧；无相机感知载体 */
+        "inv_perspective",
+        { 1u, 1u, 0u },
+    },
+};
+
+static const size_t k_zcsr_space_count =
+    sizeof(k_zcsr_space_bundles) / sizeof(k_zcsr_space_bundles[0]);
+
+static const char* const k_zcsr_space_names[] = {
+    "2d_ortho",
+    "2_5d_shear",
+    "3d_ortho",
+    "perspective",
+};
+
+const zcsr_space_bundle* zcsr_space_get(zcsr_space_id id) {
+    const int index = (int)id;
+    if (index < 0 || (size_t)index >= k_zcsr_space_count) {
+        return NULL;
+    }
+    return &k_zcsr_space_bundles[index];
+}
+
+const char* zcsr_space_id_name(zcsr_space_id id) {
+    const int index = (int)id;
+    if (index < 0 || (size_t)index >= k_zcsr_space_count) {
+        return "unknown";
+    }
+    return k_zcsr_space_names[index];
+}
+
+zcsr_space_attach zcsr_space_can_attach(const zcsr_space_bundle* bundle,
+                                        const zcsr_space_host* host) {
+    zcsr_space_attach result;
+
+    if (bundle == NULL) {
+        result.ok = false;
+        result.reason = "bundle is NULL";
+        return result;
+    }
+    if (host == NULL) {
+        result.ok = false;
+        result.reason = "host is NULL";
+        return result;
+    }
+
+    /* 顺序固定：深度 → 深度排序 → 裁剪面 → 载体。
+     * 顺序进契约，是为了让拒绝原因可复现，而不是取决于调用顺序。 */
+    if (bundle->needs.depth && host->depth_attachment == 0u) {
+        result.ok = false;
+        result.reason = "needs a depth attachment";
+        return result;
+    }
+    if (bundle->needs.depth_sort && host->depth_sort == 0u) {
+        result.ok = false;
+        result.reason = "needs depth sorting; painter order is not admissible";
+        return result;
+    }
+    if (bundle->needs.clip && host->clip_planes == 0u) {
+        result.ok = false;
+        result.reason = "needs clip planes";
+        return result;
+    }
+    if (bundle->gpu_source_id != NULL) {
+        const unsigned bit = 1u << (unsigned)bundle->id;
+        if ((host->carriers & bit) == 0u) {
+            result.ok = false;
+            result.reason = "no GPU carrier compiled for this space";
+            return result;
+        }
+    }
+
+    result.ok = true;
+    result.reason = NULL;
+    return result;
+}

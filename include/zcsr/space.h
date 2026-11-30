@@ -1,0 +1,108 @@
+/* include/zcsr/space.h — Projection-space bundles and attachment preconditions
+ *
+ * 负责：
+ * - 四个投影空间（2d_ortho / 2_5d_shear / 3d_ortho / perspective）的静态描述
+ * - 宿主能力与空间前置条件的对拍：挂不上就拒绝，并给出原因（fail closed）
+ *
+ * 不负责：
+ * - 投影算术（归 camera / camera3d / scene_camera，单源规则见
+ *   docs/PROJECTION_SOURCE_CONTRACT.md）
+ * - GPU 载体本身（载体只在 ZCSR_SPACE_ENABLE_<id> 为 ON 时编译）
+ * - 真正切换渲染路径（调用方拿到 ok 之后自己切；本模块不改 GL 状态）
+ *
+ * 语义约定：
+ * - bundle 是编译期只读表，指针稳定，调用方不得释放；
+ * - reason 是静态字符串，零堆，不随宿主变化；
+ * - 检查顺序固定：空指针 → 深度 → 深度排序 → 裁剪面 → 载体。
+ *   顺序进契约，是为了让拒绝原因可复现，而不是取决于调用顺序。
+ * - cpu_map 三个槽位现在全为 NULL：类型先落地，接线（把 camera 的三个入口
+ *   适配成这些签名）是下一步。测试把 NULL 钉住，防止表悄悄宣称已接线。
+ */
+#ifndef ZCSR_SPACE_H
+#define ZCSR_SPACE_H
+
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum zcsr_space_id {
+    ZCSR_SPACE_2D_ORTHO = 0,   /* similarity: uniform scale + translation */
+    ZCSR_SPACE_2_5D_SHEAR = 1, /* affine: similarity on the ground, linear lift off it */
+    ZCSR_SPACE_3D_ORTHO = 2,   /* rank-2 parallel projection, eye at infinity */
+    ZCSR_SPACE_PERSPECTIVE = 3 /* central projection, finite eye */
+} zcsr_space_id;
+
+typedef enum zcsr_space_status {
+    ZCSR_SPACE_SHIPPED = 0,   /* CPU map + GPU carrier both in the tree */
+    ZCSR_SPACE_MATH_ONLY = 1, /* CPU map only; no camera-aware carrier */
+    ZCSR_SPACE_DECLARED = 2   /* named, not implemented */
+} zcsr_space_status;
+
+/* 逆变换能解析什么。位可以并置：地面 + 竖直面 = GROUND | PLANE。 */
+typedef enum zcsr_space_z_semantics {
+    ZCSR_SPACE_Z_GROUND = 1u << 0, /* px_to_world 解 y=0 地面 */
+    ZCSR_SPACE_Z_PLANE = 1u << 1,  /* px_to_world 需要调用方给 plane_z */
+    ZCSR_SPACE_Z_DEPTH = 1u << 2   /* 只知道前向深度，世界 z 不可反解 */
+} zcsr_space_z_semantics;
+
+typedef bool (*zcsr_space_world_to_px_fn)(
+    const void* space, float wx, float wy, float wz, float* out_px, float* out_py);
+typedef bool (*zcsr_space_px_to_world_fn)(
+    const void* space, float px, float py, float plane_z,
+    float* out_wx, float* out_wy, float* out_wz);
+typedef bool (*zcsr_space_world_to_px_size_fn)(
+    const void* space, float wx, float wy, float wz, float* out_sx, float* out_sy);
+
+typedef struct zcsr_space_cpu_map {
+    zcsr_space_world_to_px_fn world_to_px;
+    zcsr_space_px_to_world_fn px_to_world;
+    zcsr_space_world_to_px_size_fn world_to_px_size;
+} zcsr_space_cpu_map;
+
+typedef struct zcsr_space_pipeline_needs {
+    unsigned depth : 1;      /* 需要深度附件才画得对 */
+    unsigned depth_sort : 1; /* 需要深度排序；画家顺序不可用 */
+    unsigned clip : 1;       /* 需要裁剪面 */
+} zcsr_space_pipeline_needs;
+
+typedef struct zcsr_space_bundle {
+    zcsr_space_id id;
+    zcsr_space_status status;
+    zcsr_space_cpu_map cpu_map;        /* 三个槽位；NULL = 未接线 */
+    zcsr_space_z_semantics z_semantics;/* 位掩码，见上 */
+    const char* gpu_source_id;         /* 载体模块 id；NULL = 无 camera-aware 载体 */
+    const char* invariant_set_id;      /* 测试侧键，不是函数指针 */
+    zcsr_space_pipeline_needs needs;   /* 深度 / 排序 / 裁剪 */
+} zcsr_space_bundle;
+
+typedef struct zcsr_space_host {
+    unsigned depth_attachment; /* 1 = 有深度附件 */
+    unsigned depth_sort;       /* 1 = 可用深度排序 / 深度测试 */
+    unsigned clip_planes;      /* 1 = 有裁剪面 */
+    unsigned carriers;         /* bit i = 空间 i 的载体已编入且可用 */
+} zcsr_space_host;
+
+typedef struct zcsr_space_attach {
+    bool ok;
+    const char* reason; /* ok == false 时必非 NULL；静态字符串 */
+} zcsr_space_attach;
+
+/* 表查询：id 越界返回 NULL。返回指针归模块所有，调用方不得释放。 */
+const zcsr_space_bundle* zcsr_space_get(zcsr_space_id id);
+
+/* 稳定名字，用于日志与测试输出；越界返回 "unknown"。 */
+const char* zcsr_space_id_name(zcsr_space_id id);
+
+/* 对拍：bundle 能否挂到该宿主上。
+ * ok == true  时 reason == NULL；
+ * ok == false 时 reason 指向静态字符串，说明第一个不满足的条件。 */
+zcsr_space_attach zcsr_space_can_attach(const zcsr_space_bundle* bundle,
+                                        const zcsr_space_host* host);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ZCSR_SPACE_H */
