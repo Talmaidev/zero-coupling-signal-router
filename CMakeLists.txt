@@ -394,13 +394,26 @@ if(NOT WIN32 AND ZCSR_FFMPEG_FOUND)
   list(APPEND CMAKE_BUILD_RPATH "${ZCSR_FFMPEG_ROOT}/lib")
 endif()
 
-# Copies the FFmpeg shared DLLs next to a target after build. No-op off Windows.
+# FFmpeg ships as shared DLLs; every test executable that links the backend
+# needs them next to the .exe. The copy is one build-wide step, not a POST_BUILD
+# per target: with MSBuild building targets in parallel, several copy_directory
+# processes wrote the same files and one of them died with "Permission denied".
+# The two output roots below cover tests/ and tests/engine/. No-op off Windows.
+if(WIN32 AND ZCSR_FFMPEG_FOUND AND ZCSR_BUILD_TESTS
+   AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  add_custom_target(zcsr_ffmpeg_runtime ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/tests/$<CONFIG>"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${ZCSR_FFMPEG_ROOT}/bin" "${CMAKE_BINARY_DIR}/tests/$<CONFIG>"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/tests/engine/$<CONFIG>"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+      "${ZCSR_FFMPEG_ROOT}/bin" "${CMAKE_BINARY_DIR}/tests/engine/$<CONFIG>"
+    COMMENT "Copying FFmpeg runtime DLLs (once per build)")
+endif()
+
 function(zcsr_copy_ffmpeg_runtime target)
   if(WIN32 AND ZCSR_FFMPEG_FOUND)
-    add_custom_command(TARGET ${target} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${ZCSR_FFMPEG_ROOT}/bin" "$<TARGET_FILE_DIR:${target}>"
-      COMMENT "Copying FFmpeg runtime DLLs next to ${target}")
+    add_dependencies(${target} zcsr_ffmpeg_runtime)
   endif()
 endfunction()
 
