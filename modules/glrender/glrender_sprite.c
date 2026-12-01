@@ -2,6 +2,7 @@
  * Uses core's texture table (zcsr_gl_find_tex) and platform hooks (make_current/swap/update_size).
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/font_atlas.h"
 #include "zcsr/diagnostics.h"
 

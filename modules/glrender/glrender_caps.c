@@ -8,6 +8,7 @@
  * creation failed instead of getting a half-initialized renderer.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
 
 #include <string.h>
@@ -51,27 +52,8 @@
 
 typedef const char* (*zcsr_pfn_get_stringi)(unsigned int, unsigned int);
 
-/* Resolve a GL entry point through the platform loader. Mirrors the proc
- * resolvers already used by the platform backends at context creation.
- * Non-static: shared by capability probing and by the G2 persistent-mapped
- * ring buffer (裁决 9). Returns NULL when name is NULL or the platform has
- * no loader for that entry. */
-void* zcsr_gl_proc_address(const char* name) {
-    if (!name) return NULL;
-#if defined(_WIN32)
-    return (void*)wglGetProcAddress(name);
-#elif defined(__APPLE__)
-    return NULL; /* core entries are exported directly by the framework */
-#elif defined(__ANDROID__)
-    return (void*)eglGetProcAddress(name);
-#elif defined(__linux__) && defined(ZCSR_LINUX_BACKEND_X11)
-    return (void*)glXGetProcAddressARB((const unsigned char*)name);
-#elif defined(__linux__)
-    return (void*)eglGetProcAddress(name);
-#else
-    return NULL;
-#endif
-}
+/* zcsr_gl_proc_address() is implemented by the active platform leaf (WGL / EGL /
+ * GLX / Cocoa / headless); see glrender_internal.h. This TU only consumes it. */
 
 /* F4 extra reporting probes. glrender_internal.h's renderer struct is owned
  * by another group and cannot gain slots here, so these values are cached in

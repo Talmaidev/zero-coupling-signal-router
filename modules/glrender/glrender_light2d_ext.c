@@ -11,6 +11,7 @@
  * program (glrender_core.c zcsr_gl_make_program).
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/diagnostics.h"
 
