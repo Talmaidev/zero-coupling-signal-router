@@ -769,6 +769,10 @@ bool zcsr_surface_reset_cursor(zcsr_surface* s) {
     return zcsr_surface_set_cursor_visible(s, true);
 }
 
+bool zcsr_platform_supports_size_limits(void) {
+    return true;
+}
+
 /* ---------------- 其余契约（X11 v1 最小实现） ---------------- */
 void zcsr_surface_apply_size_limits(zcsr_surface* s) {
     XSizeHints hints;

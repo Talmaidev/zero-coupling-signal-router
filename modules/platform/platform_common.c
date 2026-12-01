@@ -1,6 +1,11 @@
-/* platform_common.c — shared pool, DPI, focus, display helpers, unknown-platform stubs. */
-/* Platform abstraction. Win32 / X11 / Cocoa, gated on ZCSR_PLATFORM (zcsr/platform.h).
- * No OpenGL/DirectX/Vulkan. */
+/* platform_common.c — shared pool, DPI, focus, display helpers.
+ *
+ * Portable core for the platform abstraction. Backend-specific surface
+ * creation, display enumeration, cursor and refresh-rate behavior live in the
+ * per-backend leaves (platform_win32.c / platform_android.c / platform_cocoa.m
+ * / platform_x11.c / platform_wayland.c / platform_headless.c); this TU
+ * contains no OS conditional branches.
+ */
 #include "zcsr/platform.h"
 #include "platform_internal.h"
 
@@ -8,12 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <math.h>
-#include <stdlib.h>
-#include <ctype.h>
-#include <errno.h>
-#if defined(__ANDROID__)
-#include <android/native_window.h>
-#endif
+#include <string.h>
 
 /* zcsr_surface struct, pool, acquire/release, dpi update live in
  * platform_internal.h (shared with per-backend files like platform_wayland.c). */
@@ -65,23 +65,15 @@ void zcsr_surface_set_dpi_callback(
     s->dpi_user = callback ? user : NULL;
 }
 
-/* Forward declaration for platform-specific size-limit application.
- * Defined in the _WIN32 and __linux__ (non-Android) blocks below. */
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
-void zcsr_surface_apply_size_limits(zcsr_surface* s);
-#endif
-
 bool zcsr_surface_set_size_limits(
     zcsr_surface* s,
     int min_w, int min_h,
     int max_w, int max_h
 ) {
     if (!s || !s->in_use) return false;
-    /* Android / macOS / unknown platforms do not support window size limits.
-     * Note: Android defines __linux__ but is excluded explicitly. */
-#if !(defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)))
-    return false;
-#endif
+    /* Capability check is owned by the backend leaf: Android / macOS /
+     * unknown platforms do not support window size limits. */
+    if (!zcsr_platform_supports_size_limits()) return false;
     if (min_w < 0 || min_h < 0 || max_w < 0 || max_h < 0) return false;
     if ((min_w > 0 && max_w > 0 && min_w > max_w) ||
         (min_h > 0 && max_h > 0 && min_h > max_h)) return false;
@@ -89,9 +81,7 @@ bool zcsr_surface_set_size_limits(
     s->min_h = min_h;
     s->max_w = max_w;
     s->max_h = max_h;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     zcsr_surface_apply_size_limits(s);
-#endif
     return true;
 }
 
@@ -124,32 +114,9 @@ void zcsr_surface_notify_focus(zcsr_surface* s, bool focused) {
     zcsr_surface_dispatch_focus(s, focused ? ZCSR_FOCUS_GAINED : ZCSR_FOCUS_LOST);
 }
 
-/* Window-less platforms, plus Linux built with ZCSR_LINUX_WINDOW_BACKEND=none:
- * there is no native surface to create, so the API stays linkable and callers
- * (glrender smoke, platform tests) skip gracefully. */
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)
-#  define ZCSR_PLATFORM_HEADLESS 1
-#endif
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && \
-    (!defined(__linux__) || defined(ZCSR_PLATFORM_HEADLESS))
-zcsr_surface* zcsr_surface_create(const char* title, zcsr_rect bounds) { (void)title; (void)bounds; return 0; }
-zcsr_surface* zcsr_surface_create_opaque(const char* title, zcsr_rect bounds) { (void)title; (void)bounds; return 0; }
-void          zcsr_surface_destroy(zcsr_surface* s)                    { zcsr_surface_release(s); }
-void*         zcsr_surface_native_handle(const zcsr_surface* s)        { (void)s; return 0; }
-void*         zcsr_surface_native_display(const zcsr_surface* s)       { (void)s; return 0; }
-void          zcsr_surface_pump_events(zcsr_surface* s)                { (void)s; }
-bool          zcsr_surface_attach_native(zcsr_surface* s, void* nw)   { (void)s; (void)nw; return false; }
-void          zcsr_surface_detach_native(zcsr_surface* s)              { (void)s; }
-/* Normally implemented by the window backend (win32/x11/wayland); in a
- * window-less build the helper that calls it still needs a definition. */
-void          zcsr_surface_apply_size_limits(zcsr_surface* s)          { (void)s; }
-#endif
-
 /* ===================================================================== */
 /* A1 — display enumeration and window management                         */
 /* ===================================================================== */
-
-#include <string.h>
 
 /* Copy at most cap-1 bytes, always NUL-terminated. */
 void zcsr_copy_name(char* dst, size_t cap, const char* src) {
@@ -178,58 +145,3 @@ zcsr_display_info zcsr_unknown_display(int id) {
     zcsr_display_set_name(&info, "Unknown");
     return info;
 }
-
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && \
-    (!defined(__linux__) || defined(ZCSR_PLATFORM_HEADLESS))
-/* ====================== Unknown platform stubs ===================== */
-int zcsr_display_count(void) { return 1; }
-bool zcsr_display_get(int index, zcsr_display_info* out) {
-    if (!out || index != 0) return false;
-    *out = zcsr_unknown_display(0);
-    return true;
-}
-bool zcsr_surface_set_mode(zcsr_surface* s, zcsr_window_mode mode) {
-    (void)s; (void)mode; return false;
-}
-bool zcsr_surface_set_client_size(zcsr_surface* s, int w, int h) {
-    (void)s; (void)w; (void)h; return false;
-}
-bool zcsr_surface_set_drag_region(zcsr_surface* s, int x, int y, int w, int h) {
-    (void)s; (void)x; (void)y; (void)w; (void)h; return false;
-}
-bool zcsr_surface_move_to_display(zcsr_surface* s, int display_id) {
-    (void)s; (void)display_id; return false;
-}
-void zcsr_surface_get_client_size(const zcsr_surface* s, int* w, int* h) {
-    (void)s; (void)w; (void)h;
-}
-float zcsr_surface_get_dpi_scale(const zcsr_surface* s) {
-    (void)s; return 1.0f;
-}
-#endif
-
-/* ===========================================================================================
- * Cursor control API (additive)
- * =========================================================================================== */
-
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && \
-    (!defined(__linux__) || defined(ZCSR_PLATFORM_HEADLESS))
-
-/* Unknown stub — return false (no cursor support). */
-bool zcsr_surface_set_cursor_shape(zcsr_surface* s, zcsr_cursor_shape shape) { (void)s; (void)shape; return false; }
-bool zcsr_surface_set_cursor_visible(zcsr_surface* s, bool visible) { (void)s; (void)visible; return false; }
-bool zcsr_surface_set_cursor_bitmap(zcsr_surface* s, const unsigned char* rgba, int w, int h,
-                                    int hot_x, int hot_y) { (void)s; (void)rgba; (void)w; (void)h; (void)hot_x; (void)hot_y; return false; }
-bool zcsr_surface_reset_cursor(zcsr_surface* s) { (void)s; return false; }
-
-#endif
-
-#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(ZCSR_LINUX_BACKEND_X11)
-/* Wayland/headless fallback: no protocol to request an output mode, so the
- * capability is reported as false instead of pretending the compositor
- * changed refresh. X11 has a real XRandR implementation in platform_x11.c. */
-bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
-    (void)s; (void)hz;
-    return false;
-}
-#endif
