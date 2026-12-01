@@ -145,13 +145,31 @@ if(MSVC)
     # Tier boundary, negative direction: the entry the active layout tier does
     # not compile must not be defined by the library, so a caller that needs it
     # fails at link time. The control entry proves the scan is not vacuous.
+    # The symbol pair follows the resolved layout: FULL and POS_UV compile the
+    # generic chain and not the compact entry; COMPACT compiles the reverse.
+    # An unresolved or unknown layout must not register a direction-ambiguous
+    # check that could pass vacuously; fail configure instead.
     if(ZCSR_DUMPBIN_EXECUTABLE)
+        if(ZCSR_INSTANCE_LAYOUT STREQUAL "compact")
+            set(_zcsr_tier_absent "zcsr_gl_draw_instances")
+            set(_zcsr_tier_present "zcsr_gl_draw_instances_compact")
+        elseif(ZCSR_INSTANCE_LAYOUT STREQUAL "full" OR
+               ZCSR_INSTANCE_LAYOUT STREQUAL "pos_uv")
+            set(_zcsr_tier_absent "zcsr_gl_draw_instances_compact")
+            set(_zcsr_tier_present "zcsr_gl_draw_instances")
+        else()
+            message(FATAL_ERROR
+                "glrender_tier_absence: ZCSR_INSTANCE_LAYOUT="
+                "'${ZCSR_INSTANCE_LAYOUT}' is unresolved or outside "
+                "{full, pos_uv, compact}; refusing to register a "
+                "direction-ambiguous tier check")
+        endif()
         add_test(NAME glrender_tier_absence
             COMMAND ${CMAKE_COMMAND}
                 "-DLIB=$<TARGET_FILE:zcsr_glrender>"
                 "-DTOOL=${ZCSR_DUMPBIN_EXECUTABLE}"
-                "-DABSENT=zcsr_gl_draw_instances_compact"
-                "-DPRESENT=zcsr_gl_draw_instances"
+                "-DABSENT=${_zcsr_tier_absent}"
+                "-DPRESENT=${_zcsr_tier_present}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/check_tier_symbol_absence.cmake")
         set_tests_properties(glrender_tier_absence PROPERTIES
             TIMEOUT 30
@@ -359,6 +377,18 @@ if(WIN32)
 else()
     message(STATUS "preprocessor_guard skipped: PowerShell runner not required off Windows")
 endif()
+
+# --- Tier option contract guard ----------------------------------------------
+# Locks the layout/sort/persistent-ring legal value tables, the layout resolver
+# direction pair, and the root cache enumeration declarations. Pure CMake
+# script mode; no toolchain dependency, so it registers on every platform.
+add_test(NAME tier_option_contract
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_tier_option_contract.cmake)
+set_tests_properties(tier_option_contract PROPERTIES
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+    LABELS "guard;tier;fast")
 
 # --- libFuzzer harness (opt-in; normal builds stay clang-free) ---------------
 # The deterministic log_fuzz test is always registered above. This target is
