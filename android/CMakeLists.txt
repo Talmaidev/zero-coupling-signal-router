@@ -35,7 +35,7 @@ file(GLOB_RECURSE ZCSR_ENGINE_SOURCES CONFIGURE_DEPENDS
     "${ZCSR_ROOT}/third_party/glad/src/glad.c"
 )
 list(FILTER ZCSR_ENGINE_SOURCES EXCLUDE REGEX
-    "/(platform_win32|platform_x11|platform_wayland|glrender_platform_glx|glrender_platform_wgl|glrender_platform_egl_wayland|audiomix_pipewire|inputext_wayland)\\.c$")
+    "/(platform_win32|platform_x11|platform_wayland|glrender_platform_glx|glrender_platform_wgl|glrender_platform_egl_wayland|glrender_platform_headless|audiomix_pipewire|inputext_wayland)\\.c$")
 
 list(FILTER ZCSR_ENGINE_SOURCES EXCLUDE REGEX "/modules/core/log/")
 
