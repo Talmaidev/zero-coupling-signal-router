@@ -633,7 +633,8 @@ void zcsr_mix_backend_close(zcsr_mix_backend* b) {
 
     /*
      * M1: preserve owner across the final structure reset. This is required
-     * because backend_close_ex may be followed by backend_open_ex to rebuild.
+     * because a rebuild may close the backend and reopen it through the
+     * core reopen hook.
      */
     owner = b->owner;
 
