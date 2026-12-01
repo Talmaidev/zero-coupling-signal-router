@@ -338,3 +338,23 @@ add_test(NAME repo_hygiene
 set_tests_properties(repo_hygiene PROPERTIES
     TIMEOUT 30
     LABELS "gate;hygiene")
+
+# --- libFuzzer harness (opt-in; normal builds stay clang-free) ---------------
+# The deterministic log_fuzz test is always registered above. This target is
+# the real libFuzzer entry point and is built only when the caller asks for it.
+if(ZCSR_BUILD_FUZZERS)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "ZCSR_BUILD_FUZZERS=ON requires Clang")
+    endif()
+
+    add_executable(fuzz_log "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/fuzz_log.c")
+    target_include_directories(fuzz_log PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_link_libraries(fuzz_log PRIVATE zcsr_core)
+    target_compile_options(fuzz_log PRIVATE -fsanitize=fuzzer -fno-omit-frame-pointer)
+    target_link_options(fuzz_log PRIVATE -fsanitize=fuzzer)
+
+    add_test(NAME log_libfuzzer COMMAND fuzz_log -runs=1000 -max_len=1024)
+    set_tests_properties(log_libfuzzer PROPERTIES
+        TIMEOUT 120
+        LABELS "log;fuzz")
+endif()
