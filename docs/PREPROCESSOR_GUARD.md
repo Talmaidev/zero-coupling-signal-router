@@ -128,3 +128,8 @@ bounds the preprocessor branch axis and complements them without restating
 their rules. The scanner lives at `tools/check_preprocessor_guard.ps1`; the
 CTest entry `preprocessor_guard` invokes it through
 `tests/check_preprocessor_guard.cmake`.
+
+The runner requires PowerShell, so non-Windows CTest currently skips this gate;
+the Windows CI/gate job is the enforcement point. A future cross-platform runner
+must preserve the same baseline format and exit codes before the Linux skip can
+be removed.

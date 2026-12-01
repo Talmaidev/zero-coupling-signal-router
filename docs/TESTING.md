@@ -126,6 +126,12 @@ playback session). A host with the prebuilt media backends shrinks this skip
 set; re-run `ctest -N` and `ctest` to recount rather than reusing these
 numbers.
 
+The 2026-12-02 Linux verification used GCC 11.4.0, CMake 3.22.1, X11 + ALSA,
+and no WebP/FFmpeg prebuilt. It registered **77 entries: 68 passed, 9 skipped,
+0 failed**. The skips are the same backend/hardware set as on Windows.
+`preprocessor_guard` is **skipped on Linux** because its runner is PowerShell;
+the Windows CI/gate job remains the enforcement point for that baseline.
+
 Engine module contract tests carry the `module` label (`ctest -L module`).
 The remaining entries are not engine module tests:
 
