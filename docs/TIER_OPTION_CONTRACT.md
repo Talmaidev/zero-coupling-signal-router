@@ -57,9 +57,25 @@ covers the resolver direction table, rejection of unknown test-side inputs, and
 enumeration-declaration drift. Once the root rejection lands, the negative
 configure path can be exercised end to end.
 
-## Known fixture coupling
+## Test fixture tier isolation
 
-The generic-entry contract fixture calls `zcsr_gl_draw_instances` directly, so
-it builds and links only under `full`/`pos_uv`. Under `compact` the generic
-entry is not compiled and that fixture cannot resolve it; the compact boundary
-is verified at the library symbol level rather than through that fixture.
+- `glrender` (`test_glrender.c`): the NULL-safety, CPU sort, L2D target,
+  scene-submit, color-pipeline, and texture-meta contracts run on every layout.
+  The hue-remap / ramp / glow / chroma / emissive stages operate on instances
+  that carry recolor, mode, and rotation fields the `pos_uv` and `compact`
+  records do not retain; that block is compiled out on those layouts and prints
+  a visible `SKIP` instead of failing a draw. Assertions inside the block are
+  unchanged when it does compile.
+- `compact_pixel`: calls the compact entry on `compact`, and the generic entry
+  otherwise; its rotated/mode fixture targets the full record layout.
+- `instance_alpha_sort`: the null-renderer entry check is split by layout —
+  compact exercises the compact entry, the other layouts exercise the generic
+  entry.
+
+## Baseline assembly note
+
+On the current root, a `pos_uv` configure still resolves to the `full`
+numeric tier; the POS_UV source tier cannot be assembled until the root layout
+mapping emits the `pos_uv` numeric value. The test-side guards above are written
+against the tier macros and activate for that tier once the mapping lands. The
+`compact` and `full` tiers are assembled and verified directly in this baseline.
