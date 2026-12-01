@@ -821,6 +821,34 @@ if(UNIX AND NOT APPLE)
         PROPERTIES HEADER_FILE_ONLY TRUE)
   endif()
 
+  # ==========================================================================
+  # [glrender platform-leaf selection] — platform-header split wiring
+  # Only the leaf matching the selected Linux backend is compiled into
+  # zcsr_glrender; every other glrender platform TU is marked header-only so no
+  # guarded empty TU reaches the compiler. Leaf files themselves contain only
+  # their own platform code (no cross-platform #if blocks).
+  # Boundary marker: keep this block self-contained to ease parallel-branch merge.
+  # ==========================================================================
+  set(_zcsr_glrender_leaves
+      modules/glrender/glrender_platform_wgl.c
+      modules/glrender/glrender_platform_egl.c
+      modules/glrender/glrender_platform_glx.c
+      modules/glrender/glrender_platform_egl_wayland.c
+      modules/glrender/glrender_platform_headless.c)
+  if(ZCSR_LINUX_BACKEND STREQUAL "x11")
+    set(_zcsr_glrender_active_leaf modules/glrender/glrender_platform_glx.c)
+  elseif(ZCSR_LINUX_BACKEND STREQUAL "wayland")
+    set(_zcsr_glrender_active_leaf modules/glrender/glrender_platform_egl_wayland.c)
+  else()
+    set(_zcsr_glrender_active_leaf modules/glrender/glrender_platform_headless.c)
+  endif()
+  foreach(_leaf IN LISTS _zcsr_glrender_leaves)
+    if(NOT _leaf STREQUAL _zcsr_glrender_active_leaf)
+      set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/${_leaf}
+          PROPERTIES HEADER_FILE_ONLY TRUE)
+    endif()
+  endforeach()
+
   if(ZCSR_LINUX_BACKEND STREQUAL "x11")
     target_sources(zcsr_platform PRIVATE modules/platform/platform_x11.c)
     target_compile_definitions(zcsr_platform PRIVATE ZCSR_LINUX_BACKEND_X11)
@@ -965,6 +993,17 @@ if(UNIX AND NOT APPLE)
   endif()
 
 elseif(WIN32)
+  # ==========================================================================
+  # [glrender platform-leaf selection] — Windows compiles only the WGL leaf.
+  # The EGL / GLX / Wayland / headless TUs are marked header-only so they never
+  # reach the Windows compiler. Boundary marker: keep this block self-contained.
+  # ==========================================================================
+  set_source_files_properties(
+      modules/glrender/glrender_platform_egl.c
+      modules/glrender/glrender_platform_glx.c
+      modules/glrender/glrender_platform_egl_wayland.c
+      modules/glrender/glrender_platform_headless.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
   # GL 1.1 entry points (textures, glDrawArrays, ...) live in opengl32; the WGL/DC calls
   # (ChoosePixelFormat / SetPixelFormat / SwapBuffers / GetDC / ReleaseDC) live in gdi32. The
   # GL 2.0+ entry points are resolved at run time by glad via wglGetProcAddress.
@@ -972,6 +1011,18 @@ elseif(WIN32)
 endif()
 
 if(APPLE)
+  # ==========================================================================
+  # [glrender platform-leaf selection] — macOS compiles only glrender_cocoa.m.
+  # The WGL / EGL / GLX / Wayland / headless C leaves are marked header-only.
+  # Boundary marker: keep this block self-contained.
+  # ==========================================================================
+  set_source_files_properties(
+      modules/glrender/glrender_platform_wgl.c
+      modules/glrender/glrender_platform_egl.c
+      modules/glrender/glrender_platform_glx.c
+      modules/glrender/glrender_platform_egl_wayland.c
+      modules/glrender/glrender_platform_headless.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
   # Cocoa backends (NSWindow / NSOpenGL / NSEvent / NSSound). overlay and
   # render are no longer module targets, so linking them here would make
   # macOS configure fail before compilation.
