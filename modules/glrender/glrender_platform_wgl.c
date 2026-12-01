@@ -1,9 +1,18 @@
 /* glrender_platform_wgl.c — Windows / WGL backend (OpenGL 3.3 Core via Win32 HWND).
- * Entire file is guarded so non-Windows builds produce an empty translation unit.
+ *
+ * Platform leaf: this translation unit owns the Win32 / WGL headers and the
+ * concrete HWND / HDC / HGLRC handles. The shared contract in glrender_internal.h
+ * stores those handles as opaque void* slots; this file casts back to the typed
+ * WGL handles on store/load. CMake compiles this leaf only for the Windows target.
  */
-#if defined(_WIN32)
 
 #include "glrender_internal.h"
+#include "glrender_gl.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 
 /* WGL extension entry points (the Windows SDK ships no wglext.h): typed locally. */
 typedef HGLRC (WINAPI *zcsr_wgl_create_context_attribs_fn)(HDC, HGLRC, const int*);
@@ -20,17 +29,21 @@ static GLADgenericproc zcsr_wgl_load(const char* name) {
 
 bool zcsr_gl_make_current(zcsr_gl_renderer* r) {
     if (!r || !r->hdc || !r->ctx) return false;
+    HDC hdc = (HDC)r->hdc;
+    HGLRC ctx = (HGLRC)r->ctx;
     /* wglMakeCurrent is a driver round-trip; calling it per draw batch dominated
      * the 65-batch submit. If this context/drawable is already current, the
      * GL entry points are valid and the call is a no-op. */
-    if (wglGetCurrentContext() == r->ctx && wglGetCurrentDC() == r->hdc) return true;
-    return wglMakeCurrent(r->hdc, r->ctx) == TRUE;
+    if (wglGetCurrentContext() == ctx && wglGetCurrentDC() == hdc) return true;
+    return wglMakeCurrent(hdc, ctx) == TRUE;
 }
 
 void zcsr_gl_update_size(zcsr_gl_renderer* r) {
     RECT rect;
+    HWND hwnd;
     if (!r || !r->hwnd) return;
-    if (GetClientRect(r->hwnd, &rect)) {
+    hwnd = (HWND)r->hwnd;
+    if (GetClientRect(hwnd, &rect)) {
         r->width = (rect.right - rect.left) > 0 ? (rect.right - rect.left) : 1;
         r->height = (rect.bottom - rect.top) > 0 ? (rect.bottom - rect.top) : 1;
     }
@@ -122,18 +135,19 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
 
 void zcsr_gl_platform_destroy(zcsr_gl_renderer* r) {
     if (r->ctx) {
+        HGLRC ctx = (HGLRC)r->ctx;
         wglMakeCurrent(NULL, NULL);
-        wglDeleteContext(r->ctx);
+        wglDeleteContext(ctx);
         r->ctx = NULL;
     }
     if (r->hdc && r->hwnd) {
-        ReleaseDC(r->hwnd, r->hdc);
+        ReleaseDC((HWND)r->hwnd, (HDC)r->hdc);
         r->hdc = NULL;
     }
 }
 
 void zcsr_gl_swap(zcsr_gl_renderer* r) {
-    if (r && r->hdc) SwapBuffers(r->hdc);
+    if (r && r->hdc) SwapBuffers((HDC)r->hdc);
 }
 
 void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
@@ -143,7 +157,12 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
     if (set_interval) set_interval(on ? 1 : 0);
 }
 
-#else
-/* Non-Windows builds: keep the translation unit non-empty (avoids MSVC C4206). */
-typedef int zcsr_gl_platform_wgl_pad;
-#endif /* defined(_WIN32) */
+/* Platform proc-address resolver for the WGL backend. */
+void* zcsr_gl_proc_address(const char* name) {
+    if (!name) return NULL;
+    return (void*)wglGetProcAddress(name);
+}
+
+const char* zcsr_gl_platform_backend_name(void) {
+    return "wgl";
+}

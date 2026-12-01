@@ -12,6 +12,7 @@
 #import <OpenGL/OpenGL.h>
 
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 
 static NSOpenGLContext* zcsr_gl_ctx(zcsr_gl_renderer* r) {
     return (r && r->ctx) ? (__bridge NSOpenGLContext*)r->ctx : nil;
@@ -101,4 +102,15 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
     if (!ctx) return;
     interval = on ? 1 : 0;
     [ctx setValues:&interval forParameter:NSOpenGLCPSwapInterval];
+}
+
+/* macOS core GL entries are exported directly by the framework; there is no
+ * per-entry loader to resolve through. */
+void* zcsr_gl_proc_address(const char* name) {
+    (void)name;
+    return NULL;
+}
+
+const char* zcsr_gl_platform_backend_name(void) {
+    return "cgl";
 }
