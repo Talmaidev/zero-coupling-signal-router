@@ -42,11 +42,11 @@
 | `modules/scene_io/scene_io.c:62` | `realloc`（serialize 文本增长缓冲） | 自有 | 待决策：公共 `zcsr_scene_io_serialize` 出参为 `char**`，现状隐式由调用方释放。去堆需 caller-buffer 签名或模块级固定 arena + 所有权翻转，二者都要动公共头语义。 |
 | `modules/scene_io/scene_io.c:152,172,178,189,196` | `free(b.data)`（serialize 失败回滚） | 自有 | 与 `:62` 配对，随 serialize 方案一并处置。 |
 | `modules/scene_io/scene_io.c:274` | `free(text)`（`save` 释放 serialize 结果） | 自有 | 与 `:62` 配对；`save` 是公共便利接口，签名无 caller 缓冲参数。 |
-| `modules/scene_io/scene_io.c:527` | `realloc`（`load` 整文件增长缓冲，上限 `ZCSR_SCENE_IO_TEXT_LIMIT`） | 自有 | 待决策：`zcsr_scene_io_load` 签名缺调用方文本 scratch；需 caller-buffer 接口或内部流式解析重构。 |
-| `modules/scene_io/scene_io.c:537,557` | `free(data)` / `free(text)`（`load` 失败回滚与收尾） | 自有 | 与 `:527` 配对，随 load 方案一并处置。 |
+| `modules/scene_io/scene_io.c:430` | `malloc(sizeof(zcsr_scene))`（deserialize 临时场景） | 自有 | 待决策：临时场景约 622,656 B；已否决“改栈上局部变量”的方案（Windows 默认 1 MiB 栈，调用方嵌套时存在溢出风险），需 caller scratch 或模块级固定 arena。 |
+| `modules/scene_io/scene_io.c:492` | `free(tmp)`（deserialize 临时场景） | 自有 | 与 `:430` 配对。 |
+| `modules/scene_io/scene_io.c:524` | `realloc`（`load` 整文件增长缓冲，上限 `ZCSR_SCENE_IO_TEXT_LIMIT`） | 自有 | 待决策：`zcsr_scene_io_load` 签名缺调用方文本 scratch；需 caller-buffer 接口或内部流式解析重构。 |
+| `modules/scene_io/scene_io.c:534,554` | `free(data)` / `free(text)`（`load` 失败回滚与收尾） | 自有 | 与 `:524` 配对，随 load 方案一并处置。 |
 | `modules/video/video.c:151,177,256` | `calloc` / `free`（facade `struct zcsr_video`） | 自有 | 待决策：`zcsr_video_open` 返回不透明句柄；去堆需 caller-provided 句柄缓冲（类比 `zcsr_music_load` 的 caller-buffer 模型）或固定句柄池，属公共 API 变更。 |
 | `modules/video/video_ff.c:159,98` | `calloc` / `free`（`ff_state` 后端状态） | 自有 | 随 video 句柄方案嵌入 caller 缓冲或固定池；库内上下文分配见 DEV-002。 |
 | `modules/video/video_mf.c:451,459,716` | `calloc` / `free`（`mf_state` 后端状态） | 自有 | 同上；MF COM 对象经库 API 创建/释放，不计入本违约。 |
 | `modules/music/music_ffmpeg.c:108,306` | `av_mallocz` / `av_free`（`struct zcsr_ffmpeg_backend`） | 自有状态经第三方分配器 | 待决策：可将后端结构嵌入 `zcsr_music` 实例调用方缓冲的 slack，去掉该分配器配对；不属 DEV-002 库内部内存。 |
-
-本次已整改：原 `parse_scene_text` 用于解析临时场景的 `malloc`/`free` 配对（原 `scene_io.c:430,492`）已改为栈上局部变量；失败时 `out` 保持未写入，语义不变。

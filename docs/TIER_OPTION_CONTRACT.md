@@ -14,7 +14,7 @@ table.
 |---|---|---|
 | `ZCSR_INSTANCE_LAYOUT` | `full`, `pos_uv`, `compact` | Record layout tier; see `include/zcsr/render_tier.h`. |
 | `ZCSR_SORT_TIER` | `key`, `none`, `full` | Sort pipeline stage tier. |
-| `ZCSR_INST_PERSISTENT_RING` | `0`, `1` | Boolean source-guard opt-in. It is **not** a root CMake option: a `-D` cache entry for it does not reach the build; the source `#ifndef` guard supplies the default. |
+| `ZCSR_INST_PERSISTENT_RING` | `0`, `1` | Boolean root CMake option, default `OFF`, emitted as a global compile definition. `render_tier.h` / `glrender_internal.h` keep an `#ifndef` default for TUs assembled outside this build. |
 
 An out-of-enum value must not silently fall back to the default tier.
 
@@ -66,16 +66,14 @@ configure path can be exercised end to end.
   records do not retain; that block is compiled out on those layouts and prints
   a visible `SKIP` instead of failing a draw. Assertions inside the block are
   unchanged when it does compile.
-- `compact_pixel`: calls the compact entry on `compact`, and the generic entry
-  otherwise; its rotated/mode fixture targets the full record layout.
+- `compact_pixel`: compact uses the 36 B compact entry; `pos_uv` uses the
+  40 B plain entry (rotation/alpha only, no tint/mode/recolor); `full` uses the
+  168 B generic entry. The rotated/mode fixture is therefore only meaningful on
+  the record layout that retains those fields.
 - `instance_alpha_sort`: the null-renderer entry check is split by layout —
   compact exercises the compact entry, the other layouts exercise the generic
   entry.
 
 ## Baseline assembly note
 
-On the current root, a `pos_uv` configure still resolves to the `full`
-numeric tier; the POS_UV source tier cannot be assembled until the root layout
-mapping emits the `pos_uv` numeric value. The test-side guards above are written
-against the tier macros and activate for that tier once the mapping lands. The
-`compact` and `full` tiers are assembled and verified directly in this baseline.
+On the current root, each axis is exhaustive: `pos_uv` resolves to `ZCSR_LAYOUT_POS_UV(1)`, `full` to `FULL(0)`, and `compact` to `COMPACT(2)`; an unknown value aborts configure instead of falling back. `ZCSR_INST_PERSISTENT_RING` is a root boolean option wired to the global compile definition, with the source guard retained as the out-of-build fallback.

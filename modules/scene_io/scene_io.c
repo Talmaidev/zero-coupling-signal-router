@@ -413,16 +413,10 @@ static bool parse_quad(char *line, zcsr_scene *scene) {
     return zcsr_scene_set_quad(scene, (zcsr_entity_id)id, q);
 }
 
-/* Parse the whole text into a temporary scene; on success copy into out.
- * The temporary scene lives on the stack: this module's public contract hands
- * the caller no scratch buffer, so the zero-heap replacement for the former
- * malloc'd scratch is a stack local. The frame holds one zcsr_scene
- * (622,656 bytes), the same size already placed on the stack by the scene
- * contract tests; do not call this parser from a worker thread with a small
- * stack. On failure `out` is left untouched, exactly as before. */
+/* Parse the whole text into a temporary scene; on success copy into out. */
 static zcsr_scene_io_result parse_scene_text(const char *text, size_t size,
                                                     zcsr_scene *out) {
-    zcsr_scene tmp;
+    zcsr_scene *tmp;
     const char *p;
     const char *end;
     bool header_seen = false;
@@ -433,7 +427,9 @@ static zcsr_scene_io_result parse_scene_text(const char *text, size_t size,
     if (!text || !out || size == 0u)
         return ZCSR_SCENE_IO_BAD_HEADER;
 
-    zcsr_scene_init(&tmp);
+    tmp = (zcsr_scene *)malloc(sizeof(*tmp));
+    if (!tmp) return ZCSR_SCENE_IO_IO_ERROR;
+    zcsr_scene_init(tmp);
 
     p = text;
     end = text + size;
@@ -467,18 +463,18 @@ static zcsr_scene_io_result parse_scene_text(const char *text, size_t size,
 
         if (line[0] == '\0') continue;
         if (strncmp(line, "camera ", 7) == 0) {
-            if (camera_seen || !parse_camera(line, &tmp, v2)) {
+            if (camera_seen || !parse_camera(line, tmp, v2)) {
                 result = ZCSR_SCENE_IO_BAD_RECORD;
                 break;
             }
             camera_seen = true;
         } else if (strncmp(line, "entity ", 7) == 0) {
-            if (!parse_entity(line, &tmp, v2)) {
+            if (!parse_entity(line, tmp, v2)) {
                 result = ZCSR_SCENE_IO_BAD_RECORD;
                 break;
             }
         } else if (strncmp(line, "quad ", 5) == 0) {
-            if (!parse_quad(line, &tmp)) {
+            if (!parse_quad(line, tmp)) {
                 result = ZCSR_SCENE_IO_BAD_RECORD;
                 break;
             }
@@ -492,7 +488,8 @@ static zcsr_scene_io_result parse_scene_text(const char *text, size_t size,
         result = ZCSR_SCENE_IO_BAD_HEADER;
     if (result == ZCSR_SCENE_IO_OK && !camera_seen)
         result = ZCSR_SCENE_IO_BAD_RECORD;
-    if (result == ZCSR_SCENE_IO_OK) *out = tmp;
+    if (result == ZCSR_SCENE_IO_OK) *out = *tmp;
+    free(tmp);
     return result;
 }
 

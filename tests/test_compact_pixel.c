@@ -32,6 +32,8 @@
 
 #if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
 #define CP_LAYOUT_NAME "compact"
+#elif ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
+#define CP_LAYOUT_NAME "pos_uv"
 #else
 #define CP_LAYOUT_NAME "full"
 #endif
@@ -109,6 +111,22 @@ int main(int argc, char** argv) {
         rec.pack = rot16 | (alpha8 << ZCSR_COMPACT_PACK_ALPHA_SHIFT);
     }
     size_t submitted = zcsr_gl_draw_instances_compact(renderer, tex, &rec, 1);
+#elif ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
+    /* POS_UV has no tint/mode/recolor fields. Its rotated/alpha-capable entry
+     * is the 40 B plain record; the 168 B generic record is not the right
+     * carrier and the generic selector would reject it by design. */
+    zcsr_gl_instance_plain inst;
+    memset(&inst, 0, sizeof inst);
+    inst.cx = 960.0f;
+    inst.cy = 540.0f;
+    inst.w  = 200.0f;
+    inst.h  = 200.0f;
+    inst.u0 = 0.0f; inst.v0 = 0.0f; inst.u1 = 1.0f; inst.v1 = 1.0f;
+    inst.rotation = exact45
+        ? 8192.0f / 65536.0f * 6.28318530718f
+        : 30.0f * 3.14159265358979f / 180.0f;
+    inst.a = 0.5f;
+    size_t submitted = zcsr_gl_draw_instances_plain(renderer, tex, &inst, 1);
 #else
     zcsr_gl_instance inst;
     memset(&inst, 0, sizeof inst);
