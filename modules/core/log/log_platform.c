@@ -410,9 +410,15 @@ uint64_t zcsr_log_os_now_ns(void)
         return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
     }
 #endif
+#if defined(__ANDROID__)
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+        return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+    }
+#else
     if (timespec_get(&ts, TIME_UTC) == TIME_UTC) {
         return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
     }
+#endif
     return 0;
 }
 
