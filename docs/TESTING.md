@@ -116,10 +116,10 @@ in prose. Outcomes split into three separate buckets — passed, skipped,
 failed — and a skip is not a pass: CTest's summary line reports failures
 only among runnable entries, so "0 failed" must not be read as "all passed".
 
-Observed baseline (Windows, MSVC 19.52, Release, no prebuilt FFmpeg/libwebp
-backend): **78 entries registered, 69 passed, 9 skipped, 0 failed**. The 9
-explicit skips are `image_hdr`, `image_webp`, `image_webp_anim`,
-`music_aac`, `music_m4a`, `music_opus`, `video_mp4_h264`,
+Observed baseline after the 2026-12-02 integration (Windows, MSVC 19.52,
+Debug, no prebuilt FFmpeg/libwebp backend): **80 entries registered, 71 passed,
+9 skipped, 0 failed**. The 9 explicit skips are `image_hdr`, `image_webp`,
+`image_webp_anim`, `music_aac`, `music_m4a`, `music_opus`, `video_mp4_h264`,
 `video_webm_vp9` (backend missing at configure time, fail-closed) and
 `audio_switch` (hardware-dependent: needs two output endpoints and an active
 playback session). A host with the prebuilt media backends shrinks this skip

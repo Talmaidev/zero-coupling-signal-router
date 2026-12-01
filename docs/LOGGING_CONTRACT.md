@@ -224,16 +224,18 @@ that is the proof that no call site still depends on formatting arguments.
 
 Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045, Release, no
 prebuilt FFmpeg/libwebp backend): the auto/tier1 configuration registered
-**78 CTest entries: 69 passed, 9 skipped, 0 failed**. The 9 skips are eight
-backend-missing media entries (`image_hdr`, `image_webp`, `image_webp_anim`,
-`music_aac`, `music_m4a`, `music_opus`, `video_mp4_h264`,
-`video_webm_vp9`) plus the hardware-dependent `audio_switch`. Passed,
-skipped and failed are reported separately: a skip is not a pass. On a host
-with the prebuilt media backends the skip set shrinks; re-read the counts
-from `ctest -N` and `ctest` instead of reusing these numbers. Tier 0 adds
-the MSVC-only `log_tier0_symbols` entry (79 registered on that config); its
-own pass/skip/fail split must be measured in that build, which compiles the
-full tree with compile level 6 and is not a log-only build.
+**78 CTest entries: 69 passed, 9 skipped, 0 failed**. After the 2026-12-02
+preprocessor/tier integration the same Windows host registered **80 entries:
+71 passed, 9 skipped, 0 failed**; the extra two are `preprocessor_guard` and
+`tier_option_contract`. The 9 skips are eight backend-missing media entries
+(`image_hdr`, `image_webp`, `image_webp_anim`, `music_aac`, `music_m4a`,
+`music_opus`, `video_mp4_h264`, `video_webm_vp9`) plus the hardware-dependent
+`audio_switch`. Passed, skipped and failed are reported separately: a skip is
+not a pass. On a host with the prebuilt media backends the skip set shrinks;
+re-read the counts from `ctest -N` and `ctest` instead of reusing these numbers.
+Tier 0 adds the MSVC-only `log_tier0_symbols` entry; its own pass/skip/fail
+split must be measured in that build, which compiles the full tree with
+compile level 6 and is not a log-only build.
 
 On 2026-12-01, Clang 21.1.8 on Kali registered 77 tests under both
 ASan+UBSan and TSan; both suites reported 70 passed, 7 skipped, 0 failed

@@ -81,9 +81,11 @@ from this tree and must not be cited as shipped).
 
 These exclusions are listed by library, not by directory or file location; zcsr-owned state structs held behind a library handle remain zcsr responsibility (see "Zero-Heap Exception Boundary" below).
 
-**Implementation:** Fixed-size pools are used for all zcsr-managed objects:
+**Implementation:** The zero-heap target is fixed-size pools plus caller-provided memory. In the current tree the enforced fixed pools include:
 - `zcsr_surface`: pool of 4 (`ZCSR_SURFACE_POOL`)
-- Other modules use static buffers or caller-provided memory
+- Several modules use static buffers or caller-provided memory
+
+This is a **partial implementation, not a completed claim**: zcsr-owned `malloc`/`free` call sites remain in `scene_io`, `video`, and the FFmpeg-backed music handle. They are recorded as known violations in `docs/DEVIATIONS.md`; they are not exceptions and the policy stays in force until those call sites are removed or the owning APIs take caller-provided storage.
 
 The native debug overlay and 2.5D workspace live in the `zcsr_tools` repository, not in this engine.
 
@@ -190,7 +192,7 @@ The fixed pool capacity is currently 4. On exhaustion, acquire must fail explici
 
 ### Zero-Heap and Threading Are Orthogonal
 
-- **Zero-heap**: memory allocation strategy. zcsr source code never calls `malloc`/`calloc`/`realloc`/`free`. All state lives in caller-provided buffers or fixed module-level pools.
+- **Zero-heap (policy target)**: memory allocation strategy. zcsr source code must not call `malloc`/`calloc`/`realloc`/`free`; target state lives in caller-provided buffers or fixed module-level pools. The current tree still has known zcsr-owned heap call sites recorded in `docs/DEVIATIONS.md`; they are violations, not accepted exceptions.
 - **Threading**: execution model. zcsr uses dedicated worker threads for async I/O (audio, decode) plus a single-threaded game loop. No thread pool.
 
 Fixed memory buffers are used by both main thread and worker threads. Being "fixed memory" does **not** mean "single-threaded", and being "multi-threaded" does **not** require heap allocation.
