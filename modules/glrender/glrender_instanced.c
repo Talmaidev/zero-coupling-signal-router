@@ -1039,18 +1039,15 @@ static bool zcsr_gl_instance_is_mul(const zcsr_gl_instance* in) {
 /* Ruling 6 / C2: POS_UV compiles only center / size / UV. The only compatible
  * entry is a plain axis-aligned white multiply with no rotation, blend amount,
  * tint or recolor stage — anything the 32 B record does not carry must fail loud. */
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
 static bool zcsr_gl_instance_pos_uv_compatible(const zcsr_gl_instance* in) {
     return zcsr_gl_instance_is_mul(in) &&
            in->rotation == 0.0f &&
            in->amount == 0.0f &&
            in->r == 1.0f && in->g == 1.0f && in->b == 1.0f && in->a == 1.0f;
 }
-#endif
 
 /* Ruling 8 / B2: any optional stage the DIRECT_SRGB slim fragment does not
  * compile (hue / ramp / glow / chroma conditioning / emiss / rim). */
-#if ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_DIRECT_SRGB
 static bool zcsr_gl_instance_recolor_active(const zcsr_gl_instance* in) {
     return in->recolor.hue_amount > 0.0f ||
            in->recolor.ramp_amount > 0.0f ||
@@ -1062,7 +1059,6 @@ static bool zcsr_gl_instance_recolor_active(const zcsr_gl_instance* in) {
            in->recolor.emiss_amount > 0.0f ||
            in->recolor.rim_amount > 0.0f;
 }
-#endif
 
 /* Ruling 2 predicate: the quad lies completely outside the current viewport
  * (or has no area). Reads only the 32 B prefix fields. */
@@ -1090,6 +1086,10 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
     size_t dead = 0, offscreen = 0, alpha0 = 0;
     bool mul = true;
     float culled_ratio;
+    /* Both predicates live in this non-compact block; reference them even when
+     * the other tier's #if is inactive, so -Werror sees them as used. */
+    (void)zcsr_gl_instance_pos_uv_compatible;
+    (void)zcsr_gl_instance_recolor_active;
     if (count > ZCSR_CULL_BITMAP_CAPACITY) count = ZCSR_CULL_BITMAP_CAPACITY;
     zcsr_bitmap_clear(r->inst_vis, ZCSR_CULL_BITMAP_CAPACITY);
     for (i = 0; i < count; ++i) {
