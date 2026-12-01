@@ -1,9 +1,15 @@
 #ifndef ZCSR_GLRENDER_INTERNAL_H
 #define ZCSR_GLRENDER_INTERNAL_H
-/* Module-private shared definitions for the GL renderer. This is NOT a public contract — it is
- * included only by the translation units of modules/glrender:
- *   - glrender.c        : platform-independent GL logic + Linux/GLX, Windows/WGL, Android/EGL backends
- *   - glrender_cocoa.m  : the macOS/NSOpenGL backend (compiled only when APPLE)
+/* Module-private shared C contract for the GL renderer. This is NOT a public contract — it is
+ * included only by the translation units of modules/glrender.
+ *
+ * Boundary: this header carries opaque types, forward declarations and pure C internal
+ * contracts only. It introduces NO OS/GL platform header and NO platform handle type
+ * (HWND/HDC/HGLRC/EGLDisplay/EGLSurface/EGLContext/GLXContext/GLXFBConfig/wl_egl_window*, ...):
+ * native handles are stored as opaque void* slots here and cast back to their concrete
+ * types inside the per-platform leaf translation units. The GL loader and GL types live in
+ * glrender_gl.h, which only the GL-calling translation units include.
+ *
  * The zero-coupling guard (tools/check_no_cross_includes.sh) bans "../" and "modules/" includes;
  * a same-directory internal header like this one is allowed and never leaves the module.
  */
@@ -13,6 +19,10 @@
 #include "zcsr/culling.h"
 #include "zcsr/render_tier.h"
 #include "zcsr/instance_sort.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* Write-side instance sanitize (finite + range checks) is compiled out of every
  * Release build unless this is explicitly defined to 1. When 0 the instanced
@@ -65,72 +75,9 @@
 #define ZCSR_INST_PERSISTENT_SLOTS 3
 #endif
 
-/* Persistent-mapped storage enums: the vendored loader does not carry the
- * ARB_buffer_storage symbols, so provide numeric fallbacks (core ARB values). */
-#ifndef GL_MAP_WRITE_BIT
-#define GL_MAP_WRITE_BIT 0x0002u
-#endif
-#ifndef GL_MAP_PERSISTENT_BIT
-#define GL_MAP_PERSISTENT_BIT 0x0040u
-#endif
-#ifndef GL_MAP_COHERENT_BIT
-#define GL_MAP_COHERENT_BIT 0x0080u
-#endif
-#ifndef GL_DYNAMIC_STORAGE_BIT
-#define GL_DYNAMIC_STORAGE_BIT 0x0100u
-#endif
-
-/* Platform system headers must precede the vendored GL loader where the platform's GL headers
- * depend on them (Windows: windows.h before GL/gl.h). */
-#if defined(__ANDROID__)
-#  include <android/native_window.h>
-#  include <android/log.h>
-#  include <EGL/egl.h>
-#  include <EGL/eglext.h>
-#  include <GLES3/gl3.h>
-#elif defined(__linux__) && !defined(__ANDROID__)
-#  include "glad/glad.h"
-#  if defined(ZCSR_LINUX_BACKEND_X11)
-#    include <GL/glx.h>          /* X11/GLX：直接用 libGL 的 GLX 入口 */
-#  elif defined(ZCSR_LINUX_BACKEND_WAYLAND)
-#    include <EGL/egl.h>
-#    include <EGL/eglext.h>
-#    include <wayland-egl.h>
-#  endif
-#elif defined(_WIN32)
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  include <windows.h>
-#  include "glad/glad.h"   /* GL/gl.h + glext.h from the Windows SDK */
-#elif defined(__APPLE__)
-#  include "glad/glad.h"   /* the loader header switches to OpenGL/gl3.h on Apple */
-#endif
-
-/* GLSL version selection: GLES 3.0 on Android, GLSL 330 core everywhere else. */
-#if defined(__ANDROID__)
-#  define ZCSR_GL_GLSL_VERSION "#version 300 es\n"
-#  define ZCSR_GL_GLSL_FRAGMENT_PRECISION "precision highp float;\n"
-#else
-#  define ZCSR_GL_GLSL_VERSION "#version 330 core\n"
-#  define ZCSR_GL_GLSL_FRAGMENT_PRECISION ""
-#endif
-
-/* GLES 3.0 has no GL_FRAMEBUFFER_SRGB enable cap; sRGB conversion is implied
- * by the attachment format. Desktop GL needs the explicit state toggle. */
-#if defined(__ANDROID__)
-static inline void zcsr_gl_set_framebuffer_srgb(bool enable) {
-    (void)enable;
-}
-#else
-static inline void zcsr_gl_set_framebuffer_srgb(bool enable) {
-    if (enable) {
-        glEnable(GL_FRAMEBUFFER_SRGB);
-    } else {
-        glDisable(GL_FRAMEBUFFER_SRGB);
-    }
-}
-#endif
+/* Persistent-mapped storage enums, GLSL version strings and the framebuffer-sRGB
+ * toggle live in glrender_gl.h next to the vendored GL loader; this contract
+ * header stays free of GL types and platform headers. */
 
 /* Per-draw instance capacity. This is an init/build-time parameter, not an
  * algorithm choice: the default is 65,535; a build may override it with
@@ -488,35 +435,39 @@ struct zcsr_gl_renderer {
         l2d_geo_nmap_loc_albedo, l2d_geo_nmap_loc_nmap;
     int l2d_geo_nmap_loc_tex_display, l2d_geo_nmap_loc_tint_display;
     bool l2d_geo_active;
-    GLint l2d_geo_saved_prog, l2d_geo_saved_vao, l2d_geo_saved_vbo;
-    GLint l2d_geo_saved_blend, l2d_geo_saved_depth, l2d_geo_saved_cull;
-    GLint l2d_geo_saved_active_tex, l2d_geo_saved_unit0_tex;
+    int l2d_geo_saved_prog, l2d_geo_saved_vao, l2d_geo_saved_vbo;
+    int l2d_geo_saved_blend, l2d_geo_saved_depth, l2d_geo_saved_cull;
+    int l2d_geo_saved_active_tex, l2d_geo_saved_unit0_tex;
     int l2d_deferred_loc_light; /* u_Light sampler in the composite fs */
 
-    /* ---- native platform context (exactly one branch compiles) ---- */
+    /* ---- native platform context (exactly one platform leaf compiles) ----
+     * Every native handle is an opaque void* slot here; the concrete Win32 / EGL /
+     * GLX / Wayland / Cocoa types appear only inside the matching platform leaf,
+     * which casts back on store/load. This header never names a platform handle
+     * type and includes no platform header. */
 #if defined(__ANDROID__)
-    EGLDisplay display;
-    EGLSurface egl_surface;
-    EGLContext ctx;
-    bool egl_initialized;
+    void* display;        /* EGLDisplay  */
+    void* egl_surface;    /* EGLSurface  */
+    void* ctx;            /* EGLContext  */
+    bool  egl_initialized;
 #elif defined(__linux__) && !defined(__ANDROID__)
 #  if defined(ZCSR_LINUX_BACKEND_X11)
-    /* X11/GLX：Display* 与 XID 以裸类型保存，后端文件负责一致性。 */
-    void*         glx_display;   /* Display* */
-    unsigned long glx_window;    /* Window   */
-    GLXContext    glx_context;
-    GLXFBConfig   glx_fbconfig;
+    /* X11/GLX：Display* 与 XID 以 void* / 整数保存，后端文件负责一致性。 */
+    void*         glx_display;   /* Display*       */
+    unsigned long glx_window;    /* Window (XID)   */
+    void*         glx_context;   /* GLXContext     */
+    void*         glx_fbconfig;  /* GLXFBConfig    */
     int           glx_swap_interval_set;
 #  elif defined(ZCSR_LINUX_BACKEND_WAYLAND)
-    EGLDisplay egl_display;
-    EGLSurface egl_surface;
-    EGLContext egl_context;
-    struct wl_egl_window* egl_window;
+    void* egl_display;    /* EGLDisplay            */
+    void* egl_surface;    /* EGLSurface            */
+    void* egl_context;    /* EGLContext            */
+    void* egl_window;     /* struct wl_egl_window* */
 #  endif
 #elif defined(_WIN32)
-    HWND  hwnd;
-    HDC   hdc;
-    HGLRC ctx;
+    void* hwnd;           /* HWND   */
+    void* hdc;            /* HDC    */
+    void* ctx;            /* HGLRC  */
 #elif defined(__APPLE__)
     /* NSOpenGLContext*, retained across the C/ObjC boundary with bridge casts in glrender_cocoa.m
      * (__bridge_retained on store, __bridge_transfer on release). Stored as void* so this header
@@ -537,8 +488,10 @@ static inline void zcsr_gl_state_cache_invalidate(zcsr_gl_renderer* r) {
 }
 
 /* ---- Platform backend -----------------------------------------------------------------------
- * One definition of each exists per target: in glrender.c for Linux/Windows/Android, in glrender_cocoa.m
- * for macOS. zcsr_gl_create/destroy (shared, in glrender.c) call these around the GL setup.
+ * One definition of each exists in exactly one per-platform leaf translation unit
+ * (WGL / Android-EGL / GLX / Wayland-EGL / headless / Cocoa); CMake selects that
+ * leaf for the active target. zcsr_gl_create/destroy (shared, in glrender.c) call
+ * these around the GL setup.
  *
  * platform_init: create a GL 3.3 Core context on the surface, make it current, and load the GL
  *                function table (glad). Return false on any failure (no usable GL on this surface).
@@ -618,8 +571,12 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r);
 void zcsr_gl_l2d_destroy(zcsr_gl_renderer* r);
 
 /* ---- Platform proc-address resolver (shared by capability probing and the G2
- * persistent-mapped ring buffer, 裁决 9). Returns NULL for a NULL name or on
- * platforms with no matching loader. */
+ * persistent-mapped ring buffer, 裁决 9). Implemented by the active platform leaf.
+ * Returns NULL for a NULL name or on platforms with no matching loader. */
 void* zcsr_gl_proc_address(const char* name);
+
+/* Short diagnostic backend tag reported in the GPU info string (glx / egl-wayland /
+ * wgl / cgl / egl-android / headless). Implemented by the active platform leaf. */
+const char* zcsr_gl_platform_backend_name(void);
 
 #endif /* ZCSR_GLRENDER_INTERNAL_H */
