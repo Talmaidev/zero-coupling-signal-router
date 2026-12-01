@@ -360,6 +360,32 @@ void zcsr_pump_mouse(zcsr_input_ext* in, zcsr_surface* window) {
     in->wheel_accum = 0;
 }
 
+/* ------------------------------------------------------------- hooks ---- */
+
+unsigned zcsr_input_ext_backend_capabilities(void) {
+    /* Wayland builds also compile X11, but the Wayland text path is
+     * xkbcommit only: no text-input protocol, no preedit. Be conservative for
+     * mixed builds rather than overclaiming XIM on a Wayland surface. */
+    return ZCSR_TEXT_INPUT_PHYSICAL;
+}
+
+void zcsr_input_ext_backend_shutdown(zcsr_input_ext* in) {
+    (void)in;
+}
+
+void zcsr_input_ext_backend_pump_text(zcsr_input_ext* in, zcsr_surface* window) {
+    (void)in; (void)window;
+}
+
+void zcsr_input_ext_backend_publish_touch(zcsr_input_ext* in) {
+    (void)in;
+}
+
+zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
+    (void)in;
+    return (zcsr_touch_state){ 0 };
+}
+
 #endif /* Wayland */
 
 typedef struct zcsr_inputext_wayland_tu_anchor { int reserved; } zcsr_inputext_wayland_tu_anchor;
