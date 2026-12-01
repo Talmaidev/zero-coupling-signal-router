@@ -1104,7 +1104,7 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
             ++dead;
             ++skipped;
             drop = true;
-            ZCSR_LOG_ONCE(ZCSR_LOG_ERROR, "glrender",
+            ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_ERROR, "glrender",
                 "DIRECT_SRGB tier: recolor/ramp/emiss/rim stage is not compiled; instance rejected (no silent recolor)");
         }
 #endif
@@ -1117,7 +1117,7 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
             ++dead;
             ++skipped;
             drop = true;
-            ZCSR_LOG_ONCE(ZCSR_LOG_ERROR, "glrender",
+            ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_ERROR, "glrender",
                 "POS_UV tier: mode/amount/tint/rotation/recolor stage is not compiled; instance rejected (no silent drop)");
         }
 #endif
@@ -1158,7 +1158,7 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
     if (skipped > 0u) {
         /* One-time warning: static atomic latch at this call site, so a bad
          * batch never floods the log frame after frame. */
-        ZCSR_LOG_ONCE(ZCSR_LOG_WARN, "glrender",
+        ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_WARN, "glrender",
                       "draw_instances: %zu instance(s) skipped (invalid / unbound ramp); frame not dropped",
                       skipped);
     }

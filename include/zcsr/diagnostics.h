@@ -13,12 +13,18 @@
 
 #include <stdbool.h>
 #ifdef __cplusplus
-/* C++17 has no C11 _Atomic; rate-limited macros use std::atomic instead. */
+/* C++17 has no C17 _Atomic; rate-limited macros use std::atomic instead. */
 #include <atomic>
 #else
-/* C11 <stdatomic.h> is not a C++17 header (GCC rejects its _Atomic typedefs;
- * MSVC only warns). */
-#include <stdatomic.h>
+/* <stdatomic.h> is only needed when the target actually has lock-free
+ * atomics.  Tier 1 builds may define ZCSR_HAS_ATOMICS=0 and fall back to
+ * plain counters, which are sufficient because tier 1 is single-threaded. */
+#ifndef ZCSR_HAS_ATOMICS
+#  define ZCSR_HAS_ATOMICS 1
+#endif
+#  if ZCSR_HAS_ATOMICS
+#    include <stdatomic.h>
+#  endif
 #endif
 #include <stdint.h>
 #include <stdlib.h>
@@ -41,13 +47,13 @@ extern "C" {
  *   ZCSR_LOG_INFO("resource", "Loaded %s", path);
  *   ZCSR_LOG_ERROR("ui", "Invalid node id %u", node_id);
  *
- * 编译期下限 ZCSR_LOG_COMPILE_LEVEL（0..5）：
+ * 编译期下限 ZCSR_LOG_COMPILE_LEVEL（0..6）：
  *   Debug 默认 0（全部保留）；Release（NDEBUG）默认 2（保留 INFO/WARN/ERROR/FATAL，
- *   剔除 TRACE/DEBUG）。低于该级别的调用展开为 (void)0，格式串与实参都不求值，
- *   可从 Release 二进制中彻底剔除。
+ *   剔除 TRACE/DEBUG）。6 表示完全剥离（tier 0），所有宏展开为 (void)0，
+ *   格式串与实参都不求值。
  *
  * 偏差记录 DEV-001：##__VA_ARGS__ 为 GNU/MSVC/Clang 扩展，用于支持零实参调用；
- *   ISO C11 无 __VA_OPT__，无法在标准 C11 内同时支持“零实参 + 可变参数”。
+ *   ISO C17（以及 C11）无 __VA_OPT__，无法在标准 C17 内同时支持“零实参 + 可变参数”。
  *   本仓库明确接受该扩展，并在 docs/DEVIATIONS.md 记录；其它编译器直接报错，
  *   不允许静默退化。
  */
@@ -63,8 +69,8 @@ extern "C" {
 #  endif
 #endif
 
-#if ZCSR_LOG_COMPILE_LEVEL < 0 || ZCSR_LOG_COMPILE_LEVEL > 5
-#error "ZCSR_LOG_COMPILE_LEVEL must be in 0..5"
+#if ZCSR_LOG_COMPILE_LEVEL < 0 || ZCSR_LOG_COMPILE_LEVEL > 6
+#error "ZCSR_LOG_COMPILE_LEVEL must be in 0..6"
 #endif
 
 /* 单一展开点。`fmt` 必须是字符串字面量：文件/行号前缀依赖相邻字面量拼接。 */
@@ -73,42 +79,42 @@ extern "C" {
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 0
 #define ZCSR_LOG_TRACE(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_TRACE, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_TRACE, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_TRACE(module, fmt, ...) ((void)0)
 #endif
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 1
 #define ZCSR_LOG_DEBUG(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_DEBUG, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_DEBUG, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_DEBUG(module, fmt, ...) ((void)0)
 #endif
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 2
 #define ZCSR_LOG_INFO(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_INFO, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_INFO, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_INFO(module, fmt, ...) ((void)0)
 #endif
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 3
 #define ZCSR_LOG_WARN(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_WARN, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_WARN, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_WARN(module, fmt, ...) ((void)0)
 #endif
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 4
 #define ZCSR_LOG_ERROR(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_ERROR, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_ERROR, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_ERROR(module, fmt, ...) ((void)0)
 #endif
 
 #if ZCSR_LOG_COMPILE_LEVEL <= 5
 #define ZCSR_LOG_FATAL(module, fmt, ...) \
-    ZCSR_LOG_EMIT(ZCSR_LOG_FATAL, module, fmt, ##__VA_ARGS__)
+    ZCSR_LOG_EMIT(ZCSR_LOG_LEVEL_FATAL, module, fmt, ##__VA_ARGS__)
 #else
 #define ZCSR_LOG_FATAL(module, fmt, ...) ((void)0)
 #endif
@@ -125,7 +131,7 @@ extern "C" {
  * 每个调用点独立，跨调用保留。低于 ZCSR_LOG_COMPILE_LEVEL 时整个展开被
  * 编译期条件裁掉，不会产生计数器或参数求值。
  *
- * C11 用 <stdatomic.h> 的 _Atomic / atomic_*；C++17 用 <stdatomic.h> 不可用，
+ * C17 用 <stdatomic.h> 的 _Atomic / atomic_*；C++17 用 <stdatomic.h> 不可用，
  * 这里改用 std::atomic 适配，保证同一组宏在两种语言下都能编译。
  */
 #ifdef __cplusplus
@@ -140,18 +146,40 @@ extern "C" {
        ((p)->compare_exchange_strong(*(expected), (desired), \
                                      std::memory_order_relaxed))
 #else
-#  define ZCSR_LOG_ATOMIC_TYPE(T) _Atomic T
-#  define ZCSR_LOG_ATOMIC_EXCHANGE(p, v) \
+#  if ZCSR_HAS_ATOMICS
+#    define ZCSR_LOG_ATOMIC_TYPE(T) _Atomic T
+#    define ZCSR_LOG_ATOMIC_EXCHANGE(p, v) \
        atomic_exchange_explicit((p), (v), memory_order_relaxed)
-#  define ZCSR_LOG_ATOMIC_FETCH_ADD(p, v) \
+#    define ZCSR_LOG_ATOMIC_FETCH_ADD(p, v) \
        atomic_fetch_add_explicit((p), (v), memory_order_relaxed)
-#  define ZCSR_LOG_ATOMIC_LOAD(p) \
+#    define ZCSR_LOG_ATOMIC_LOAD(p) \
        atomic_load_explicit((p), memory_order_relaxed)
-#  define ZCSR_LOG_ATOMIC_CAS(p, expected, desired) \
+#    define ZCSR_LOG_ATOMIC_CAS(p, expected, desired) \
        atomic_compare_exchange_strong_explicit((p), (expected), (desired), \
                                                 memory_order_relaxed, \
                                                 memory_order_relaxed)
+#  else
+     /* Tier 1 fallback: single-threaded by contract.  The macros keep the
+      * same shape so every call site compiles unchanged. */
+#    define ZCSR_LOG_ATOMIC_TYPE(T) T
+#    define ZCSR_LOG_ATOMIC_EXCHANGE(p, v) \
+       ((*(p) != 0) ? ((*(p) = (v)), 1) : ((*(p) = (v)), 0))
+#    define ZCSR_LOG_ATOMIC_FETCH_ADD(p, v) \
+       ((*(p) += (v)) - (v))
+#    define ZCSR_LOG_ATOMIC_LOAD(p) (*(p))
+#    define ZCSR_LOG_ATOMIC_CAS(p, expected, desired) \
+       ((*(p) == *(expected)) ? (*(p) = (desired), 1) : 0)
+#  endif
 #endif
+
+#if ZCSR_LOG_COMPILE_LEVEL >= 6
+/* Tier 0: remove rate-limited call sites too, so neither the counter nor the
+ * level/format arguments are evaluated. */
+#define ZCSR_LOG_ONCE(level_value, module_value, fmt, ...) ((void)0)
+#define ZCSR_LOG_FIRST_N(level_value, module_value, n, fmt, ...) ((void)0)
+#define ZCSR_LOG_EVERY_N(level_value, module_value, n, fmt, ...) ((void)0)
+#define ZCSR_LOG_EVERY_MS(level_value, module_value, ms, fmt, ...) ((void)0)
+#else
 
 #define ZCSR_LOG_ONCE(level_value, module_value, fmt, ...) \
     do { \
@@ -198,8 +226,8 @@ extern "C" {
     } while (0)
 
 /* 第 1 次执行，以及之后每隔 ms 毫秒执行一次；ms <= 0 不输出。
- * 时间源是 zcsr_log_now_ms()（单调时钟，不受系统时间回拨影响）。多线程同时
- * 命中时由 CAS 保证一个间隔内只有一个线程输出。 */
+ * 时间源是 zcsr_log_now_ns()/1e6（单调时钟，不受系统时间回拨影响）。多线程
+ * 同时命中时由 CAS 保证一个间隔内只有一个线程输出。 */
 #define ZCSR_LOG_EVERY_MS(level_value, module_value, ms, fmt, ...) \
     do { \
         int zcsr_log_level_value = (int)(level_value); \
@@ -207,7 +235,7 @@ extern "C" {
         if (zcsr_log_level_value >= ZCSR_LOG_COMPILE_LEVEL && \
             zcsr_log_every_ms_interval > 0) { \
             static ZCSR_LOG_ATOMIC_TYPE(uint64_t) zcsr_log_every_ms_last = 0; \
-            uint64_t zcsr_log_every_ms_now = zcsr_log_now_ms(); \
+            uint64_t zcsr_log_every_ms_now = zcsr_log_now_ns() / 1000000ULL; \
             uint64_t zcsr_log_every_ms_prev = ZCSR_LOG_ATOMIC_LOAD( \
                 &zcsr_log_every_ms_last); \
             if ((zcsr_log_every_ms_prev == 0 || \
@@ -222,6 +250,8 @@ extern "C" {
         } \
     } while (0)
 
+#endif /* ZCSR_LOG_COMPILE_LEVEL >= 6 */
+
 /* ============================================================
  * Assert：Debug 启用，Release 关闭
  * 用于程序员逻辑错误和内部不变量
@@ -234,7 +264,7 @@ extern "C" {
   #define ZCSR_ASSERT(expr) \
     do { \
         if (!(expr)) { \
-            zcsr_log_write(ZCSR_LOG_FATAL, "assert", "ASSERT FAILED: %s [%s:%d]", #expr, __FILE__, __LINE__); \
+            zcsr_log_write(ZCSR_LOG_LEVEL_FATAL, "assert", "ASSERT FAILED: %s [%s:%d]", #expr, __FILE__, __LINE__); \
             fflush(stderr); \
             abort(); \
         } \
@@ -243,7 +273,7 @@ extern "C" {
   #define ZCSR_ASSERT_MSG(expr, msg) \
     do { \
         if (!(expr)) { \
-            zcsr_log_write(ZCSR_LOG_FATAL, "assert", "ASSERT FAILED: %s (%s) [%s:%d]", #expr, msg, __FILE__, __LINE__); \
+            zcsr_log_write(ZCSR_LOG_LEVEL_FATAL, "assert", "ASSERT FAILED: %s (%s) [%s:%d]", #expr, msg, __FILE__, __LINE__); \
             fflush(stderr); \
             abort(); \
         } \
@@ -274,7 +304,7 @@ extern "C" {
 
 #define ZCSR_PANIC(msg) \
     do { \
-        zcsr_log_write(ZCSR_LOG_FATAL, "panic", "PANIC: %s [%s:%d]", msg, __FILE__, __LINE__); \
+        zcsr_log_write(ZCSR_LOG_LEVEL_FATAL, "panic", "PANIC: %s [%s:%d]", msg, __FILE__, __LINE__); \
         fflush(stderr); \
         abort(); \
     } while(0)

@@ -7,5 +7,5 @@
 
 void zcsr_format_gate_good(void) {
     int64_t value = 0;
-    zcsr_log_write(ZCSR_LOG_INFO, "gate", "%" PRId64, value);
+    zcsr_log_write(ZCSR_LOG_LEVEL_INFO, "gate", "%" PRId64, value);
 }

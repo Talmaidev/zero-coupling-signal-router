@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
 # --- Hard guard: the build tree must live OUTSIDE the source tree ------------
 # ZCSR repositories (and their Linux checkouts)
@@ -75,15 +75,16 @@ project(zcsr VERSION 1.0.0 LANGUAGES C)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-set(CMAKE_C_STANDARD 11)          # C11/C17 — no C++
+set(CMAKE_C_STANDARD 17)          # C17/C18 — no C++
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)        # Keep ##__VA_ARGS__ (DEV-001) explicit
 # Warning flags differ by toolchain: GCC/Clang use -Wall -Wextra -Wpedantic; MSVC uses /W4.
 if(MSVC)
   # /utf-8: 仓库内 249 个源文件全部是严格 UTF-8 无 BOM（含 settings_panel.h 的中文界面
   # 文案"[应用]""[显示模式]"）。MSVC 默认按当前 ANSI 代码页解释源文件，非中文 Windows
   # 与英文 Windows 上这些字面量会变成乱码；/utf-8 让源码按 UTF-8 解释，源码与运行时
   # 字面量在三平台一致。
-  add_compile_options(/W4 /WX /utf-8 /experimental:c11atomics) # audiomix uses C11 <stdatomic.h>
+  add_compile_options(/W4 /WX /utf-8 /experimental:c11atomics) # audiomix uses C17 <stdatomic.h>
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS) # fopen/strncpy/... are fine here, not C4996
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
@@ -169,6 +170,114 @@ add_library(zcsr_contracts INTERFACE)
 target_include_directories(zcsr_contracts INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+# --- Log tier selection -----------------------------------------------------
+# The log implementation is selected at compile time.  The API is one header
+# and one contract; only the backend TU changes.  `auto` is the repository
+# default: tier 1 sync when C17 atomics exist, tier 0 inert otherwise.  Active
+# tiers require atomics; tiers 2/3 also require threads and are opt-in:
+#   0 inert : no backend, macros stripped at compile level 6
+#   1 sync  : no worker; formatting + sink dispatch on the caller thread
+#   2 mutex : one worker; bounded ring protected by a mutex
+#   3 async : one worker; bounded lock-free MPSC ring
+option(ZCSR_LOG_FORCE_MINIMAL
+  "Force tier 0 and strip all ZCSR_LOG_* call sites (CI proof target)" OFF)
+set(ZCSR_LOG_MODE "auto" CACHE STRING "Log tier: auto | 0 | 1 | 2 | 3")
+set_property(CACHE ZCSR_LOG_MODE PROPERTY STRINGS auto 0 1 2 3)
+set(ZCSR_HAS_THREADS "AUTO" CACHE STRING
+  "Thread capability for the log tier: AUTO | 0 | 1")
+set(ZCSR_HAS_ATOMICS "AUTO" CACHE STRING
+  "C17 atomics capability for the log tier: AUTO | 0 | 1")
+
+if(ZCSR_HAS_THREADS STREQUAL "AUTO")
+  if(WIN32)
+    set(ZCSR_HAS_THREADS_RESOLVED 1)
+  else()
+    find_package(Threads QUIET)
+    if(Threads_FOUND)
+      set(ZCSR_HAS_THREADS_RESOLVED 1)
+    else()
+      set(ZCSR_HAS_THREADS_RESOLVED 0)
+    endif()
+  endif()
+else()
+  set(ZCSR_HAS_THREADS_RESOLVED ${ZCSR_HAS_THREADS})
+endif()
+if(NOT ZCSR_HAS_THREADS_RESOLVED MATCHES "0|1")
+  message(FATAL_ERROR "ZCSR_HAS_THREADS must be AUTO, 0 or 1")
+endif()
+
+if(ZCSR_HAS_ATOMICS STREQUAL "AUTO")
+  include(CheckCSourceCompiles)
+  if(MSVC)
+    set(CMAKE_REQUIRED_FLAGS "/std:c17 /experimental:c11atomics")
+  else()
+    set(CMAKE_REQUIRED_FLAGS "-std=c17")
+  endif()
+  check_c_source_compiles([=[
+    #include <stdatomic.h>
+    int main(void) {
+      _Atomic int value = 0;
+      atomic_fetch_add_explicit(&value, 1, memory_order_relaxed);
+      return (int)atomic_load_explicit(&value, memory_order_relaxed);
+    }
+  ]=] ZCSR_ATOMICS_PROBE)
+  unset(CMAKE_REQUIRED_FLAGS)
+  if(ZCSR_ATOMICS_PROBE)
+    set(ZCSR_HAS_ATOMICS_RESOLVED 1)
+  else()
+    set(ZCSR_HAS_ATOMICS_RESOLVED 0)
+  endif()
+else()
+  set(ZCSR_HAS_ATOMICS_RESOLVED ${ZCSR_HAS_ATOMICS})
+endif()
+if(NOT ZCSR_HAS_ATOMICS_RESOLVED MATCHES "0|1")
+  message(FATAL_ERROR "ZCSR_HAS_ATOMICS must be AUTO, 0 or 1")
+endif()
+
+if(ZCSR_LOG_FORCE_MINIMAL)
+  set(ZCSR_LOG_MODE_RESOLVED 0)
+elseif(NOT ZCSR_LOG_MODE STREQUAL "auto")
+  set(ZCSR_LOG_MODE_RESOLVED ${ZCSR_LOG_MODE})
+elseif(NOT ZCSR_HAS_ATOMICS_RESOLVED)
+  # No active tier can work without C17 atomics: the crash ring, tag seqlock
+  # and async accounting all depend on them.  Fall back to the inert proof
+  # tier rather than failing a default configure.
+  set(ZCSR_LOG_MODE_RESOLVED 0)
+else()
+  # Product default: synchronous, no worker threads, no queue.  Async tiers
+  # must be requested explicitly so a deployment never silently changes its
+  # ordering, drop and blocking behavior.
+  set(ZCSR_LOG_MODE_RESOLVED 1)
+endif()
+if(NOT ZCSR_LOG_MODE_RESOLVED MATCHES "0|1|2|3")
+  message(FATAL_ERROR "ZCSR_LOG_MODE must be auto, 0, 1, 2 or 3")
+endif()
+if(NOT ZCSR_LOG_MODE_RESOLVED STREQUAL "0"
+   AND NOT ZCSR_HAS_ATOMICS_RESOLVED)
+  message(FATAL_ERROR
+    "active logging tiers require C17 atomics; use ZCSR_LOG_MODE=0 or ZCSR_LOG_FORCE_MINIMAL=ON")
+endif()
+if(ZCSR_LOG_MODE_RESOLVED STREQUAL "2" AND NOT ZCSR_HAS_THREADS_RESOLVED)
+  message(FATAL_ERROR "ZCSR_LOG_MODE=2 requires ZCSR_HAS_THREADS=1")
+endif()
+if(ZCSR_LOG_MODE_RESOLVED STREQUAL "3"
+   AND (NOT ZCSR_HAS_THREADS_RESOLVED OR NOT ZCSR_HAS_ATOMICS_RESOLVED))
+  message(FATAL_ERROR "ZCSR_LOG_MODE=3 requires threads and atomics")
+endif()
+
+target_compile_definitions(zcsr_contracts INTERFACE
+  ZCSR_HAS_ATOMICS=${ZCSR_HAS_ATOMICS_RESOLVED})
+
+if(ZCSR_LOG_MODE_RESOLVED STREQUAL "0")
+  # Tier 0 is a proof that the engine still builds with every log call site
+  # removed; passing a different compile level would defeat that proof.
+  add_compile_definitions(ZCSR_LOG_COMPILE_LEVEL=6)
+endif()
+
+message(STATUS
+  "ZCSR log tier: ${ZCSR_LOG_MODE_RESOLVED} "
+  "(threads=${ZCSR_HAS_THREADS_RESOLVED}, atomics=${ZCSR_HAS_ATOMICS_RESOLVED})")
 
 # --- Optional media prebuilt dependencies (FFmpeg, libwebp) -------------------
 # Probed, never fatal: a missing dependency leaves the matching backend compiled
@@ -441,6 +550,49 @@ function(zcsr_module name)
 endfunction()
 
 zcsr_module(core)      # Core
+
+# Log implementation: one API header, one backend TU.  The subdirectory is
+# deliberately outside the non-recursive `modules/core/*.c` glob so the tier
+# choice is explicit and a stale `log.c` cannot be compiled by accident.
+set(ZCSR_LOG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/modules/core/log")
+# Canonical list of every compileable log TU.  The source selection below is
+# intentionally explicit per tier, and tests/check_log_source_manifest.cmake
+# fails if the directory gains or loses a .c file without this list changing.
+set(ZCSR_LOG_MANIFEST_NAMES
+  log_api_inert.c
+  log_api.c
+  log_sink.c
+  log_format.c
+  log_file.c
+  log_crash.c
+  log_platform.c
+  log_backend_sync.c
+  log_backend_mutex.c
+  log_backend_atomic.c)
+if(ZCSR_LOG_MODE_RESOLVED STREQUAL "0")
+  set(ZCSR_LOG_SOURCES "${ZCSR_LOG_DIR}/log_api_inert.c")
+else()
+  if(ZCSR_LOG_MODE_RESOLVED STREQUAL "1")
+    set(ZCSR_LOG_BACKEND "${ZCSR_LOG_DIR}/log_backend_sync.c")
+  elseif(ZCSR_LOG_MODE_RESOLVED STREQUAL "2")
+    set(ZCSR_LOG_BACKEND "${ZCSR_LOG_DIR}/log_backend_mutex.c")
+  else()
+    set(ZCSR_LOG_BACKEND "${ZCSR_LOG_DIR}/log_backend_atomic.c")
+  endif()
+  set(ZCSR_LOG_SOURCES
+    "${ZCSR_LOG_DIR}/log_api.c"
+    "${ZCSR_LOG_DIR}/log_sink.c"
+    "${ZCSR_LOG_DIR}/log_format.c"
+    "${ZCSR_LOG_DIR}/log_file.c"
+    "${ZCSR_LOG_DIR}/log_crash.c"
+    "${ZCSR_LOG_DIR}/log_platform.c"
+    "${ZCSR_LOG_BACKEND}")
+endif()
+target_sources(zcsr_core PRIVATE ${ZCSR_LOG_SOURCES})
+target_include_directories(zcsr_core PRIVATE "${ZCSR_LOG_DIR}")
+target_compile_definitions(zcsr_core PRIVATE
+  ZCSR_LOG_MODE=${ZCSR_LOG_MODE_RESOLVED}
+  ZCSR_HAS_THREADS=${ZCSR_HAS_THREADS_RESOLVED})
 zcsr_module(signal)    # Signal
 zcsr_module(hsm)       # HSM
 zcsr_module(platform)  # Platform
@@ -570,7 +722,7 @@ zcsr_module(resource)      # Resource Manager + Handle + Generation + Cache
 # Phase-0 stubs make no backend calls, so they link with no extra libs.
 if(NOT WIN32)
   find_package(Threads REQUIRED)
-  target_link_libraries(zcsr_core PUBLIC Threads::Threads)  # log.c uses C11 threads
+  target_link_libraries(zcsr_core PUBLIC Threads::Threads)  # platform leaf uses C17 threads
   target_link_libraries(zcsr_audio PUBLIC Threads::Threads)
   target_link_libraries(zcsr_audiomix PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 else()
