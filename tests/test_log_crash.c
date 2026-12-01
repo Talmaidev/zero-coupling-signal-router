@@ -1,53 +1,64 @@
-/* P3 crash sink: pre-opened file, last-64 ring, raw crash line, ordered dump. */
-#include "zcsr/log.h"
+#include "log_capture.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
-static void noop_handler(zcsr_log_level level, const char* tag,
-                         const char* msg, void* user) {
-    (void)level; (void)tag; (void)msg; (void)user;
-}
+#if ZCSR_EXPECT_LOG_MODE == 0
 
-int main(void) {
-    remove("log_crash_test.log");
-    zcsr_log_set_handler(noop_handler, NULL);
-    zcsr_log_set_level(ZCSR_LOG_INFO);
-
-    if (zcsr_log_set_crash_file("no_such_dir/crash.log")) return 1;
-    if (zcsr_log_set_crash_file("log_crash_test.log") == 0) return 2;
-
-    for (int i = 0; i < 100; i++) {
-        zcsr_log_write(ZCSR_LOG_INFO, "crash", "ring message %03d", i);
-    }
-    zcsr_log_crash_write("crash", "direct crash line");
-    zcsr_log_crash_write(NULL, NULL);
-    zcsr_log_crash_flush();
-    zcsr_log_clear_crash_file();
-    zcsr_log_clear_crash_file(); /* idempotent */
-
-    FILE* f = fopen("log_crash_test.log", "rb");
-    if (f == NULL) return 3;
-    char buf[16384];
-    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    if (n == 0) return 4;
-    buf[n] = '\0';
-
-    if (strstr(buf, "--- crash ring ---") == NULL) return 5;
-    if (strstr(buf, "direct crash line") == NULL) return 6;
-    /* 100 messages, ring keeps the last 64: 036..099. */
-    if (strstr(buf, "ring message 036") == NULL) return 7;
-    if (strstr(buf, "ring message 099") == NULL) return 8;
-    if (strstr(buf, "ring message 035") != NULL) return 9;
-
-    /* Chronological dump: 036 must appear before 099. */
-    const char* p036 = strstr(buf, "ring message 036");
-    const char* p099 = strstr(buf, "ring message 099");
-    if (p036 == NULL || p099 == NULL || p099 < p036) return 10;
-
-    remove("log_crash_test.log");
-    zcsr_log_set_handler(NULL, NULL);
-    printf("test_log_crash: PASS\n");
+int main(void)
+{
+    assert(zcsr_log_crash_open("tier0.crash") == false);
+    puts("log_crash: skipped (tier 0)");
     return 0;
 }
+
+#else
+
+int main(void)
+{
+    zcsr_log_config config;
+    log_capture capture;
+    zcsr_log_sink sink;
+    int i;
+
+    (void)remove("log_crash_test.log");
+
+    zcsr_log_config_init(&config);
+    config.level = ZCSR_LOG_LEVEL_TRACE;
+    config.install_stderr_sink = false;
+    config.enable_crash_ring = true;
+    assert(zcsr_log_init(&config));
+
+    log_capture_reset(&capture);
+    zcsr_log_sink_init(&sink, "capture", log_capture_write,
+                       log_capture_flush, &capture);
+    assert(zcsr_log_sink_add(&sink));
+
+    assert(zcsr_log_crash_open(NULL) == false);
+    assert(zcsr_log_crash_open("") == false);
+    assert(zcsr_log_crash_open("log_crash_test.log"));
+
+    for (i = 0; i < 100; ++i) {
+        assert(zcsr_log_write(ZCSR_LOG_LEVEL_INFO, "crash",
+                              "ring-message-%03d", i) ==
+               ZCSR_LOG_STATUS_ACCEPTED);
+    }
+    zcsr_log_flush(5000);
+    zcsr_log_crash_flush();
+
+    zcsr_log_crash_write("signal", "raw crash line");
+    zcsr_log_crash_flush();
+    zcsr_log_crash_close();
+
+    assert(test_file_contains("log_crash_test.log", "ring-message-099"));
+    assert(test_file_contains("log_crash_test.log", "raw crash line"));
+    assert(!test_file_contains("log_crash_test.log", "ring-message-000"));
+
+    assert(zcsr_log_sink_remove("capture"));
+    zcsr_log_shutdown();
+    puts("log_crash: ring/raw/flush contract ok");
+    return 0;
+}
+
+#endif

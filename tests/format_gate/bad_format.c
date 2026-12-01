@@ -6,5 +6,5 @@
 
 void zcsr_format_gate_bad(void) {
     int64_t value = 0;
-    zcsr_log_write(ZCSR_LOG_INFO, "gate", "%d", value);
+    zcsr_log_write(ZCSR_LOG_LEVEL_INFO, "gate", "%d", value);
 }
