@@ -86,11 +86,15 @@ void zcsr_bitmap_clear_bit(uint8_t* bits, size_t index);
 /* Test bit `index`: 1 set, 0 clear; 0 for a NULL bits pointer or out-of-range. */
 int  zcsr_bitmap_test(const uint8_t* bits, size_t index);
 
-/* Count set bits in [0, count). */
+/* Count set bits in [0, count). `count` must be <= ZCSR_CULL_BITMAP_CAPACITY;
+ * out-of-range returns (size_t)-1 instead of silently clamping. A NULL bits
+ * pointer still returns 0. */
 size_t zcsr_bitmap_count(const uint8_t* bits, size_t count);
 
 /* Compact the set indices into `out` (uint32, 4 B stride), ascending order.
- * Stops at out_capacity. Returns the number of indices written. */
+ * Stops at out_capacity. Returns the number of indices written. `count` must be
+ * <= ZCSR_CULL_BITMAP_CAPACITY; out-of-range returns (size_t)-1 and leaves
+ * `out` untouched. A NULL bits/out pointer still returns 0. */
 size_t zcsr_bitmap_to_indices(const uint8_t* bits, size_t count,
                               uint32_t* out, size_t out_capacity);
 
