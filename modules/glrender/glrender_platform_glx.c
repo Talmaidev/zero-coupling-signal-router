@@ -10,11 +10,16 @@
  *   vsync            — glXSwapIntervalEXT（缺扩展时退回 glXSwapIntervalMESA）
  *
  * 回落：父窗口视觉无匹配 FBConfig 时，在其上自建子窗口作为 GL drawable，事件/输入仍归父窗口。
- * 只在 CMake 选中 X11 后端时编译（ZCSR_LINUX_BACKEND_X11）。
+ *
+ * Platform leaf: 本文件独占 X11 / GLX 头与 GLXContext / GLXFBConfig 句柄；共享契约头
+ * glrender_internal.h 以 opaque void* 槽位保存这些句柄，本文件在存取处转回具体类型。
+ * CMake 仅在选中 X11 后端（ZCSR_LINUX_BACKEND_X11）时编入本叶子。
  */
-#if defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11)
 
 #include "glrender_internal.h"
+#include "glrender_gl.h"
+
+#include <GL/glx.h>
 
 #include <string.h>
 #include <stdio.h>
@@ -64,6 +69,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     int major = 0, minor = 0;
     bool visual_matched = false;
     PFN_glXCreateContextAttribsARB create_attribs;
+    GLXContext glx_ctx = NULL;
     int ctx_attrs[] = {
         GLX_CONTEXT_MAJOR_VERSION_ARB, 3,
         GLX_CONTEXT_MINOR_VERSION_ARB, 3,
@@ -148,7 +154,8 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     create_attribs = NULL;
     glx_proc_copy("glXCreateContextAttribsARB", &create_attribs, sizeof(create_attribs));
     if (create_attribs) {
-        r->glx_context = create_attribs(dpy, r->glx_fbconfig, NULL, True, ctx_attrs);
+        glx_ctx = create_attribs(dpy, (GLXFBConfig)r->glx_fbconfig, NULL, True, ctx_attrs);
+        r->glx_context = glx_ctx;
     }
     if (!r->glx_context) {
         /* 没有 ARB_create_context 就没有 3.3 core；引擎只支持 core profile，
@@ -168,7 +175,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
         int cw = 0, ch = 0;
         if (!fvi) {
             fprintf(stderr, "[glx] fallback: no visual for chosen FBConfig\n");
-            glXDestroyContext(dpy, r->glx_context);
+            glXDestroyContext(dpy, (GLXContext)r->glx_context);
             r->glx_context = NULL;
             return false;
         }
@@ -192,9 +199,9 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
         s_glx_child_window = 0;
     }
 
-    if (!glXMakeCurrent(dpy, (Window)(uintptr_t)r->glx_window, r->glx_context)) {
+    if (!glXMakeCurrent(dpy, (Window)(uintptr_t)r->glx_window, (GLXContext)r->glx_context)) {
         fprintf(stderr, "[glx] glXMakeCurrent failed\n");
-        glXDestroyContext(dpy, r->glx_context);
+        glXDestroyContext(dpy, (GLXContext)r->glx_context);
         r->glx_context = NULL;
         return false;
     }
@@ -202,7 +209,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     if (!gladLoadGLLoader((GLADloadproc)glx_proc)) {
         fprintf(stderr, "[glx] gladLoadGLLoader failed\n");
         glXMakeCurrent(dpy, None, NULL);
-        glXDestroyContext(dpy, r->glx_context);
+        glXDestroyContext(dpy, (GLXContext)r->glx_context);
         r->glx_context = NULL;
         return false;
     }
@@ -219,7 +226,7 @@ void zcsr_gl_platform_destroy(zcsr_gl_renderer* r) {
     if (r->glx_display) {
         Display* dpy = (Display*)r->glx_display;
         glXMakeCurrent(dpy, None, NULL);
-        if (r->glx_context) glXDestroyContext(dpy, r->glx_context);
+        if (r->glx_context) glXDestroyContext(dpy, (GLXContext)r->glx_context);
         if (s_glx_child_window) {
             XDestroyWindow(dpy, s_glx_child_window);
             s_glx_child_window = 0;
@@ -235,15 +242,17 @@ void zcsr_gl_platform_destroy(zcsr_gl_renderer* r) {
 
 bool zcsr_gl_make_current(zcsr_gl_renderer* r) {
     Display* dpy;
+    GLXContext ctx;
     if (!r || !r->glx_display || !r->glx_context) return false;
     dpy = (Display*)r->glx_display;
+    ctx = (GLXContext)r->glx_context;
     /* glXMakeCurrent is a server round-trip; skip it when this context/drawable
      * is already current. Per-draw-batch make-current dominated submission. */
-    if (glXGetCurrentContext() == r->glx_context &&
+    if (glXGetCurrentContext() == ctx &&
         glXGetCurrentDrawable() == (GLXDrawable)(uintptr_t)r->glx_window) {
         return true;
     }
-    return glXMakeCurrent(dpy, (Window)(uintptr_t)r->glx_window, r->glx_context) ? true : false;
+    return glXMakeCurrent(dpy, (Window)(uintptr_t)r->glx_window, ctx) ? true : false;
 }
 
 void zcsr_gl_update_size(zcsr_gl_renderer* r) {
@@ -293,8 +302,12 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
     }
 }
 
-#endif /* defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11) */
+/* Platform proc-address resolver for the GLX backend. */
+void* zcsr_gl_proc_address(const char* name) {
+    if (!name) return NULL;
+    return glx_proc(name);
+}
 
-#if !(defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11))
-typedef int zcsr_gl_platform_glx_unused_tu_;
-#endif
+const char* zcsr_gl_platform_backend_name(void) {
+    return "glx";
+}

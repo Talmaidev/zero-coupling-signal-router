@@ -5,11 +5,12 @@
  * zcsr_gl_create() returns NULL before any GL call is made; the remaining entry
  * points are no-ops. This keeps the headless target linkable without pretending to
  * render anything.
+ *
+ * Platform leaf: no OS/GL headers are pulled here. CMake compiles this leaf only
+ * for the Linux headless target; the other backends are excluded by the same
+ * platform selection.
  */
 #include "glrender_internal.h"
-
-#if defined(__linux__) && !defined(__ANDROID__) \
-    && !defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)
 
 bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     (void)surface;
@@ -33,9 +34,12 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
     (void)on;
 }
 
-#endif /* Linux && !Android && no window backend */
+/* Headless target has no GL loader to resolve through. */
+void* zcsr_gl_proc_address(const char* name) {
+    (void)name;
+    return NULL;
+}
 
-#if !(defined(__linux__) && !defined(__ANDROID__) \
-      && !defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND))
-typedef int zcsr_gl_headless_unused_tu_;
-#endif
+const char* zcsr_gl_platform_backend_name(void) {
+    return "headless";
+}
