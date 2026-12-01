@@ -620,6 +620,27 @@ if(UNIX AND NOT APPLE)
 endif()
 zcsr_module(glrender)  # OpenGL 3.3 renderer (vendors glad; coexists w/ software render)
 zcsr_module(audiomix)  # multi-channel WAV mixer (coexists w/ single-stream audio)
+
+# --- audiomix backend leaf sources ----------------------------------------
+# Core TU: audiomix.c — platform-neutral mixer state machine, command queue,
+# render path and public API. Output backends are one leaf TU each; the
+# zcsr_module glob above collects them and each leaf guards its body with its
+# own platform/backend macro, keeping an anchor typedef when compiled out, so
+# no HEADER_FILE_ONLY override is required here.
+#
+#   audiomix_win32.c         Windows: WASAPI + waveOut fallback
+#   audiomix_android.c       Android: AAudio
+#   audiomix_apple.c         macOS: CoreAudio / AudioUnit
+#   audiomix_linux_common.c  Linux: worker pacing + /proc/asound/cards poll
+#   audiomix_linux_alsa.c    Linux: ALSA
+#   audiomix_pipewire.c      Linux: PipeWire
+#   audiomix_silent.c        headless / no-real-backend fallback
+#   audiomix_device_stub.c   non-Win32 output-device selection stubs
+#
+# Linux PW / ALSA / silent selection follows the ZCSR_AUDIO_BACKEND_*
+# definitions in the Linux backend block further below.
+# ---------------------------------------------------------------------------
+
 zcsr_module(inputext)  # mouse + gamepad (additive to keyboard input)
 if(WIN32 OR APPLE OR ANDROID)
   # Linux evdev gamepad TU is empty on these targets; MSVC /WX rejects C4206.
