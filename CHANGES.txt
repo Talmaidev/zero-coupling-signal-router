@@ -52,12 +52,13 @@ Logging subsystem: revision 1, four compile-time tiers
 - Tests: old log tests replaced by log, log_tiers, log_async, log_file,
   log_crash, log_event, log_fuzz, log_default, plus log_no_malloc,
   log_platform_isolation, c17_contract and header_cxx_smoke. tests/fuzz/
-  fuzz_log.c was compile-checked against the new API; the libFuzzer target
-  needs a clang/libFuzzer toolchain. Added log_source_manifest (directory vs.
-  explicit manifest) and log_tier0_symbols (zcsr_log_write present, backend
-  absent). The auto default and tiers 3/2/1 registered 78 tests (77 pass,
-  audio_switch skip); tier 0 registered 79 (78 pass, audio_switch skip).
-  Tier 0 built the full tree at compile level 6.
+  fuzz_log.c is built as the opt-in fuzz_log target when
+  ZCSR_BUILD_FUZZERS=ON; the log_libfuzzer smoke test ran 1000 inputs.
+  Added log_source_manifest (directory vs. explicit manifest) and
+  log_tier0_symbols (zcsr_log_write present, backend absent). The auto default
+  and tiers 3/2/1 registered 78 tests (77 pass, audio_switch skip); tier 0
+  registered 79 (78 pass, audio_switch skip). Tier 0 built the full tree at
+  compile level 6.
 - docs/LOGGING_CONTRACT.md is the new contract. The old process document was
   moved to the external evidence store and is not part of docs/. README and
   ARCHITECTURE now say C17 and index the new contract; TESTING records the

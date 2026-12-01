@@ -215,17 +215,23 @@ cmake -S . -B <out> -DZCSR_LOG_FORCE_MINIMAL=ON
 The suite includes `log`, `log_tiers`, `log_async`, `log_file`, `log_crash`,
 `log_event`, `log_fuzz`, `log_default`, `log_no_malloc`,
 `log_platform_isolation`, `log_source_manifest`, `log_tier0_symbols`,
-`c17_contract` and `header_cxx_smoke`. `log_source_manifest` compares the
-directory contents with the explicit CMake manifest; `log_tier0_symbols`
-proves `zcsr_log_write` is present and a backend symbol is absent. Tier 0 must
-also compile every module with `ZCSR_LOG_COMPILE_LEVEL=6`; that is the proof
-that no call site still depends on formatting arguments.
+`c17_contract` and `header_cxx_smoke`. The opt-in Clang-only
+`log_libfuzzer` target runs the real libFuzzer harness. `log_source_manifest`
+compares the directory contents with the explicit CMake manifest;
+`log_tier0_symbols` proves `zcsr_log_write` is present and a backend symbol is
+absent. Tier 0 must also compile every module with `ZCSR_LOG_COMPILE_LEVEL=6`;
+that is the proof that no call site still depends on formatting arguments.
 
 Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045): the auto/tier3/tier2/tier1
 configurations each registered 78 tests and reported 77 passed, 0 failed, with
 `audio_switch` skipped as hardware-dependent. Tier 0 registered 79 tests and
 reported 78 passed, 0 failed; it built the full tree with compile level 6,
 which is not a log-only build.
+
+On 2026-12-01, Clang 21.1.8 on Kali registered 77 tests under both
+ASan+UBSan and TSan; both suites reported 100% passed, 0 failed, with seven
+environment/hardware skips. `format_gate` passed under Clang, and the
+`log_libfuzzer` smoke test passed 1000 inputs.
 
 ## 11. Non-goals for revision 1
 

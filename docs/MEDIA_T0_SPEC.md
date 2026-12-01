@@ -38,7 +38,7 @@
 
 ## 3. public surface 冻结（enum 与 API）
 
-所有 `include/zcsr/*.h` 的 enum 注释写着 ABI。本轮按 1.0 前最后一次清理：**直接删值并保持编号连续**。若发现已外发（tag/发布产物），停下来报告，不擅自 bump major。
+所有 `include/zcsr/*.h` 的 enum 注释写着 ABI。该版本按 1.0 前最后一次清理：**直接删值并保持编号连续**。若发现已外发（tag/发布产物），停下来报告，不擅自 bump major。
 
 ### 3.1 `include/zcsr/image.h`
 
