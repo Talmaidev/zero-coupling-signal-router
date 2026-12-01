@@ -88,10 +88,21 @@ size_t zcsr_scene_build_quad_instances(const zcsr_scene* scene,
         }
         if (!ok) continue;
         inst.id = e->id;
-        inst.u[0] = 0.0f; inst.v[0] = 0.0f;
-        inst.u[1] = 1.0f; inst.v[1] = 0.0f;
-        inst.u[2] = 1.0f; inst.v[2] = 1.0f;
-        inst.u[3] = 0.0f; inst.v[3] = 1.0f;
+        if (e->kind == ZCSR_SCENE_KIND_TILE) {
+            /* The cell quad is a diamond (top/right/bottom/left); a 60x30
+             * isometric tile stores its art as a diamond too, with the four
+             * vertices at the edge midpoints. Sampling the rectangle corners
+             * would shrink every tile and open seams. */
+            inst.u[0] = 0.5f; inst.v[0] = 0.0f;
+            inst.u[1] = 1.0f; inst.v[1] = 0.5f;
+            inst.u[2] = 0.5f; inst.v[2] = 1.0f;
+            inst.u[3] = 0.0f; inst.v[3] = 0.5f;
+        } else {
+            inst.u[0] = 0.0f; inst.v[0] = 0.0f;
+            inst.u[1] = 1.0f; inst.v[1] = 0.0f;
+            inst.u[2] = 1.0f; inst.v[2] = 1.0f;
+            inst.u[3] = 0.0f; inst.v[3] = 1.0f;
+        }
         inst.depth = depth_sum * 0.25f;
         inst.r = e->tint_r;
         inst.g = e->tint_g;
