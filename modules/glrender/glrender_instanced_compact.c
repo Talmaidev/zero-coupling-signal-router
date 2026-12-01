@@ -13,6 +13,7 @@
  * define zcsr_gl_draw_instances_compact at all.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 
 #include <stddef.h>
 #include <stdint.h>

@@ -126,26 +126,27 @@ foreach(_axis IN ITEMS ZCSR_INSTANCE_LAYOUT ZCSR_SORT_TIER)
     endif()
 endforeach()
 
-# The persistent-ring axis is a source-guard boolean, not a root CMake option:
-# a `-DZCSR_INST_PERSISTENT_RING=...` cache entry does not reach the build.
+# The persistent-ring axis is a root boolean option defaulting OFF, wired to a
+# global compile definition. The source #ifndef in glrender_internal.h is only
+# the fallback for TUs assembled outside this build; it must not be the only
+# configuration path.
 set(_ring_option FALSE)
-set(_ring_cache FALSE)
+set(_ring_definition FALSE)
 foreach(_line IN LISTS _root_lines)
     if(_line MATCHES "option[ \t]*\\([ \t]*ZCSR_INST_PERSISTENT_RING")
         set(_ring_option TRUE)
     endif()
-    if(_line MATCHES "set[ \t]*\\([ \t]*ZCSR_INST_PERSISTENT_RING" AND
-       _line MATCHES "CACHE")
-        set(_ring_cache TRUE)
+    if(_line MATCHES "add_compile_definitions[ \t]*\\([ \t]*ZCSR_INST_PERSISTENT_RING=")
+        set(_ring_definition TRUE)
     endif()
 endforeach()
-if(_ring_option)
+if(NOT _ring_option)
     list(APPEND ZCSR_TC_VIOLATIONS
-        "ZCSR_INST_PERSISTENT_RING: declared as a root option; it remains a source-guard boolean")
+        "ZCSR_INST_PERSISTENT_RING: missing root boolean option (source #ifndef alone is not a configuration path)")
 endif()
-if(_ring_cache)
+if(NOT _ring_definition)
     list(APPEND ZCSR_TC_VIOLATIONS
-        "ZCSR_INST_PERSISTENT_RING: declared as a root cache entry; it is configured through the source #ifndef guard")
+        "ZCSR_INST_PERSISTENT_RING: root option is not wired to add_compile_definitions")
 endif()
 
 set(_guard "${ZCSR_TC_SRC}/modules/glrender/glrender_internal.h")
