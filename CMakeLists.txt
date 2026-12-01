@@ -88,6 +88,14 @@ if(MSVC)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS) # fopen/strncpy/... are fine here, not C4996
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
+  # Linux strict gate: on Linux GCC/Clang, warnings are promoted to errors.
+  # The knob exists for local bisects only; CI keeps it ON. Other non-MSVC
+  # targets (macOS, Android NDK) keep the warn-only policy so this Linux gate
+  # does not gate their toolchains.
+  option(ZCSR_ENABLE_WERROR "Treat GCC/Clang warnings as errors on Linux" ON)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ZCSR_ENABLE_WERROR)
+    add_compile_options(-Werror)
+  endif()
 endif()
 
 # --- Three independent render axes (compile-time) -----------------------------
@@ -1214,4 +1222,40 @@ install(FILES
 if(ZCSR_BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+# --- Repeatable CPU-stage benchmark (opt-in; NOT a CTest entry) -------------
+# Independent target, deliberately outside the default CTest path so ordinary
+# configure/build/CTest runs are not slowed down. Configure with
+# -DZCSR_BUILD_BENCHMARKS=ON and run the produced binary directly. The benchmark
+# measures pre-submission CPU stages only (instance key sort, linear viewport
+# cull); it never creates a GL context, and the GPU/draw segment is reported
+# as skipped by design rather than measured on borrowed hardware.
+option(ZCSR_BUILD_BENCHMARKS "Build the repeatable CPU-stage benchmark target" OFF)
+if(ZCSR_BUILD_BENCHMARKS)
+  find_package(Git QUIET)
+  if(NOT GIT_EXECUTABLE)
+    find_program(GIT_EXECUTABLE NAMES git git.exe)
+  endif()
+  set(_zcsr_bench_commit "unknown")
+  if(GIT_EXECUTABLE)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      OUTPUT_VARIABLE _zcsr_bench_commit
+      ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+  endif()
+  add_executable(zcsr_benchmark tools/benchmark/bench_cpu_stages.c)
+  set_target_properties(zcsr_benchmark PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/benchmark")
+  target_link_libraries(zcsr_benchmark PRIVATE zcsr_culling zcsr_core zcsr_contracts)
+  if(UNIX AND NOT APPLE)
+    target_link_libraries(zcsr_benchmark PRIVATE m) # sqrt in the stats pass
+  endif()
+  target_compile_definitions(zcsr_benchmark PRIVATE
+    ZCSR_BENCH_COMMIT="${_zcsr_bench_commit}"
+    ZCSR_BENCH_SYSTEM="${CMAKE_SYSTEM_NAME}"
+    ZCSR_BENCH_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+    ZCSR_BENCH_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+    ZCSR_BENCH_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}")
 endif()

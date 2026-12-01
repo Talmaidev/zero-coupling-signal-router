@@ -1,0 +1,73 @@
+# Continuous integration: configure + build + CTest on Windows and Linux.
+# A failing configure, build or test job is red. CTest SKIP entries are recorded
+# as skips, never counted as passes; only real test failures fail the job.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    name: Windows (MSVC, Release)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >-
+          cmake -S . -B ${{ runner.temp }}/zcsr-build
+          -DZCSR_BUILD_TESTS=ON
+          -DZCSR_ENABLE_FORMAT_GATE=ON
+
+      - name: Build (Release)
+        run: cmake --build ${{ runner.temp }}/zcsr-build --config Release --parallel
+
+      - name: CTest
+        run: ctest --test-dir ${{ runner.temp }}/zcsr-build -C Release --output-on-failure
+
+  linux:
+    name: Linux (GCC, Release, headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install minimal build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config
+
+      - name: Configure (headless, no window/audio backend)
+        run: >-
+          cmake -S . -B ${{ runner.temp }}/zcsr-build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=gcc
+          -DZCSR_BUILD_TESTS=ON
+          -DZCSR_ENABLE_FORMAT_GATE=ON
+          -DZCSR_LINUX_WINDOW_BACKEND=none
+          -DZCSR_AUDIO_BACKEND=none
+
+      - name: Build (Release)
+        run: cmake --build ${{ runner.temp }}/zcsr-build --parallel
+
+      - name: CTest
+        run: ctest --test-dir ${{ runner.temp }}/zcsr-build --output-on-failure
+
+      # The repeatable CPU-stage benchmark is an opt-in target outside CTest.
+      # Built and run once here only to prove it compiles and executes; the
+      # two-round repeatability measurement is recorded per host in its own
+      # report, not by this job.
+      - name: Configure benchmark target
+        run: >-
+          cmake -S . -B ${{ runner.temp }}/zcsr-bench
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=gcc
+          -DZCSR_BUILD_BENCHMARKS=ON
+          -DZCSR_LINUX_WINDOW_BACKEND=none
+          -DZCSR_AUDIO_BACKEND=none
+
+      - name: Build and smoke-run benchmark
+        run: |
+          cmake --build ${{ runner.temp }}/zcsr-bench --target zcsr_benchmark --parallel
+          ${{ runner.temp }}/zcsr-bench/benchmark/zcsr_benchmark 100000 2
