@@ -656,6 +656,22 @@ target_link_libraries(zcsr_glrender PUBLIC zcsr_platform zcsr_font zcsr_atlas zc
 # to final executables as LINK_ONLY, so consumers that list only zcsr_glrender
 # still resolve the symbols. tests/glrender_only_consumer pins that behavior.
 target_link_libraries(zcsr_glrender PRIVATE zcsr_culling)
+
+# --- glrender instanced layout-tier TU split ---------------------------------
+# The COMPACT 36 B entry chain lives in its own TU
+# (glrender_instanced_compact.c). The layout tier is a closed compile-time
+# choice; the inactive tier TU is hidden as a header-only source so MSVC /WX
+# does not compile an empty translation unit, and the tier symbol-absence gate
+# (tests/check_tier_symbol_absence.cmake) stays true: a non-COMPACT assembly
+# must not define zcsr_gl_draw_instances_compact. The TU keeps its own
+# ZCSR_INSTANCE_LAYOUT guard for builds that glob modules/glrender/*.c outside
+# this target (e.g. the Android shell).
+if(NOT ZCSR_INSTANCE_LAYOUT STREQUAL "compact")
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/glrender/glrender_instanced_compact.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
+
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_font PUBLIC m)  # stb_truetype uses sqrt/floor/ceil/fmod/pow
 endif()
