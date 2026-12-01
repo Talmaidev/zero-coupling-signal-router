@@ -4,6 +4,7 @@
  * changes FBO/draw-buffer state; geo_begin only queries that the current
  * framebuffer is this renderer's exact four-attachment Light2D G-buffer. */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/gl_render_l2d_geo.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/diagnostics.h"

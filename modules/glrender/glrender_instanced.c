@@ -5,6 +5,7 @@
  * path carries no per-frame bool argument (ruling 5).
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
 #include "zcsr/color_shader_segments.h"
 

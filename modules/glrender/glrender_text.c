@@ -4,6 +4,7 @@
  * Uses sprite's zcsr_gl_push_quad_uv + zcsr_gl_record_draw with font atlas texture.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/font.h"
 #include "zcsr/font_atlas.h"
 

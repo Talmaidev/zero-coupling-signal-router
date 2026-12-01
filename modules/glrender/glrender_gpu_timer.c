@@ -5,9 +5,10 @@
  * lacks the extension, begin() returns false instead of pretending to measure.
  * Query objects are owned by the renderer's caller-provided buffer; no heap. */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
+#include "zcsr/diagnostics.h"
 
 #if defined(__ANDROID__)
-#include <EGL/egl.h>
 #include <string.h>
 
 #define ZCSR_GL_TIME_ELAPSED_EXT 0x88BF
@@ -38,23 +39,23 @@ static void zcsr_gl_gpu_timer_load(void) {
     s_timer_ext.checked = true;
     ext = glGetString(GL_EXTENSIONS);
     if (!ext || !strstr(ext, "GL_EXT_disjoint_timer_query")) {
-        __android_log_print(ANDROID_LOG_INFO, "zcsr-gl",
+        ZCSR_LOG_INFO("glrender",
             "GL_EXT_disjoint_timer_query not advertised; GPU timer disabled");
         return;
     }
-    s_timer_ext.gen = (zcsr_pfn_gen_queries)eglGetProcAddress("glGenQueriesEXT");
-    s_timer_ext.begin = (zcsr_pfn_begin_query)eglGetProcAddress("glBeginQueryEXT");
-    s_timer_ext.end = (zcsr_pfn_end_query)eglGetProcAddress("glEndQueryEXT");
-    s_timer_ext.available = (zcsr_pfn_get_query_uiv)eglGetProcAddress(
+    s_timer_ext.gen = (zcsr_pfn_gen_queries)zcsr_gl_proc_address("glGenQueriesEXT");
+    s_timer_ext.begin = (zcsr_pfn_begin_query)zcsr_gl_proc_address("glBeginQueryEXT");
+    s_timer_ext.end = (zcsr_pfn_end_query)zcsr_gl_proc_address("glEndQueryEXT");
+    s_timer_ext.available = (zcsr_pfn_get_query_uiv)zcsr_gl_proc_address(
         "glGetQueryObjectuivEXT");
-    s_timer_ext.result = (zcsr_pfn_get_query_ui64v)eglGetProcAddress(
+    s_timer_ext.result = (zcsr_pfn_get_query_ui64v)zcsr_gl_proc_address(
         "glGetQueryObjectui64vEXT");
-    s_timer_ext.del = (zcsr_pfn_delete_queries)eglGetProcAddress(
+    s_timer_ext.del = (zcsr_pfn_delete_queries)zcsr_gl_proc_address(
         "glDeleteQueriesEXT");
     s_timer_ext.supported =
         s_timer_ext.gen && s_timer_ext.begin && s_timer_ext.end &&
         s_timer_ext.available && s_timer_ext.result && s_timer_ext.del;
-    __android_log_print(ANDROID_LOG_INFO, "zcsr-gl",
+    ZCSR_LOG_INFO("glrender",
         "GL_EXT_disjoint_timer_query %s",
         s_timer_ext.supported ? "available" : "not exposed by driver");
 }
