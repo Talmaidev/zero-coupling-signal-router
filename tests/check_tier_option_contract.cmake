@@ -18,6 +18,11 @@
 # Input (passed by add_test):
 #   -DSOURCE_DIR=<repo source root>
 
+# CMake 3.22 still defaults CMP0057 to OLD; enable the modern IN_LIST
+# evaluation used below. The Windows CMake is newer, but the gate must pass
+# on the oldest supported CI CMake too.
+cmake_policy(SET CMP0057 NEW)
+
 if(NOT SOURCE_DIR)
     message(FATAL_ERROR "check_tier_option_contract: SOURCE_DIR is not set")
 endif()

@@ -100,9 +100,9 @@ static bool zcsr_gl_has_extension(const char* name) {
     if (!stringi_resolved) {
         stringi_resolved = 1;
 #if defined(__APPLE__)
-        get_stringi = (zcsr_pfn_get_stringi)glGetStringi;
+        get_stringi = glGetStringi;
 #else
-        get_stringi = (zcsr_pfn_get_stringi)zcsr_gl_proc_address("glGetStringi");
+        zcsr_gl_load_proc(&get_stringi, sizeof(get_stringi), "glGetStringi");
 #endif
     }
     if (get_stringi) {

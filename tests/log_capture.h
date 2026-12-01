@@ -10,6 +10,14 @@
 #  define ZCSR_EXPECT_LOG_MODE 3
 #endif
 
+/* Some log tests compile the capture helpers but skip the body at tier 0/1;
+ * keep those helpers warning-clean under -Werror without changing their use. */
+#if defined(__GNUC__) || defined(__clang__)
+#  define ZCSR_TEST_UNUSED __attribute__((unused))
+#else
+#  define ZCSR_TEST_UNUSED
+#endif
+
 typedef struct {
     int            count;
     zcsr_log_level last_level;
@@ -17,12 +25,12 @@ typedef struct {
     char           last_message[ZCSR_LOG_MESSAGE_MAX + 1];
 } log_capture;
 
-static void log_capture_reset(log_capture* capture)
+static ZCSR_TEST_UNUSED void log_capture_reset(log_capture* capture)
 {
     memset(capture, 0, sizeof(*capture));
 }
 
-static void log_capture_write(void* user, const zcsr_log_record* record)
+static ZCSR_TEST_UNUSED void log_capture_write(void* user, const zcsr_log_record* record)
 {
     log_capture* capture = (log_capture*)user;
     size_t tag_len;
@@ -54,7 +62,7 @@ static void log_capture_write(void* user, const zcsr_log_record* record)
     capture->last_message[message_len] = '\0';
 }
 
-static void log_capture_flush(void* user)
+static ZCSR_TEST_UNUSED void log_capture_flush(void* user)
 {
     (void)user;
 }

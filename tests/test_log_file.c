@@ -25,7 +25,7 @@ int main(void)
     zcsr_log_config config;
     log_capture capture;
     zcsr_log_sink sink;
-    char line[160];
+    char line[256];
     char big[200];
     int i;
 
