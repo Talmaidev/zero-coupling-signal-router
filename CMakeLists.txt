@@ -604,6 +604,21 @@ endif()
 # --- Classic 2D Game Core extension (zero-coupling, builds on the contracts above) ---
 zcsr_module(input)     # input / window / 60FPS timer
 zcsr_module(audio)     # WAV audio (signals only)
+# ---------------------------------------------------------------------------
+# audio platform leaves: audio_win32.c (PlaySound) / audio_posix.c (pthread +
+# Cocoa shim or no-op backend). The glob collects both; hide the non-matching
+# one so MSVC /WX does not reject an empty translation unit on this target.
+# One leaf per platform is compiled at a time.
+# ---------------------------------------------------------------------------
+if(WIN32)
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/audio/audio_posix.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+else()
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/audio/audio_win32.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
 # zcsr_module(render)  # 已删除：PNG 解码归 modules/image（同样 vendor stb_image），
 #                       批渲染归 modules/glrender + modules/sprite。
 #                       原 modules/render 全仓零引用（仅 android_main.c 里一个同名局部变量
