@@ -194,6 +194,14 @@ bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
 bool zcsr_platform_supports_size_limits(void) {
     return false;
 }
+
+/* The capability check above makes zcsr_surface_set_size_limits return before
+ * reaching this call, but platform_common.c still needs a linkable symbol on
+ * every backend. Android has no native window constraint, so this is an
+ * intentional no-op. */
+void zcsr_surface_apply_size_limits(zcsr_surface* s) {
+    (void)s;
+}
 #endif /* __ANDROID__ */
 
 /* Keep the translation unit non-empty on platforms where the Android backend
