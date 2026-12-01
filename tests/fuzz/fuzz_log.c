@@ -10,15 +10,24 @@
 #include <stdint.h>
 #include <string.h>
 
-static void noop_handler(zcsr_log_level level, const char* tag,
-                         const char* msg, void* user) {
-    (void)level; (void)tag; (void)msg; (void)user;
+static void discard_sink(void* user, const zcsr_log_record* record) {
+    (void)user;
+    (void)record;
 }
 
 int LLVMFuzzerInitialize(int* argc, char*** argv) {
-    (void)argc; (void)argv;
-    zcsr_log_set_handler(noop_handler, NULL);
-    zcsr_log_set_level(ZCSR_LOG_TRACE);
+    zcsr_log_config config;
+    zcsr_log_sink sink;
+
+    (void)argc;
+    (void)argv;
+    zcsr_log_config_init(&config);
+    config.level = ZCSR_LOG_LEVEL_TRACE;
+    config.install_stderr_sink = false;
+    config.enable_crash_ring = false;
+    (void)zcsr_log_init(&config);
+    zcsr_log_sink_init(&sink, "fuzz", discard_sink, NULL, NULL);
+    (void)zcsr_log_sink_add(&sink);
     return 0;
 }
 
@@ -28,8 +37,14 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     if (n > 0) memcpy(buf, data, n);
     buf[n] = '\0';
 
-    zcsr_log_write(ZCSR_LOG_INFO, "fuzz", "%s", buf);
-    zcsr_log_field field = { "s", ZCSR_LOG_FIELD_STR, { .str = buf } };
-    zcsr_log_event(ZCSR_LOG_INFO, "fuzz", 1, &field, 1);
+    (void)zcsr_log_write(ZCSR_LOG_LEVEL_INFO, "fuzz", "%s", buf);
+    {
+        zcsr_log_field field;
+        memset(&field, 0, sizeof(field));
+        field.key = "s";
+        field.type = ZCSR_LOG_FIELD_STR;
+        field.v.str = buf;
+        (void)zcsr_log_event(ZCSR_LOG_LEVEL_INFO, "fuzz", 1, &field, 1);
+    }
     return 0;
 }

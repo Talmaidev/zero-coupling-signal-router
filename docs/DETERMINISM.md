@@ -34,7 +34,7 @@
 - `[CURRENT]` 现存时钟读取清单与归类（核对位置见附录 A）：
   - `modules/input` 的 `zcsr_frame_timer`  pacing 工具与 `zcsr_clock_now_ns()`：帧率配速/事件时间戳用途；回放契约下它属于宿主 pacing 层，其读数不得回流模拟状态。
   - `modules/audiomix` 的 `CLOCK_MONOTONIC` 读取：音频输出线程的设备 pacing（按播放周期等待），是输出设备侧行为，不是模拟状态输入；音频回放不在 1.0 契约范围内。
-  - `modules/core/log.c` 的时钟读取：日志时间戳，纯诊断用途。
+  - `modules/core/log/log_platform.c` 的 `zcsr_log_os_now_ns()`：日志时间戳，纯诊断用途。
 - `[TARGET(CONTRACT)]` 诊断/配速/音频路径上现存的时钟读取允许保留，但必须证明其结果不参与可复现状态的计算；回放 harness 接入时若发现状态路径依赖墙钟，按回放缺陷登记，不在 engine 内偷偷改读法。
 
 ### 2.2 已核对的 fixed-step 宿主 API
@@ -174,7 +174,7 @@
 - `include/zcsr/clock.h:10,15-19` — engine 单调钟与固定步长 pacer 工具（宿主 pacing 层用途）。
 - `modules/input/input.c:446-470` — `zcsr_frame_timer` 实现，读 `zcsr_clock_now_ns()`。
 - `modules/audiomix/audiomix.c:2835-2869` — 音频输出线程设备 pacing 的单调钟读取。
-- `modules/core/log.c:797-807` — 日志时间戳时钟读取。
+- `modules/core/log/log_platform.c` — `zcsr_log_os_now_ns()` 日志时间戳时钟读取。
 - `include/zcsr/platform.h:49-67` — surface 不透明原生顶层表面；主线程创建/销毁。
 - `modules/platform/platform_internal.h:111` — `enum { ZCSR_SURFACE_POOL = 4 }`；`docs/ARCHITECTURE.md` 零堆固定池说明。
 - `include/zcsr/gl_render.h:106-113` — 能力门：`float_color_buffer` / `mrt4` / `srgb8_color_buffer` 用途。

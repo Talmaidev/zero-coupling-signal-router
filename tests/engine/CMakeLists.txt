@@ -197,6 +197,13 @@ zcsr_add_engine_test(log_file test_log_file.c)
 zcsr_add_engine_test(log_crash test_log_crash.c)
 zcsr_add_engine_test(log_event test_log_event.c)
 zcsr_add_engine_test(log_fuzz test_log_fuzz.c)
+zcsr_add_engine_test(log_async test_log_async.c)
+zcsr_add_engine_test(log_tiers test_log_tiers.c)
+foreach(_log_test IN ITEMS log log_default log_file log_crash log_event
+                            log_fuzz log_async log_tiers)
+    target_compile_definitions(${_log_test}_test PRIVATE
+        ZCSR_EXPECT_LOG_MODE=${ZCSR_LOG_MODE_RESOLVED})
+endforeach()
 zcsr_add_engine_test(platform test_platform.c)
 set_tests_properties(platform PROPERTIES RESOURCE_LOCK zcsr_gui_display)
 zcsr_add_engine_test(signal test_signal.c)

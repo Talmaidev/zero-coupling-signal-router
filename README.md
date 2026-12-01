@@ -1,6 +1,6 @@
 # ZCSR
 
-ZCSR 是一个 C11 **2.5D-first engine library with explicit projection-space contracts**：static libraries + contract headers。它不是可运行的游戏，也不持有 window。2D/2.5D 是当前默认已接通的渲染空间；3D orthographic 提供 camera math，并接入 `scene_render` 的 projected-quad path；perspective 只提供 CPU point/billboard 投影，不是 perspective scene。完整状态见 `docs/SPACE_CONTRACT.md`。
+ZCSR 是一个 C17 **2.5D-first engine library with explicit projection-space contracts**：static libraries + contract headers。它不是可运行的游戏，也不持有 window。2D/2.5D 是当前默认已接通的渲染空间；3D orthographic 提供 camera math，并接入 `scene_render` 的 projected-quad path；perspective 只提供 CPU point/billboard 投影，不是 perspective scene。完整状态见 `docs/SPACE_CONTRACT.md`。
 
 ## Layers
 
@@ -19,7 +19,7 @@ ZCSR 是一个 C11 **2.5D-first engine library with explicit projection-space co
 
 | term | meaning |
 |---|---|
-| `engine library` | 本仓库的 C11 static libraries 与 contract headers；不持有 window |
+| `engine library` | 本仓库的 C17 static libraries 与 contract headers；不持有 window |
 | `runtime host` | window、surface、main loop 的唯一 owner |
 | `editor workspace` | 由 runtime host 承载的 authoring UI |
 | `2.5D scene` | 默认 2.5D space 下的 2D projected quad；同一 `zcsr_scene` entity list 也可由 3D ortho camera 投影为 quad，但不是 3D model scene |
@@ -469,7 +469,7 @@ Probe 要求 header 与 lib 同时存在：FFmpeg 五个 lib（avcodec / avforma
 
 ## Constraints
 
-- C11 only；不使用 C++、exception、RTTI。
+- C17 only；不使用 C++、exception、RTTI。日志 API 与四档语义见 `docs/LOGGING_CONTRACT.md`。
 - Runtime 零 heap allocation；engine 不调用 `malloc/free`。state 位于 fixed pool 或 caller buffer。
 - 一个 process 一个 window；window、surface、input pump 属于 runtime host。
 - Module 只 include `<zcsr/...>` contract header；不 include 其他 module source 或 relative path。

@@ -1,5 +1,71 @@
 ZCSR change notes
-Version 1.0.0; main is the canonical history.
+Version 1.0.0; main is the canonical history. A product version bump for the
+staged logging contract is pending owner approval; this tree is not a release.
+
+2026-12-01
+Logging subsystem: revision 1, four compile-time tiers
+- A 2.0.0 product version bump is a proposal, not an approved decision. The
+  seven pre-contract names are removed with no compatibility shim, and the
+  public contract is the new include/zcsr/log.h revision 1. This breaking
+  change is staged in the local tree and must not be released until the owner
+  picks the version boundary. The release repository is not re-cut by this
+  commit; it remains at the v1.0.0 pins.
+- Removed modules/core/log.c and the six old test_log*.c files. The new
+  implementation is modules/core/log/: one public header, one platform leaf,
+  one API TU, one sink/format/file/crash TU and one backend TU per tier.
+  Git history keeps the removed files.
+- include/zcsr/log.h is revision 1: zcsr_log_status returns
+  ACCEPTED/FILTERED/DROPPED/DISABLED/INVALID; config/sink structs carry
+  struct_size; message/tag limits are 511/31 bytes; levels are frozen 0..5;
+  the sink registry is capped at 8 and tag overrides at 32. The old
+  zcsr_log_set_handler/set_file/clear_file/set_crash_file/clear_crash_file/
+  now_ms names are gone, not aliased. Runtime default level is INFO in every
+  build configuration; compile-time stripping is a separate mechanism.
+- Four tiers share one API: tier 0 inert (no backend), tier 1 sync, tier 2
+  mutex + bounded ring + worker, tier 3 Vyukov MPSC + worker. CMake `auto`
+  resolves to the tier 1 sync default when C17 atomics exist and to tier 0
+  otherwise; tiers 1/2/3 require atomics, tiers 2/3 additionally require
+  threads, and both are opt-in. ZCSR_LOG_FORCE_MINIMAL forces 0 and defines
+  ZCSR_LOG_COMPILE_LEVEL=6 for the whole build. At level 6 all public logging
+  call macros, including ZCSR_LOG_ONCE/FIRST_N/EVERY_N/EVERY_MS, expand to
+  no-op.
+- Lifecycle is explicit: init is idempotent until shutdown; a failed init
+  restores the previous active configuration, or leaves logging disabled when
+  there was none; shutdown closes file/crash handles and disables the lazy
+  path. Init/shutdown and lazy init are serialized by a lifecycle lock, so a
+  lazy init cannot resurrect logging after shutdown. Shutdown may run while
+  producers are active: it stops new submissions, waits for in-flight
+  producers, drains the queue, then tears down sinks. BLOCK is rejected by
+  tier 1. Forking after init is not supported: shutdown before fork, init in
+  the child.
+- Crash path: 64 slots x 255 bytes, per-slot busy + seq and a ticket check so
+  flush emits the current ring in order, raw write uses no heap/stdio/locks.
+  The crash file pre-open enables the ring; shutdown closes it.
+- File sink: append + rotation with 1 MiB/5 backups defaults, 4096-byte
+  minimum, 1..16 backups, max 511-byte path. Formatting is fixed-buffer;
+  event JSON keeps a root-level "truncated":true and stays closed when fields
+  are omitted.
+- Platform isolation: only log_platform.c may include Windows/POSIX/Android/
+  Apple OS headers; the CMake scan enforces it. C17 is the baseline
+  (CMake 3.21), with a C++17 include smoke test and a C17 atomics probe.
+- Tests: old log tests replaced by log, log_tiers, log_async, log_file,
+  log_crash, log_event, log_fuzz, log_default, plus log_no_malloc,
+  log_platform_isolation, c17_contract and header_cxx_smoke. tests/fuzz/
+  fuzz_log.c was compile-checked against the new API; the libFuzzer target
+  needs a clang/libFuzzer toolchain. Added log_source_manifest (directory vs.
+  explicit manifest) and log_tier0_symbols (zcsr_log_write present, backend
+  absent). The auto default and tiers 3/2/1 registered 78 tests (77 pass,
+  audio_switch skip); tier 0 registered 79 (78 pass, audio_switch skip).
+  Tier 0 built the full tree at compile level 6.
+- docs/LOGGING_CONTRACT.md is the new contract. docs/LOGGING_SPEC.md moved to
+  docs/archive/LOGGING_SPEC_2026-11-28.md as evidence, not as a live contract.
+  README and ARCHITECTURE now say C17 and index the new contract; TESTING
+  records the expanded gate count.
+- Known limits: tier 3 is non-blocking with respect to queue capacity but not
+  hard-real-time (formatting and a short wake-up lock are on the caller);
+  direct zcsr_log_write calls remain inert stubs in tier 0, only macro call
+  sites are stripped; no fork support after init; no drop-oldest policy in
+  revision 1.
 
 2026-11-30
 Space bundles: type and fail-closed predicate

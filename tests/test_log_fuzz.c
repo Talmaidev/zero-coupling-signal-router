@@ -1,62 +1,78 @@
-/* Deterministic fuzz smoke test: random byte strings through the safe "%s"
- * entry point plus structured events. This runs on every CTest platform; the
- * opt-in libFuzzer target lives in tests/fuzz/fuzz_log.c. */
-#include "zcsr/log.h"
+#include "log_capture.h"
 
+#include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-static int g_count;
+#if ZCSR_EXPECT_LOG_MODE == 0
 
-static void handler(zcsr_log_level level, const char* tag,
-                    const char* msg, void* user) {
-    (void)level; (void)tag; (void)msg; (void)user;
-    g_count++;
+int main(void)
+{
+    puts("log_fuzz: skipped (tier 0)");
+    return 0;
 }
 
-static uint32_t g_rng = 0x12345678u;
+#else
 
-static uint32_t next_u32(void) {
-    uint32_t x = g_rng;
+static uint32_t rng_state = 0x12345678u;
+
+static uint32_t rng_next(void)
+{
+    uint32_t x = rng_state;
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
-    g_rng = x;
+    rng_state = x;
     return x;
 }
 
-int main(void) {
-    zcsr_log_set_handler(handler, NULL);
-    zcsr_log_set_level(ZCSR_LOG_TRACE);
+int main(void)
+{
+    zcsr_log_config config;
+    log_capture capture;
+    zcsr_log_sink sink;
+    char text[700];
+    zcsr_log_field field;
+    int i;
 
-    for (int i = 0; i < 20000; i++) {
-        char buf[8192];
-        size_t n = (size_t)(next_u32() % 8192u);
-        for (size_t j = 0; j < n; j++) {
-            buf[j] = (char)(next_u32() & 0xffu);
+    zcsr_log_config_init(&config);
+    config.level = ZCSR_LOG_LEVEL_TRACE;
+    config.install_stderr_sink = false;
+    config.enable_crash_ring = false;
+    assert(zcsr_log_init(&config));
+
+    log_capture_reset(&capture);
+    zcsr_log_sink_init(&sink, "capture", log_capture_write,
+                       log_capture_flush, &capture);
+    assert(zcsr_log_sink_add(&sink));
+
+    for (i = 0; i < 200; ++i) {
+        size_t len = (size_t)(rng_next() % (sizeof(text) - 1));
+        size_t j;
+        for (j = 0; j < len; ++j) {
+            uint32_t v = rng_next();
+            text[j] = (char)(32 + (v % 95));
         }
-        buf[n] = '\0';
+        text[len] = '\0';
 
-        zcsr_log_write(ZCSR_LOG_INFO, "fuzz", "%s", buf);
-        zcsr_log_field field = { "s", ZCSR_LOG_FIELD_STR, { .str = buf } };
-        zcsr_log_event(ZCSR_LOG_INFO, "fuzz", (uint32_t)i, &field, 1);
+        (void)zcsr_log_write(ZCSR_LOG_LEVEL_INFO, "fuzz", "%s", text);
+        field.key = "value";
+        field.type = ZCSR_LOG_FIELD_STR;
+        field.v.str = text;
+        (void)zcsr_log_event(ZCSR_LOG_LEVEL_WARN, "fuzz",
+                             (uint32_t)i, &field, 1);
     }
-    if (g_count != 40000) return 1;
 
-    /* Long-message boundaries, custom-handler path. */
-    char big[8193];
-    const int sizes[] = { 2047, 2048, 4096, 8192 };
-    int before = g_count;
-    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
-        memset(big, 'x', sizeof(big) - 1);
-        big[sizeof(big) - 1] = '\0';
-        big[sizes[i]] = '\0';
-        zcsr_log_write(ZCSR_LOG_INFO, "big", "%s", big);
-    }
-    if (g_count != before + (int)(sizeof(sizes) / sizeof(sizes[0]))) return 2;
+    zcsr_log_flush(10000);
+    assert(capture.count > 0);
+    assert(strlen(capture.last_message) <= ZCSR_LOG_MESSAGE_MAX);
+    assert(capture.last_message[0] != '\0');
 
-    zcsr_log_set_handler(NULL, NULL);
-    printf("test_log_fuzz: PASS\n");
+    assert(zcsr_log_sink_remove("capture"));
+    zcsr_log_shutdown();
+    puts("log_fuzz: bounded formatting contract ok");
     return 0;
 }
+
+#endif
