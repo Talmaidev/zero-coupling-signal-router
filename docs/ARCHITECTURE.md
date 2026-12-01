@@ -75,7 +75,11 @@ from this tree and must not be cited as shipped).
 - Wayland client library (`libwayland-client`)
 - PipeWire (`libpipewire-0.3`, `libspa-0.2`)
 - EGL / OpenGL (libEGL, libOpenGL, GLAD loader)
+- FFmpeg (`libavformat`, `libavcodec`, `libavutil`, `libswresample`, `libswscale`) — see DEV-002
+- Vendored single-file decoders (`minimp3`, `stb_vorbis`, `dr_flac`) — see DEV-003
 - Operating system APIs (Win32, Android NDK, Cocoa)
+
+These exclusions are listed by library, not by directory or file location; zcsr-owned state structs held behind a library handle remain zcsr responsibility (see "Zero-Heap Exception Boundary" below).
 
 **Implementation:** Fixed-size pools are used for all zcsr-managed objects:
 - `zcsr_surface`: pool of 4 (`ZCSR_SURFACE_POOL`)
