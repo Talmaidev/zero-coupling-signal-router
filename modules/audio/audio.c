@@ -1,71 +1,11 @@
-/* Audio: WAV command thread; signals-only (PLAY/STOP).
- * Includes ONLY shared contracts from the project. Platform/thread headers are local backend
- * details, and no cross-module includes are used. */
-#include "zcsr/audio.h"
+/* Audio core: WAV command thread; signals-only (PLAY/STOP).
+ * Includes ONLY shared contracts and the module's own private interface.
+ * Thread/sync primitives and the playback backend live in audio_win32.c /
+ * audio_posix.c; this TU is OS-neutral. */
+#include "audio_internal.h"
 
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <mmsystem.h>
-#else
-#include <pthread.h>
-#endif
-
-#if defined(__APPLE__)
-#include "audio_cocoa.h" /* same-module C-ABI shim over the Cocoa NSSound backend */
-#endif
-
-enum {
-    ZCSR_AUDIO_POOL = 2,
-    ZCSR_AUDIO_MAX_SOUNDS = 16,
-    ZCSR_AUDIO_CMD_CAP = 32,
-    ZCSR_AUDIO_ID_CAP = 64,
-    ZCSR_AUDIO_PATH_CAP = 260
-};
-
-typedef enum {
-    ZCSR_AUDIO_CMD_PLAY = 1,
-    ZCSR_AUDIO_CMD_STOP = 2
-} zcsr_audio_cmd_type;
-
-typedef struct {
-    bool used;
-    char id[ZCSR_AUDIO_ID_CAP];
-    char path[ZCSR_AUDIO_PATH_CAP];
-    uint16_t channels;
-    uint16_t bits_per_sample;
-    uint32_t sample_rate;
-    uint32_t data_size;
-} zcsr_audio_sound;
-
-typedef struct {
-    zcsr_audio_cmd_type type;
-    char id[ZCSR_AUDIO_ID_CAP];
-} zcsr_audio_cmd;
-
-struct zcsr_audio {
-    bool in_use;
-    bool running;
-    bool thread_started;
-    zcsr_audio_sound sounds[ZCSR_AUDIO_MAX_SOUNDS];
-    zcsr_audio_cmd queue[ZCSR_AUDIO_CMD_CAP];
-    unsigned head;
-    unsigned tail;
-    char current_id[ZCSR_AUDIO_ID_CAP];
-#if defined(_WIN32)
-    HANDLE thread;
-    CRITICAL_SECTION mutex;
-    CONDITION_VARIABLE cond;
-#else
-    pthread_t thread;
-    pthread_mutex_t mutex;
-    pthread_cond_t cond;
-#endif
-};
 
 static zcsr_audio g_audio_pool[ZCSR_AUDIO_POOL];
 static zcsr_audio* g_active_audio;
@@ -195,38 +135,6 @@ static bool zcsr_parse_wav(const char* path, zcsr_audio_sound* out) {
     return true;
 }
 
-static void zcsr_audio_lock(zcsr_audio* a) {
-#if defined(_WIN32)
-    EnterCriticalSection(&a->mutex);
-#else
-    pthread_mutex_lock(&a->mutex);
-#endif
-}
-
-static void zcsr_audio_unlock(zcsr_audio* a) {
-#if defined(_WIN32)
-    LeaveCriticalSection(&a->mutex);
-#else
-    pthread_mutex_unlock(&a->mutex);
-#endif
-}
-
-static void zcsr_audio_signal(zcsr_audio* a) {
-#if defined(_WIN32)
-    WakeConditionVariable(&a->cond);
-#else
-    pthread_cond_signal(&a->cond);
-#endif
-}
-
-static void zcsr_audio_wait(zcsr_audio* a) {
-#if defined(_WIN32)
-    SleepConditionVariableCS(&a->cond, &a->mutex, INFINITE);
-#else
-    pthread_cond_wait(&a->cond, &a->mutex);
-#endif
-}
-
 static bool zcsr_audio_queue_empty(const zcsr_audio* a) {
     return a->head == a->tail;
 }
@@ -241,7 +149,7 @@ static bool zcsr_audio_queue_push_locked(zcsr_audio* a, zcsr_audio_cmd_type type
     cmd->type = type;
     if (!zcsr_str_copy(cmd->id, sizeof cmd->id, id)) return false;
     a->tail = next;
-    zcsr_audio_signal(a);
+    zcsr_audio_platform_signal(a);
     return true;
 }
 
@@ -261,44 +169,6 @@ static int zcsr_audio_find_sound_locked(const zcsr_audio* a, const char* id) {
     return -1;
 }
 
-static void zcsr_audio_backend_play(const char* path) {
-#if defined(_WIN32)
-    if (path) PlaySoundA(path, NULL, SND_FILENAME | SND_ASYNC);
-#elif defined(__APPLE__)
-    zcsr_cocoa_sound_play(path); /* NSSound, single-stream */
-#else
-    (void)path; /* No dependency-free POSIX desktop audio backend; command state remains testable. */
-#endif
-}
-
-static void zcsr_audio_report_unsupported(void) {
-#if !defined(_WIN32) && !defined(__APPLE__)
-    static bool reported;
-    if (!reported) {
-        reported = true;
-        fprintf(stderr,
-                "[audio] legacy zcsr_audio has no playback backend on this platform; "
-                "use zcsr/audio_mix.h (PipeWire/AAudio). Registration/thread state remain available.\n");
-    }
-#endif
-}
-
-bool zcsr_audio_playback_available(void) {
-#if defined(_WIN32) || defined(__APPLE__)
-    return true;
-#else
-    return false;
-#endif
-}
-
-static void zcsr_audio_backend_stop(void) {
-#if defined(_WIN32)
-    PlaySoundA(NULL, NULL, 0);
-#elif defined(__APPLE__)
-    zcsr_cocoa_sound_stop();
-#endif
-}
-
 static void zcsr_audio_apply_command(zcsr_audio* a, const zcsr_audio_cmd* cmd) {
     int idx;
     if (!a || !cmd) return;
@@ -306,40 +176,34 @@ static void zcsr_audio_apply_command(zcsr_audio* a, const zcsr_audio_cmd* cmd) {
         idx = zcsr_audio_find_sound_locked(a, cmd->id);
         if (idx < 0) return;
         zcsr_str_copy(a->current_id, sizeof a->current_id, cmd->id);
-        zcsr_audio_backend_play(a->sounds[idx].path);
+        zcsr_audio_platform_backend_play(a->sounds[idx].path);
     } else if (cmd->type == ZCSR_AUDIO_CMD_STOP && zcsr_str_eq(a->current_id, cmd->id)) {
         a->current_id[0] = '\0';
-        zcsr_audio_backend_stop();
+        zcsr_audio_platform_backend_stop();
     }
 }
 
-#if defined(_WIN32)
-static DWORD WINAPI zcsr_audio_thread_main(LPVOID arg)
-#else
-static void* zcsr_audio_thread_main(void* arg)
-#endif
-{
+static void zcsr_audio_thread_main(void* arg) {
     zcsr_audio* a = (zcsr_audio*)arg;
     for (;;) {
         zcsr_audio_cmd cmd;
-        zcsr_audio_lock(a);
+        zcsr_audio_platform_lock(a);
         while (zcsr_audio_queue_empty(a) && a->running) {
-            zcsr_audio_wait(a);
+            zcsr_audio_platform_wait(a);
         }
         if (!a->running && zcsr_audio_queue_empty(a)) {
-            zcsr_audio_unlock(a);
+            zcsr_audio_platform_unlock(a);
             break;
         }
         if (zcsr_audio_queue_pop_locked(a, &cmd)) {
             zcsr_audio_apply_command(a, &cmd);
         }
-        zcsr_audio_unlock(a);
+        zcsr_audio_platform_unlock(a);
     }
-#if defined(_WIN32)
-    return 0;
-#else
-    return NULL;
-#endif
+}
+
+bool zcsr_audio_playback_available(void) {
+    return zcsr_audio_platform_playback_available();
 }
 
 static void zcsr_audio_clear(zcsr_audio* a) {
@@ -354,33 +218,11 @@ zcsr_audio* zcsr_audio_start(void) {
         zcsr_audio_clear(a);
         a->in_use = true;
         a->running = true;
-        zcsr_audio_report_unsupported();
-#if defined(_WIN32)
-        InitializeCriticalSection(&a->mutex);
-        InitializeConditionVariable(&a->cond);
-        a->thread = CreateThread(NULL, 0, zcsr_audio_thread_main, a, 0, NULL);
-        if (!a->thread) {
-            DeleteCriticalSection(&a->mutex);
+        zcsr_audio_platform_report_unsupported();
+        if (!zcsr_audio_platform_start(a, zcsr_audio_thread_main, a)) {
             zcsr_audio_clear(a);
             return NULL;
         }
-#else
-        if (pthread_mutex_init(&a->mutex, NULL) != 0) {
-            zcsr_audio_clear(a);
-            return NULL;
-        }
-        if (pthread_cond_init(&a->cond, NULL) != 0) {
-            pthread_mutex_destroy(&a->mutex);
-            zcsr_audio_clear(a);
-            return NULL;
-        }
-        if (pthread_create(&a->thread, NULL, zcsr_audio_thread_main, a) != 0) {
-            pthread_cond_destroy(&a->cond);
-            pthread_mutex_destroy(&a->mutex);
-            zcsr_audio_clear(a);
-            return NULL;
-        }
-#endif
         a->thread_started = true;
         if (!g_active_audio) g_active_audio = a;
         return a;
@@ -390,22 +232,13 @@ zcsr_audio* zcsr_audio_start(void) {
 
 void zcsr_audio_stop(zcsr_audio* a) {
     if (!a || !a->in_use) return;
-    zcsr_audio_lock(a);
+    zcsr_audio_platform_lock(a);
     a->running = false;
-    zcsr_audio_signal(a);
-    zcsr_audio_unlock(a);
+    zcsr_audio_platform_signal(a);
+    zcsr_audio_platform_unlock(a);
 
     if (a->thread_started) {
-#if defined(_WIN32)
-        zcsr_audio_backend_stop();
-        WaitForSingleObject(a->thread, INFINITE);
-        CloseHandle(a->thread);
-        DeleteCriticalSection(&a->mutex);
-#else
-        pthread_join(a->thread, NULL);
-        pthread_cond_destroy(&a->cond);
-        pthread_mutex_destroy(&a->mutex);
-#endif
+        zcsr_audio_platform_stop(a);
     }
     if (g_active_audio == a) g_active_audio = NULL;
     zcsr_audio_clear(a);
@@ -423,7 +256,7 @@ bool zcsr_audio_register_wav(zcsr_audio* a, const char* id, const char* path) {
         return false;
     }
 
-    zcsr_audio_lock(a);
+    zcsr_audio_platform_lock(a);
     i = zcsr_audio_find_sound_locked(a, id);
     if (i < 0) {
         for (i = 0; i < ZCSR_AUDIO_MAX_SOUNDS; ++i) {
@@ -437,12 +270,12 @@ bool zcsr_audio_register_wav(zcsr_audio* a, const char* id, const char* path) {
     if (i < 0 ||
         !zcsr_str_copy(parsed.id, sizeof parsed.id, id) ||
         !zcsr_str_copy(parsed.path, sizeof parsed.path, path)) {
-        zcsr_audio_unlock(a);
+        zcsr_audio_platform_unlock(a);
         return false;
     }
     parsed.used = true;
     a->sounds[i] = parsed;
-    zcsr_audio_unlock(a);
+    zcsr_audio_platform_unlock(a);
     return true;
 }
 
@@ -450,15 +283,15 @@ bool zcsr_audio_slot_play(const char* payload) {
     zcsr_audio* a = g_active_audio;
     bool ok = false;
     if (!a || !payload) return false;
-    if (!zcsr_audio_playback_available()) {
-        zcsr_audio_report_unsupported();
+    if (!zcsr_audio_platform_playback_available()) {
+        zcsr_audio_platform_report_unsupported();
         return false;
     }
-    zcsr_audio_lock(a);
+    zcsr_audio_platform_lock(a);
     if (zcsr_audio_find_sound_locked(a, payload) >= 0) {
         ok = zcsr_audio_queue_push_locked(a, ZCSR_AUDIO_CMD_PLAY, payload);
     }
-    zcsr_audio_unlock(a);
+    zcsr_audio_platform_unlock(a);
     return ok;
 }
 
@@ -466,14 +299,14 @@ bool zcsr_audio_slot_stop(const char* payload) {
     zcsr_audio* a = g_active_audio;
     bool ok = false;
     if (!a || !payload) return false;
-    if (!zcsr_audio_playback_available()) {
-        zcsr_audio_report_unsupported();
+    if (!zcsr_audio_platform_playback_available()) {
+        zcsr_audio_platform_report_unsupported();
         return false;
     }
-    zcsr_audio_lock(a);
+    zcsr_audio_platform_lock(a);
     if (zcsr_audio_find_sound_locked(a, payload) >= 0) {
         ok = zcsr_audio_queue_push_locked(a, ZCSR_AUDIO_CMD_STOP, payload);
     }
-    zcsr_audio_unlock(a);
+    zcsr_audio_platform_unlock(a);
     return ok;
 }
