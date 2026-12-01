@@ -222,16 +222,23 @@ compares the directory contents with the explicit CMake manifest;
 absent. Tier 0 must also compile every module with `ZCSR_LOG_COMPILE_LEVEL=6`;
 that is the proof that no call site still depends on formatting arguments.
 
-Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045): the auto/tier3/tier2/tier1
-configurations each registered 78 tests and reported 77 passed, 0 failed, with
-`audio_switch` skipped as hardware-dependent. Tier 0 registered 79 tests and
-reported 78 passed, 0 failed; it built the full tree with compile level 6,
-which is not a log-only build.
+Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045, Release, no
+prebuilt FFmpeg/libwebp backend): the auto/tier1 configuration registered
+**78 CTest entries: 69 passed, 9 skipped, 0 failed**. The 9 skips are eight
+backend-missing media entries (`image_hdr`, `image_webp`, `image_webp_anim`,
+`music_aac`, `music_m4a`, `music_opus`, `video_mp4_h264`,
+`video_webm_vp9`) plus the hardware-dependent `audio_switch`. Passed,
+skipped and failed are reported separately: a skip is not a pass. On a host
+with the prebuilt media backends the skip set shrinks; re-read the counts
+from `ctest -N` and `ctest` instead of reusing these numbers. Tier 0 adds
+the MSVC-only `log_tier0_symbols` entry (79 registered on that config); its
+own pass/skip/fail split must be measured in that build, which compiles the
+full tree with compile level 6 and is not a log-only build.
 
 On 2026-12-01, Clang 21.1.8 on Kali registered 77 tests under both
-ASan+UBSan and TSan; both suites reported 100% passed, 0 failed, with seven
-environment/hardware skips. `format_gate` passed under Clang, and the
-`log_libfuzzer` smoke test passed 1000 inputs.
+ASan+UBSan and TSan; both suites reported 70 passed, 7 skipped, 0 failed
+(seven environment/hardware skips). `format_gate` passed under Clang, and
+the `log_libfuzzer` smoke test passed 1000 inputs.
 
 On the same date, Android NDK r27c with Clang 18.0.3, target arm64-v8a and
 API 24, completed a clean C17 build of `zcsr_phase0`; all seven tier 1 log
