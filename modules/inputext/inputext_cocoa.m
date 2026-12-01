@@ -280,6 +280,29 @@ void zcsr_pump_gamepads(zcsr_input_ext* in) {
     }
 }
 
+/* ------------------------------------------------------------- hooks ---- */
+
+unsigned zcsr_input_ext_backend_capabilities(void) {
+    return ZCSR_TEXT_INPUT_PHYSICAL | ZCSR_TEXT_INPUT_IME_COMMIT;
+}
+
+void zcsr_input_ext_backend_shutdown(zcsr_input_ext* in) {
+    (void)in;
+}
+
+void zcsr_input_ext_backend_pump_text(zcsr_input_ext* in, zcsr_surface* window) {
+    (void)in; (void)window;
+}
+
+void zcsr_input_ext_backend_publish_touch(zcsr_input_ext* in) {
+    (void)in;
+}
+
+zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
+    (void)in;
+    return (zcsr_touch_state){ 0 };
+}
+
 #endif /* __APPLE__ */
 
 typedef struct zcsr_inputext_cocoa_tu_anchor { int reserved; } zcsr_inputext_cocoa_tu_anchor;

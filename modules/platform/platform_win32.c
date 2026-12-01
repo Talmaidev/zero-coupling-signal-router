@@ -15,6 +15,10 @@ void zcsr_surface_apply_size_limits(zcsr_surface* s) {
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
+bool zcsr_platform_supports_size_limits(void) {
+    return true;
+}
+
 static void zcsr_win_client_to_window(HWND hwnd, int client_w, int client_h,
                                        int* win_w, int* win_h) {
     RECT r = {0, 0, client_w, client_h};

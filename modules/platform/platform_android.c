@@ -188,6 +188,12 @@ bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
     return fn((ANativeWindow*)s->native_window, (float)hz,
               ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT) == 0;
 }
+
+/* Android creates the logical handle around a fullscreen ANativeWindow; the
+ * API cannot constrain window size, so size limits are unsupported. */
+bool zcsr_platform_supports_size_limits(void) {
+    return false;
+}
 #endif /* __ANDROID__ */
 
 /* Keep the translation unit non-empty on platforms where the Android backend
