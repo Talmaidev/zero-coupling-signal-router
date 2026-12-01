@@ -77,20 +77,39 @@ struct zcsr_input_ext {
 #endif
 };
 
-/* Internal entry points — implemented per-backend in inputext.c /
- * inputext_wayland.c / inputext_linux_gamepad.c / inputext_cocoa.m. */
+/* Internal entry points — implemented per-backend in inputext_win32.c /
+ * inputext_android.c / inputext_x11.c / inputext_wayland.c /
+ * inputext_linux_gamepad.c / inputext_cocoa.m / inputext_null.c. */
 void zcsr_scan_gamepads(zcsr_input_ext* in);
 void zcsr_close_gamepads(zcsr_input_ext* in);
 void zcsr_pump_gamepads(zcsr_input_ext* in);
 void zcsr_select_mouse_events(zcsr_input_ext* in, zcsr_surface* window);
 void zcsr_pump_mouse(zcsr_input_ext* in, zcsr_surface* window);
 
+/* Per-backend hooks. Exactly one backend TU defines each:
+ *  - backend_shutdown: release native listener/JNI state before zeroing state.
+ *  - backend_pump_text: drain the backend's own text producer into the shared
+ *    UTF-8 queue after the mouse pump (X11 XIM/XIC today).
+ *  - backend_publish_touch: publish the pending touch frame after the gamepad
+ *    pump (Android today).
+ *  - backend_touch: current primary touch state; zero state off Android.
+ *  - backend_capabilities: truthful text-input capability bits for this build.
+ */
+void zcsr_input_ext_backend_shutdown(zcsr_input_ext* in);
+void zcsr_input_ext_backend_pump_text(zcsr_input_ext* in, zcsr_surface* window);
+void zcsr_input_ext_backend_publish_touch(zcsr_input_ext* in);
+zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in);
+unsigned zcsr_input_ext_backend_capabilities(void);
+
 /* Common mouse metadata producers. `mods` must be ZCSR_MOD_* bits. */
 void zcsr_mouse_record_left_down(zcsr_input_ext* in, int x, int y, uint8_t mods);
 void zcsr_mouse_clear_down(zcsr_input_ext* in);
 
-/* Shared producers. Kept external so the Cocoa/Wayland translation units can
- * feed the same queue without duplicating UTF-8 conversion. */
+/* Shared producers. Kept external so the Win32/Android/Cocoa/Wayland
+ * translation units can feed the same queue without duplicating UTF-8 conversion. */
 void zcsr_input_text_push_utf8(zcsr_input_ext* in, const char* bytes, size_t n);
+/* Encode one Unicode code point into the shared UTF-8 queue. Shared by the
+ * Win32 UTF-16 decoder and the Android JNI KeyEvent path. */
+void zcsr_input_text_push_codepoint(zcsr_input_ext* in, uint32_t cp);
 
 #endif /* ZCSR_INPUTEXT_INTERNAL_H */

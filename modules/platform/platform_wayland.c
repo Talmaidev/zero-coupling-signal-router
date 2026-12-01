@@ -413,6 +413,10 @@ bool zcsr_surface_reset_cursor(zcsr_surface* s) {
     return false;
 }
 
+bool zcsr_platform_supports_size_limits(void) {
+    return true;
+}
+
 /* Size limits — real xdg_toplevel min/max requests. */
 void zcsr_surface_apply_size_limits(zcsr_surface* s) {
     if (!s || !s->xdg_toplevel) return;
@@ -446,6 +450,13 @@ float zcsr_surface_get_dpi_scale(const zcsr_surface* s) {
     if (!s) return 1.0f;
     if (s->output_scale > 0) return (float)s->output_scale;
     return s->dpi_scale > 0.0f ? s->dpi_scale : 1.0f;
+}
+
+/* No Wayland protocol to request an output mode; report the capability as
+ * false instead of pretending the compositor changed refresh. */
+bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
+    (void)s; (void)hz;
+    return false;
 }
 
 #endif /* defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_WAYLAND) */
