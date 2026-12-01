@@ -233,6 +233,10 @@ ASan+UBSan and TSan; both suites reported 100% passed, 0 failed, with seven
 environment/hardware skips. `format_gate` passed under Clang, and the
 `log_libfuzzer` smoke test passed 1000 inputs.
 
+On the same date, Android NDK r27c with Clang 18.0.3, target arm64-v8a and
+API 24, completed a clean C17 build of `zcsr_phase0`; all seven tier 1 log
+translation units were compiled into the AArch64 shared library.
+
 ## 11. Non-goals for revision 1
 
 - No runtime registration of levels, tags or transports beyond the sink API.

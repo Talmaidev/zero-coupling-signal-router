@@ -11,8 +11,6 @@ only source, fixtures, and documentation.
 - Windows: `C:\Users\chen\Documents\build\zcsr\<repo>\<preset>`
 - Linux: `/home/chen/zcsr-builds/<repo>/<preset>`
 
-> 旧根 `zcsr-builds` 已整体迁入 `build\zcsr`，旧路径不再使用。
-
 Do not create `build`, `build-*`, `out`, `out-*`, or any scratch directory
 inside the repository root. This layout is enforced by three layers:
 
@@ -95,6 +93,20 @@ ctest --test-dir /home/chen/zcsr-builds/zero-coupling-signal-router/linux-fuzz -
 
 The normal build does not require Clang; `ZCSR_BUILD_FUZZERS=ON` is rejected on
 non-Clang compilers instead of silently skipping the harness.
+
+### Android (NDK r27c, arm64-v8a, API 24)
+
+```sh
+cmake -S android -B <out> -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake \
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+      -DANDROID_NDK=<ndk>
+cmake --build <out> --target zcsr_phase0 -j8
+```
+
+The Android shell is a C17 build. It compiles the full engine plus the explicit
+tier 1 log source list. It is a build/link verification target; there is no
+on-device runtime test in this suite.
 
 ## Test inventory
 
