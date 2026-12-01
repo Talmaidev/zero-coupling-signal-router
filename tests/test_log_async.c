@@ -21,7 +21,7 @@ static int log_test_thread_trampoline(void* p)
     return t->fn(t->arg);
 }
 
-static bool log_test_thread_create(log_test_thread_impl* t,
+static ZCSR_TEST_UNUSED bool log_test_thread_create(log_test_thread_impl* t,
                                    log_test_thread_fn fn,
                                    void* arg)
 {
@@ -31,12 +31,12 @@ static bool log_test_thread_create(log_test_thread_impl* t,
            thrd_success;
 }
 
-static bool log_test_thread_join(log_test_thread_impl* t)
+static ZCSR_TEST_UNUSED bool log_test_thread_join(log_test_thread_impl* t)
 {
     return thrd_join(t->handle, NULL) == thrd_success;
 }
 
-static void log_test_thread_yield(void)
+static ZCSR_TEST_UNUSED void log_test_thread_yield(void)
 {
     thrd_yield();
 }
@@ -61,7 +61,7 @@ static void* log_test_thread_trampoline(void* p)
     return NULL;
 }
 
-static bool log_test_thread_create(log_test_thread_impl* t,
+static ZCSR_TEST_UNUSED bool log_test_thread_create(log_test_thread_impl* t,
                                    log_test_thread_fn fn,
                                    void* arg)
 {
@@ -70,12 +70,12 @@ static bool log_test_thread_create(log_test_thread_impl* t,
     return pthread_create(&t->handle, NULL, log_test_thread_trampoline, t) == 0;
 }
 
-static bool log_test_thread_join(log_test_thread_impl* t)
+static ZCSR_TEST_UNUSED bool log_test_thread_join(log_test_thread_impl* t)
 {
     return pthread_join(t->handle, NULL) == 0;
 }
 
-static void log_test_thread_yield(void)
+static ZCSR_TEST_UNUSED void log_test_thread_yield(void)
 {
     sched_yield();
 }

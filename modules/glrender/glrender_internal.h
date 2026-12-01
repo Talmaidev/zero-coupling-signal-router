@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 /* Write-side instance sanitize (finite + range checks) is compiled out of every
  * Release build unless this is explicitly defined to 1. When 0 the instanced
@@ -574,6 +575,22 @@ void zcsr_gl_l2d_destroy(zcsr_gl_renderer* r);
  * persistent-mapped ring buffer, 裁决 9). Implemented by the active platform leaf.
  * Returns NULL for a NULL name or on platforms with no matching loader. */
 void* zcsr_gl_proc_address(const char* name);
+
+/* Load a GL entry point into a correctly typed function-pointer slot.
+ *
+ * The platform resolver returns `void*` (GLX/EGL/WGL expose the address through
+ * different ABIs), and ISO C forbids casting an object pointer to a function
+ * pointer. Copy the address byte-for-byte into the caller's slot instead; the
+ * destination is zeroed first so a missing entry stays NULL. This is a loader
+ * ABI boundary, not a data-pointer use. */
+static inline void zcsr_gl_load_proc(void* dst, size_t dst_size, const char* name) {
+    void* raw;
+    if (!dst || dst_size == 0) return;
+    memset(dst, 0, dst_size);
+    raw = zcsr_gl_proc_address(name);
+    if (!raw) return;
+    memcpy(dst, &raw, dst_size < sizeof(raw) ? dst_size : sizeof(raw));
+}
 
 /* Short diagnostic backend tag reported in the GPU info string (glx / egl-wayland /
  * wgl / cgl / egl-android / headless). Implemented by the active platform leaf. */
