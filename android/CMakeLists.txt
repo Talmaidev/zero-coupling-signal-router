@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 project(zcsr_phase0 LANGUAGES C)
 
-set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_C_EXTENSIONS ON)
 
 if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "T2 only supports ABI arm64-v8a; got: ${ANDROID_ABI}")
@@ -37,10 +37,32 @@ file(GLOB_RECURSE ZCSR_ENGINE_SOURCES CONFIGURE_DEPENDS
 list(FILTER ZCSR_ENGINE_SOURCES EXCLUDE REGEX
     "/(platform_win32|platform_x11|platform_wayland|glrender_platform_glx|glrender_platform_wgl|glrender_platform_egl_wayland|audiomix_pipewire|inputext_wayland)\\.c$")
 
+list(FILTER ZCSR_ENGINE_SOURCES EXCLUDE REGEX "/modules/core/log/")
+
+# The logging implementation is one tier-selected subdirectory. A recursive
+# engine glob must not pick up every backend; this explicit list mirrors the
+# main build and selects the portable synchronous tier for the Android shell.
+set(ZCSR_LOG_DIR "${ZCSR_ROOT}/modules/core/log")
+set(ZCSR_LOG_SOURCES
+    "${ZCSR_LOG_DIR}/log_api.c"
+    "${ZCSR_LOG_DIR}/log_sink.c"
+    "${ZCSR_LOG_DIR}/log_format.c"
+    "${ZCSR_LOG_DIR}/log_file.c"
+    "${ZCSR_LOG_DIR}/log_crash.c"
+    "${ZCSR_LOG_DIR}/log_platform.c"
+    "${ZCSR_LOG_DIR}/log_backend_sync.c"
+)
+
 add_library(zcsr_phase0 SHARED
     "${CMAKE_CURRENT_SOURCE_DIR}/android_main.c"
     ${ZCSR_ENGINE_SOURCES}
+    ${ZCSR_LOG_SOURCES}
     "${NATIVE_APP_GLUE_DIR}/android_native_app_glue.c"
+)
+
+target_compile_definitions(zcsr_phase0 PRIVATE
+    ZCSR_LOG_MODE=1
+    ZCSR_HAS_ATOMICS=1
 )
 
 target_include_directories(zcsr_phase0 PRIVATE
