@@ -10,9 +10,16 @@ source tree; it does not rewrite engine code.
 ## Scope and ownership boundary
 
 - **Scanned:** `modules/**/*.c` and `modules/**/*.h`.
-- **Excluded ownership boundary:** any file under a `third_party/` or
-  `vendored/` path segment. Those sources are owned upstream; their conditionals
-  are not engine debt and are not counted in the baseline.
+- **Excluded upstream ownership boundary:** actual vendored/upstream files under
+  a `third_party/` or `vendored/` path segment (for example
+  `modules/music/third_party/dr_flac.h`). Those sources are owned upstream;
+  their conditionals are not engine debt and are not counted in the baseline.
+- **Not a blanket vendored exclusion:** `third_party/glad` is a
+  zcsr-maintained minimal GL loader, not an upstream drop (see
+  `third_party/glad/README.md`). The scanner root is `modules/`, so top-level
+  `third_party` is outside the current scan; if the scope is ever widened,
+  `glad` must be treated as an explicit loader/platform exception, not as
+  upstream vendored code.
 - **Out of scope:** public headers under `include/`; Objective-C translation
   units (`.m`, `.mm`) are not part of the C scan.
 
@@ -53,6 +60,11 @@ Each counted directive is classified from its condition text.
 Precedence: a mixed condition inherits the most platform-bound family it
 references — os first, then tier, then variant. The classification triages
 debt; it is not a semantic proof of what the branch selects.
+
+The baseline record carries a **file-level** category in addition to the
+per-directive category above. When one file contains directives from more than
+one of `os` / `tier` / `variant`, its record category is `mixed`; this is a
+file grouping label, not a fourth directive category.
 
 ## Baseline snapshot
 
@@ -98,12 +110,15 @@ revision:
 
 | step | directives |
 |---|---:|
-| Raw conditional directives across the `modules/` tree | 665 |
+| Raw conditional directives across the `modules/` tree | 577 |
 | Excluded vendored ownership boundary (`modules/music/third_party/dr_flac.h`) | 292 |
-| Excluded header inclusion guards | 13 |
-| **Audited debt** | **360** |
+| Excluded header inclusion guards | 15 |
+| **Audited debt** | **270** |
 
-The audited 360 directives span 51 files: os 248, tier 106, variant 6.
+The audited 270 directives span 62 files: os 158, tier 106, variant 6.
+(File records may show `mixed` where one file contributes to multiple
+directive categories; the total is still the sum of the three directive
+counts.)
 
 ## Relationship to other gates
 

@@ -1,6 +1,7 @@
 # third_party
 
-Vendored single-header dependencies (no package manager; keeps the project dependency-light).
+Third-party and optional media dependencies. **Not every entry here is an
+upstream vendored drop**; each entry states its ownership and provenance.
 
 - **`stb_image.h`** — stb_image v2.30, source http://nothings.org/stb (repo:
   https://github.com/nothings/stb), dual-licensed MIT OR Public Domain
@@ -34,10 +35,14 @@ Vendored single-header dependencies (no package manager; keeps the project depen
   image module compiles without the WebP route and reports WebP caps false;
   the build does not fail.
 
-- **`glad/`** — minimal vendored OpenGL 3.3 Core loader surface, used only by `modules/glrender`.
-  It exposes the subset of GL entrypoints the fixed renderer needs, keeps the
-  single-header + single-source boundary, and is compiled into the glrender module only on backends
-  that implement OpenGL loading. No other module may include it.
+- **`glad/`** — **in-tree minimal OpenGL 3.3 Core loader** (glad-style
+  function-pointer names), maintained by zcsr; it is **not** an upstream glad
+  drop. It exposes the subset of GL entrypoints the fixed renderer needs, keeps
+  the single-header + single-source boundary, and is compiled into the glrender
+  module only on backends that implement OpenGL loading. No other module may
+  include it. Provenance and license status: see `glad/README.md`. Because it is
+  zcsr-maintained, it must not be blanket-excluded as "vendored third_party";
+  its platform conditionals are a loader boundary, not upstream code.
 
 - **`stb_vorbis.c`** — stb_vorbis v1.22, Ogg Vorbis decoder, dual-licensed MIT OR
   Public Domain (full text at the end of the file). Used by `modules/music` for
