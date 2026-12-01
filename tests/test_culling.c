@@ -72,6 +72,55 @@ int main(void) {
     float cov = zcsr_view_coverage(&grid, &(zcsr_view_t){ 0, 0, 80, 80 });
     CHECK(cov > 0.24f && cov < 0.26f);
 
+    /* ---- instance bitmap: capacity boundaries ----------------------------
+     * count is the bit range [0, count). Precondition: count <=
+     * ZCSR_CULL_BITMAP_CAPACITY. Out-of-range must be reported through the
+     * in-band sentinel SIZE_MAX (no silent clamp), and `out` must be left
+     * untouched. Boundaries: exactly capacity, capacity + 1, far above. */
+    {
+        uint8_t  bits[ZCSR_CULL_BITMAP_BYTES];
+        uint32_t idx[8];
+        size_t   n, w;
+        for (size_t j = 0; j < sizeof(bits); ++j) bits[j] = 0;
+        zcsr_bitmap_set(bits, 0);
+        zcsr_bitmap_set(bits, 100);
+        zcsr_bitmap_set(bits, 65534); /* last in-range index */
+
+        /* Happy path, small range: only bits 0 and 100 are in [0, 500). */
+        CHECK(zcsr_bitmap_count(bits, 500) == 2);
+
+        /* Boundary 1: count == capacity. All three set bits are in range. */
+        n = zcsr_bitmap_count(bits, ZCSR_CULL_BITMAP_CAPACITY);
+        CHECK(n == 3);
+        for (int j = 0; j < 8; ++j) idx[j] = 0xDEADBEEFu;
+        w = zcsr_bitmap_to_indices(bits, ZCSR_CULL_BITMAP_CAPACITY, idx, 8);
+        CHECK(w == 3);
+        CHECK(idx[0] == 0 && idx[1] == 100 && idx[2] == 65534);
+        CHECK(idx[3] == 0xDEADBEEFu);
+
+        /* Boundary 2: count == capacity + 1 -> explicit failure, no clamp. */
+        CHECK(zcsr_bitmap_count(bits, ZCSR_CULL_BITMAP_CAPACITY + 1u)
+              == (size_t)-1);
+        for (int j = 0; j < 8; ++j) idx[j] = 0xDEADBEEFu;
+        w = zcsr_bitmap_to_indices(bits, ZCSR_CULL_BITMAP_CAPACITY + 1u,
+                                   idx, 8);
+        CHECK(w == (size_t)-1);
+        CHECK(idx[0] == 0xDEADBEEFu); /* out untouched on failure */
+
+        /* Boundary 3: count far above capacity -> same explicit failure. */
+        CHECK(zcsr_bitmap_count(bits, ZCSR_CULL_BITMAP_CAPACITY + 100000u)
+              == (size_t)-1);
+        for (int j = 0; j < 8; ++j) idx[j] = 0xDEADBEEFu;
+        w = zcsr_bitmap_to_indices(bits, ZCSR_CULL_BITMAP_CAPACITY + 100000u,
+                                   idx, 8);
+        CHECK(w == (size_t)-1);
+        CHECK(idx[0] == 0xDEADBEEFu);
+
+        /* NULL bits/out still fail closed with 0, not the sentinel. */
+        CHECK(zcsr_bitmap_count(NULL, 10) == 0);
+        CHECK(zcsr_bitmap_to_indices(bits, 10, NULL, 8) == 0);
+    }
+
     printf("test_culling: PASS (linear/grid agree on all views)\n");
     return 0;
 }

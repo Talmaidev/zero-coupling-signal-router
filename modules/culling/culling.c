@@ -7,6 +7,13 @@ _Static_assert(ZCSR_CULL_BITMAP_CAPACITY == 65535u,
 _Static_assert(ZCSR_CULL_BITMAP_BYTES == 8192u,
                "65,535 instances must map to 8,192 bitmap bytes");
 
+/* Out-of-range discriminator for the bitmap readers: returned when `count`
+ * exceeds the fixed capacity. Every real bit count / written index count is
+ * <= ZCSR_CULL_BITMAP_CAPACITY, so SIZE_MAX cannot collide with a valid
+ * result. The public size_t return convention and signatures are unchanged;
+ * this is an in-band failure signal, not a clamped silent truncation. */
+#define ZCSR_BITMAP_BAD_COUNT ((size_t)-1)
+
 int zcsr_aabb_in_view(const zcsr_aabb_t* b, const zcsr_view_t* v) {
     if (!b || !v) return 0;
     return b->min_x <= v->max_x && b->max_x >= v->min_x &&
@@ -144,7 +151,9 @@ int zcsr_bitmap_test(const uint8_t* bits, size_t index) {
 size_t zcsr_bitmap_count(const uint8_t* bits, size_t count) {
     size_t n = 0, i;
     if (!bits) return 0;
-    if (count > ZCSR_CULL_BITMAP_CAPACITY) count = ZCSR_CULL_BITMAP_CAPACITY;
+    /* Precondition: count <= capacity. Out-of-range is reported explicitly
+     * (no silent clamp); the caller must not scan past the fixed bitmap. */
+    if (count > ZCSR_CULL_BITMAP_CAPACITY) return ZCSR_BITMAP_BAD_COUNT;
     for (i = 0; i < count; ++i) {
         if (zcsr_bitmap_test(bits, i)) ++n;
     }
@@ -155,7 +164,9 @@ size_t zcsr_bitmap_to_indices(const uint8_t* bits, size_t count,
                               uint32_t* out, size_t out_capacity) {
     size_t n = 0, i;
     if (!bits || !out) return 0;
-    if (count > ZCSR_CULL_BITMAP_CAPACITY) count = ZCSR_CULL_BITMAP_CAPACITY;
+    /* Precondition: count <= capacity. Out-of-range is reported explicitly
+     * (no silent clamp); `out` is left untouched. */
+    if (count > ZCSR_CULL_BITMAP_CAPACITY) return ZCSR_BITMAP_BAD_COUNT;
     for (i = 0; i < count && n < out_capacity; ++i) {
         if (zcsr_bitmap_test(bits, i)) out[n++] = (uint32_t)i;
     }
