@@ -524,8 +524,12 @@ int main(void) {
      * the linear frame, after tint, and leave the legacy path untouched when
      * their amounts are zero. LINEAR_HDR-only: the DIRECT_SRGB slim fragment
      * compiles no hue/ramp/glow/chroma/emiss/rim stage and rejects such an
-     * instance at the selection gate instead of drawing it untransformed. ---- */
-#if ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_LINEAR_HDR
+     * instance at the selection gate instead of drawing it untransformed.
+     * FULL-layout only: these instances carry recolor/mode/rotation fields the
+     * POS_UV and COMPACT records do not retain; those tiers reject such an
+     * instance at the selection gate, so the stage is compiled out there and
+     * reported as a visible skip rather than a draw failure. ---- */
+#if ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_LINEAR_HDR && ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_FULL
     {
         unsigned char green_px[4] = { 0, 255, 0, 255 };
         unsigned char ramp_px[2][2][4] = {
@@ -820,6 +824,11 @@ int main(void) {
         zcsr_gl_texture_destroy(renderer, yellow_tex);
         printf("PASS: selective hue remap, shared ramp atlas, additive glow, chroma conditioning\n");
     }
+#else
+#  if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_FULL
+    printf("SKIP: hue remap / ramp / glow / chroma stages require the FULL layout record; "
+           "skipped on this layout tier\n");
+#  endif
 #endif
 
     zcsr_gl_texture_destroy(renderer, tex);
