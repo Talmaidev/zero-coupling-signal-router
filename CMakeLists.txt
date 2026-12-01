@@ -90,35 +90,63 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# --- Three independent render axes (compile-time) ---
+# --- Three independent render axes (compile-time) -----------------------------
 # No profile bundle: each axis is its own cache STRING and maps to the number
 # the tier headers expect. No axis implies another; everything resolves through
 # compile-time `#if` — there is no runtime tier table.
 #
-#   ZCSR_INSTANCE_LAYOUT : full | compact  -> FULL(0) / COMPACT(2)
-#   ZCSR_COLOR_TIER      : linear | direct -> LINEAR_HDR(0) / DIRECT_SRGB(1)
-#   ZCSR_SORT_TIER       : key | none      -> KEY(1) / NONE(0)
-set(ZCSR_INSTANCE_LAYOUT "full" CACHE STRING "Instance record layout: full | compact")
-set_property(CACHE ZCSR_INSTANCE_LAYOUT PROPERTY STRINGS full compact)
+#   ZCSR_INSTANCE_LAYOUT : full | pos_uv | compact -> FULL(0) / POS_UV(1) / COMPACT(2)
+#   ZCSR_COLOR_TIER      : linear | direct       -> LINEAR_HDR(0) / DIRECT_SRGB(1)
+#   ZCSR_SORT_TIER       : none | key | full     -> NONE(0) / KEY(1) / FULL(2)
+#
+# Every mapping below is exhaustive: an unrecognized cache value aborts
+# configure with FATAL_ERROR instead of silently falling back to the default
+# tier (the header `#ifndef` defaults only cover TUs compiled outside this
+# build; they must not mask a bad CMake value).
+set(ZCSR_INSTANCE_LAYOUT "full" CACHE STRING "Instance record layout: full | pos_uv | compact")
+set_property(CACHE ZCSR_INSTANCE_LAYOUT PROPERTY STRINGS full pos_uv compact)
 set(ZCSR_COLOR_TIER "linear" CACHE STRING "Color pipeline tier: linear | direct")
 set_property(CACHE ZCSR_COLOR_TIER PROPERTY STRINGS linear direct)
-set(ZCSR_SORT_TIER "key" CACHE STRING "Sort stage tier: key | none")
-set_property(CACHE ZCSR_SORT_TIER PROPERTY STRINGS key none)
+set(ZCSR_SORT_TIER "key" CACHE STRING "Sort stage tier: none | key | full")
+set_property(CACHE ZCSR_SORT_TIER PROPERTY STRINGS none key full)
 
-if(ZCSR_INSTANCE_LAYOUT STREQUAL "compact")
+if(ZCSR_INSTANCE_LAYOUT STREQUAL "full")
+  set(_zcsr_layout_num 0)   # ZCSR_LAYOUT_FULL
+elseif(ZCSR_INSTANCE_LAYOUT STREQUAL "pos_uv")
+  set(_zcsr_layout_num 1)   # ZCSR_LAYOUT_POS_UV
+elseif(ZCSR_INSTANCE_LAYOUT STREQUAL "compact")
   set(_zcsr_layout_num 2)   # ZCSR_LAYOUT_COMPACT
 else()
-  set(_zcsr_layout_num 0)   # ZCSR_LAYOUT_FULL
+  message(FATAL_ERROR "ZCSR_INSTANCE_LAYOUT='${ZCSR_INSTANCE_LAYOUT}' is not a valid layout tier; expected one of: full, pos_uv, compact.")
 endif()
-if(ZCSR_COLOR_TIER STREQUAL "direct")
+
+if(ZCSR_COLOR_TIER STREQUAL "linear")
+  set(_zcsr_color_num 0)    # ZCSR_COLOR_OPT_LINEAR_HDR
+elseif(ZCSR_COLOR_TIER STREQUAL "direct")
   set(_zcsr_color_num 1)    # ZCSR_COLOR_OPT_DIRECT_SRGB
 else()
-  set(_zcsr_color_num 0)   # ZCSR_COLOR_OPT_LINEAR_HDR
+  message(FATAL_ERROR "ZCSR_COLOR_TIER='${ZCSR_COLOR_TIER}' is not a valid color tier; expected one of: linear, direct.")
 endif()
+
 if(ZCSR_SORT_TIER STREQUAL "none")
   set(_zcsr_sort_num 0)     # ZCSR_SORT_TIER_NONE
-else()
+elseif(ZCSR_SORT_TIER STREQUAL "key")
   set(_zcsr_sort_num 1)     # ZCSR_SORT_TIER_KEY
+elseif(ZCSR_SORT_TIER STREQUAL "full")
+  set(_zcsr_sort_num 2)     # ZCSR_SORT_TIER_FULL
+else()
+  message(FATAL_ERROR "ZCSR_SORT_TIER='${ZCSR_SORT_TIER}' is not a valid sort tier; expected one of: none, key, full.")
+endif()
+
+# Persistent mapped instance ring: independent opt-in tier, off by default.
+# Wired here so a command-line -DZCSR_INST_PERSISTENT_RING=ON reaches the
+# global compile definitions; render_tier.h keeps its own `#ifndef` 0 default
+# for TUs assembled outside this build.
+option(ZCSR_INST_PERSISTENT_RING "Use a persistent mapped instance VBO ring" OFF)
+if(ZCSR_INST_PERSISTENT_RING)
+  set(_zcsr_persist_ring 1)
+else()
+  set(_zcsr_persist_ring 0)
 endif()
 
 # Global definitions (not scoped to the glrender target) so module TUs and
@@ -126,6 +154,7 @@ endif()
 add_compile_definitions(ZCSR_INSTANCE_LAYOUT=${_zcsr_layout_num})
 add_compile_definitions(ZCSR_COLOR_TIER=${_zcsr_color_num})
 add_compile_definitions(ZCSR_SORT_TIER=${_zcsr_sort_num})
+add_compile_definitions(ZCSR_INST_PERSISTENT_RING=${_zcsr_persist_ring})
 
 # macOS backends are Objective-C (.m). Enable only on Apple so Linux/Windows builds stay pure C.
 if(APPLE)
