@@ -604,6 +604,21 @@ endif()
 # --- Classic 2D Game Core extension (zero-coupling, builds on the contracts above) ---
 zcsr_module(input)     # input / window / 60FPS timer
 zcsr_module(audio)     # WAV audio (signals only)
+# ---------------------------------------------------------------------------
+# audio platform leaves: audio_win32.c (PlaySound) / audio_posix.c (pthread +
+# Cocoa shim or no-op backend). The glob collects both; hide the non-matching
+# one so MSVC /WX does not reject an empty translation unit on this target.
+# One leaf per platform is compiled at a time.
+# ---------------------------------------------------------------------------
+if(WIN32)
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/audio/audio_posix.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+else()
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/audio/audio_win32.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
 # zcsr_module(render)  # 已删除：PNG 解码归 modules/image（同样 vendor stb_image），
 #                       批渲染归 modules/glrender + modules/sprite。
 #                       原 modules/render 全仓零引用（仅 android_main.c 里一个同名局部变量
@@ -646,6 +661,39 @@ if(WIN32 OR APPLE OR ANDROID)
   # Linux evdev gamepad TU is empty on these targets; MSVC /WX rejects C4206.
   set_source_files_properties(
       ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_linux_gamepad.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
+
+# ---------------------------------------------------------------------------
+# inputext platform leaves: exactly one backend TU compiled per target. The
+# glob collects all leaves; hide the non-matching ones so MSVC /WX does not
+# reject an empty translation unit (the per-TU anchor typedefs are a second
+# line of defense). Backend selection for X11/Wayland happens in the Linux
+# block below; this block only removes the non-Linux leaves on Linux.
+# ---------------------------------------------------------------------------
+if(WIN32)
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_android.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_x11.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_null.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+elseif(APPLE)
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_win32.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_android.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_x11.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_null.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+elseif(ANDROID)
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_win32.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_x11.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_null.c
+      PROPERTIES HEADER_FILE_ONLY TRUE)
+else()
+  set_source_files_properties(
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_win32.c
+      ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_android.c
       PROPERTIES HEADER_FILE_ONLY TRUE)
 endif()
 zcsr_module(light2d_environment) # pure environment/sun/ambient contract (no GL calls)

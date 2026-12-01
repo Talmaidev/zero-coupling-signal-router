@@ -123,4 +123,10 @@ void                 zcsr_copy_name(char* dst, size_t cap, const char* src);
 void                 zcsr_display_set_name(zcsr_display_info* out, const char* name);
 zcsr_display_info    zcsr_unknown_display(int id);
 
+/* Per-backend window size-limit support. True on Win32 and Linux non-Android
+ * (X11/Wayland/headless); false on macOS and Android. When true, the backend
+ * also provides zcsr_surface_apply_size_limits(). */
+bool zcsr_platform_supports_size_limits(void);
+void zcsr_surface_apply_size_limits(zcsr_surface* s);
+
 #endif /* ZCSR_PLATFORM_INTERNAL_H */
