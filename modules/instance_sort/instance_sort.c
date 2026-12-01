@@ -8,4 +8,8 @@
 
 #include "zcsr/instance_sort.h"
 
+#if defined(__GNUC__) || defined(__clang__)
+static const char zcsr_instance_sort_module_marker[] __attribute__((unused)) = "instance_sort";
+#else
 static const char zcsr_instance_sort_module_marker[] = "instance_sort";
+#endif
