@@ -308,6 +308,47 @@ void zcsr_mix_backend_write(zcsr_mix_backend* b, const int16_t* pcm, unsigned fr
     pw_thread_loop_unlock(pw->loop);
 }
 
+bool zcsr_mix_backend_prepare(zcsr_mixer* m) {
+    (void)m;
+    return true;
+}
+
+bool zcsr_mix_backend_reopen(zcsr_mixer* m) {
+    m->backend.owner = m;
+    zcsr_mix_backend_open(&m->backend);
+    return m->backend.opened;
+}
+
+bool zcsr_mix_backend_released(zcsr_mixer* m) {
+    return !m->backend.opened && m->backend.pw.loop == NULL;
+}
+
+bool zcsr_mix_backend_after_spawn(zcsr_mixer* m) {
+    (void)m;
+    return true;
+}
+
+void zcsr_mix_backend_spawn_failed(zcsr_mixer* m) {
+    (void)m;
+}
+
+void zcsr_mix_backend_post_join(zcsr_mixer* m) {
+    (void)m;
+}
+
+bool zcsr_mix_backend_quarantined(const zcsr_mixer* m) {
+    (void)m;
+    return false;
+}
+
+const char* zcsr_audiomix_backend_name(void) {
+    return "pipewire";
+}
+
+bool zcsr_mix_output_supported(void) {
+    return true;
+}
+
 #endif /* defined(__linux__) && !defined(__ANDROID__) */
 
 /* Keep the translation unit non-empty on platforms where this backend is
