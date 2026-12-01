@@ -75,18 +75,19 @@ runtime host
 
 | axis | CMake option | values | default | compiled effect |
 |---|---|---|---|---|
-| layout | `ZCSR_INSTANCE_LAYOUT` | `full` / `compact` | `full` | record type、stride、可用 draw entry |
+| layout | `ZCSR_INSTANCE_LAYOUT` | `full` / `pos_uv` / `compact` | `full` | record type、stride、可用 draw entry |
 | color | `ZCSR_COLOR_TIER` | `linear` / `direct` | `linear` | present 是否执行 LUT encode |
-| sort | `ZCSR_SORT_TIER` | `key` / `none` | `key` | CPU index sort stage 是否编入 |
+| sort | `ZCSR_SORT_TIER` | `key` / `none` / `full` | `key` | CPU index sort stage 是否编入 |
 
 ### Layout
 
 | value | record | entries |
 |---|---|---|
 | `full` | `zcsr_gl_instance`，168 B | `zcsr_gl_draw_instances`、`zcsr_gl_draw_instances_visible`、`zcsr_gl_draw_instances_plain` |
+| `pos_uv` | `zcsr_instance_pos_uv`，32 B | 通用链 `zcsr_gl_draw_instances`（与 `full` 共享） |
 | `compact` | `zcsr_instance_compact`，36 B | `zcsr_gl_draw_instances_compact` |
 
-`POS_UV` 是 32 B assembly-time layout，不是 CMake cache value，也不产生 public draw entry。
+`pos_uv` 走通用链入口，不产生独立 compact 入口；其 record 只保留 center、size、UV。
 
 Entry 是否存在由 layout 决定。调用 active layout 未编入的 symbol 产生 link error，不产生 runtime return-0 stub。
 
@@ -105,7 +106,7 @@ Contract：全平台共享同一组 `include`、func name 与 signature；layout
 
 ### Sort
 
-`ZCSR_SORT_TIER=key` 编入 4 B key stable radix/counting sort；`none` 编入 identity order，sort stage 整段消失。
+`ZCSR_SORT_TIER=key` 编入 4 B key stable radix/counting sort；`none` 编入 identity order，sort stage 整段消失；`full` 编入 caller comparator 的 painter-order 排序。
 
 Sort 是 caller 可选的 CPU index stage，对应 `zcsr_sort_instance_order`。所有 draw entry 按 submission order 提交，不在内部排序；多 texture 场景由 caller 先按 texture 分区，再对每个 run 调用一次 draw entry。
 
@@ -278,7 +279,7 @@ typedef struct {
 
 ### `zcsr_instance_pos_uv` — 32 B
 
-`POS_UV` assembly value 的 record：center、size、UV，无 rotation/alpha。该 layout 不通过 CMake 暴露，也不产生 public draw entry。
+`pos_uv` assembly value 的 record：center、size、UV，无 rotation/alpha；走通用链入口，不产生独立 compact 入口。
 
 ## Capacity and memory
 
@@ -370,9 +371,9 @@ zcsr_gl_draw_instances_plain(renderer, texture, records, 65535);
 
 | option | values | default | effect |
 |---|---|---|---|
-| `ZCSR_INSTANCE_LAYOUT` | `full` / `compact` | `full` | record type、stride、draw entry set |
+| `ZCSR_INSTANCE_LAYOUT` | `full` / `pos_uv` / `compact` | `full` | record type、stride、draw entry set |
 | `ZCSR_COLOR_TIER` | `linear` / `direct` | `linear` | present encode path |
-| `ZCSR_SORT_TIER` | `key` / `none` | `key` | CPU index sort stage |
+| `ZCSR_SORT_TIER` | `key` / `none` / `full` | `key` | CPU index sort stage |
 | `ZCSR_BUILD_TESTS` | `ON` / `OFF` | `ON` | repository contract tests |
 | `ZCSR_ENABLE_FORMAT_GATE` | `ON` / `OFF` | `ON` | printf format-gate CTest |
 

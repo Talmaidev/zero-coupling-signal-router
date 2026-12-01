@@ -122,6 +122,17 @@ alongside the rewritten six log suites. `glrender_only_consumer` is included; it
 Linux registers a different set because `log_no_malloc` and `input_win32_pump`
 are MSVC/Win32-only, while `inputext_x11` is Linux-X11-only.
 
+The `preprocessor_guard` entry audits `modules/` conditional preprocessor
+directives against `tests/preprocessor_baseline.txt`; the exclusion rules and
+the three debt categories are documented in `docs/PREPROCESSOR_GUARD.md`.
+
+The `tier_option_contract` entry locks the layout/sort/persistent-ring legal
+value tables and audits the root cache declarations; `glrender_tier_absence`
+checks the layout link boundary with the absent/present pair chosen from the
+resolved layout. The `glrender` recolor/ramp/glow stages are full-layout-only
+and compile out with a visible SKIP on the other layouts. The contract and
+validation boundary are documented in `docs/TIER_OPTION_CONTRACT.md`.
+
 Each gate includes one `repo_hygiene` CTest gate (the `gate;hygiene` scripted
 check described above). The media and engine cases themselves are unchanged from
 the prior release count; the difference is platform-conditional:

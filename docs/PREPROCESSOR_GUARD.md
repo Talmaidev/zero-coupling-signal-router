@@ -1,0 +1,115 @@
+# Preprocessor Guard
+
+## Purpose
+
+Compile-time `#if` branches are a debt axis: they hide platform, tier, and
+variant differences inside module sources. This guard makes that debt
+enumerable, classifies it, and keeps it from growing silently. It audits the
+source tree; it does not rewrite engine code.
+
+## Scope and ownership boundary
+
+- **Scanned:** `modules/**/*.c` and `modules/**/*.h`.
+- **Excluded ownership boundary:** any file under a `third_party/` or
+  `vendored/` path segment. Those sources are owned upstream; their conditionals
+  are not engine debt and are not counted in the baseline.
+- **Out of scope:** public headers under `include/`; Objective-C translation
+  units (`.m`, `.mm`) are not part of the C scan.
+
+## Directives counted
+
+Counted: `#if`, `#ifdef`, `#ifndef`, `#elif`. Not counted: `#else`,
+`#endif`.
+
+`#ifndef` is retained because feature or availability guards written with it
+are real conditional branches; only the file-inclusion guard described below
+is removed.
+
+### Header inclusion guard exclusion
+
+A `#ifndef MACRO` / `#ifdef MACRO` opening line is treated as an inclusion
+guard when MACRO follows the guard convention (upper-case identifier ending
+`_H`) and either the same file defines MACRO with `#define MACRO`, or the file
+carries `#pragma once`. Such a line protects the file from repeated inclusion;
+it is not a business conditional branch and is excluded from the debt count.
+
+## Categories
+
+Each counted directive is classified from its condition text.
+
+- **os** — host OS, toolchain, or platform-backend boundary: OS detection
+  (`_WIN32`, `__APPLE__`, `__linux__`, `__ANDROID__`, ...), compiler detection
+  (`_MSC_VER`, `__GNUC__`, `__clang__`, ...), platform backend selection
+  (`ZCSR_LINUX_BACKEND_X11/WAYLAND`, `ZCSR_AUDIO_BACKEND_PIPEWIRE/ALSA`), and
+  platform capability probes (XRandR, evdev/X11 event codes, clock feature
+  macros).
+- **tier** — render / codec / compile-time configuration tier: instance
+  layout, color and sort tiers, log tier, engine compile knobs, codec
+  availability macros (`ZCSR_HAVE_LIBWEBP`, `ZCSR_HAVE_FFMPEG`, ...), and
+  GL/EGL extension probes.
+- **variant** — everything else: debug/validation knobs, compiler-helper
+  fallbacks, and local feature variants that match neither family.
+
+Precedence: a mixed condition inherits the most platform-bound family it
+references — os first, then tier, then variant. The classification triages
+debt; it is not a semantic proof of what the branch selects.
+
+## Baseline snapshot
+
+The committed snapshot (`tests/preprocessor_baseline.txt`) is an upper bound.
+Each record line has the form:
+
+```
+record: <relative-path>|<category>|<count>|<comma-separated line numbers>
+```
+
+Paths are repository-relative with forward slashes; the snapshot holds no
+machine-specific absolute path.
+
+Verify fails when:
+
+- a scanned file carries directives absent from the baseline (new debt must be
+  triaged and recorded deliberately);
+- a baseline file disappears (removed debt requires an explicit baseline
+  refresh so the snapshot cannot silently rot);
+- a file's category differs from its baseline category;
+- a file's directive count exceeds its baseline count.
+
+Recorded line numbers are traceability only; a line-number shift caused by an
+edit does not fail the gate.
+
+## Refreshing the baseline
+
+After a reviewed change that removes or deliberately triages preprocessor
+branches, regenerate the snapshot through the runner:
+
+```sh
+pwsh -NoProfile -File tools/check_preprocessor_guard.ps1 -SourceDir <repo-root> -WriteBaseline
+```
+
+Run the test suite and commit the refreshed snapshot together with the source
+change. A count increase that is not paired with a reviewed reason fails the
+gate.
+
+## Baseline composition
+
+The numbers below reconcile the raw scan to the audited debt at the snapshot
+revision:
+
+| step | directives |
+|---|---:|
+| Raw conditional directives across the `modules/` tree | 665 |
+| Excluded vendored ownership boundary (`modules/music/third_party/dr_flac.h`) | 292 |
+| Excluded header inclusion guards | 13 |
+| **Audited debt** | **360** |
+
+The audited 360 directives span 51 files: os 248, tier 106, variant 6.
+
+## Relationship to other gates
+
+`repo_hygiene` keeps build products out of the source tree;
+`log_platform_isolation` keeps OS headers out of neutral log units. This guard
+bounds the preprocessor branch axis and complements them without restating
+their rules. The scanner lives at `tools/check_preprocessor_guard.ps1`; the
+CTest entry `preprocessor_guard` invokes it through
+`tests/check_preprocessor_guard.cmake`.
