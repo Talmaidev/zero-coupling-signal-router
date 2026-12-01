@@ -507,7 +507,7 @@ Benchmark coverage：
 
 跨引擎结论仅适用于 simple instanced path。Unity 侧 benchmark 不含 linear HDR、complex color stage、Light2D 或 shadow 的对应实现，ZCSR-only 数据不能写成 Unity 输。Unity 的 editor、asset pipeline、plugin/社区生态不在 draw benchmark 口径内；本表不构成全平台/全生态排名。ZCSR 验证平台为 Windows GL 3.3、Linux GLX、macOS Cocoa、Android GLES3。
 
-完整测量条件、linear complex 数据、record stride 对照与 pixel gate 见 `docs/PERFORMANCE.md`。
+完整测量条件、linear complex 数据、record stride 对照与 pixel gate 见仓库外 evidence store 的 `PERFORMANCE.md`。
 
 ## Documentation
 
@@ -524,13 +524,10 @@ Benchmark coverage：
 | `docs/LIGHT2D_MATH_MODEL.md` | Light2D math |
 | `docs/LIGHT2D_INTEGRATION.md` | Light2D integration |
 | `docs/MEDIA_SUPPORT.md` | media format capability matrix |
-| `docs/PERFORMANCE.md` | measurement protocol 与完整数据 |
 | `docs/TESTING.md` | automated / manual test split |
-| `docs/LINUX_VERIFICATION.md` | Linux backend verification |
-| `docs/MACOS_VERIFICATION.md` | macOS Cocoa backend contract 与 acceptance gates |
 | `docs/DEVIATIONS.md` | known deviations |
 
-`docs/archive/` 只保留历史 architecture 与 API 说明，不代表当前实现。
+`docs/archive/` 只保留历史 architecture 与 API 说明，不代表当前实现。平台验证记录与性能测量数据已移至仓库外 evidence store，不在 `docs/`。
 
 ## License
 

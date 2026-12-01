@@ -102,7 +102,7 @@
   - Path B Light2D G-buffer、光照合成；
   - 离屏 render-to-texture（`zcsr_gl_set_target` 绑定纹理）及其离屏目标 readback；
   - CPU 侧记录/状态检查（提交序列、实例计数、选择/剔除统计）。
-- `[CURRENT]` 现有先例：同机 offscreen dump 的 SHA-256 对照用于性能路径比对（见 `docs/PERFORMANCE.md`）；它是同机内部 pixel gate，不是回放语料 harness。
+- `[CURRENT]` 现有先例：同机 offscreen dump 的 SHA-256 对照用于性能路径比对（见仓库外 evidence store 的 `PERFORMANCE.md`）；它是同机内部 pixel gate，不是回放语料 harness。
 
 ### 5.2 必须真窗口 / 原生 surface 的子集
 
@@ -178,4 +178,4 @@
 - `include/zcsr/platform.h:49-67` — surface 不透明原生顶层表面；主线程创建/销毁。
 - `modules/platform/platform_internal.h:111` — `enum { ZCSR_SURFACE_POOL = 4 }`；`docs/ARCHITECTURE.md` 零堆固定池说明。
 - `include/zcsr/gl_render.h:106-113` — 能力门：`float_color_buffer` / `mrt4` / `srgb8_color_buffer` 用途。
-- `docs/PERFORMANCE.md:84-90` — 同机 offscreen dump SHA-256 性能对照先例。
+- 仓库外 evidence store 的 `PERFORMANCE.md:84-90` — 同机 offscreen dump SHA-256 性能对照先例。

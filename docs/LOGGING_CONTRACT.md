@@ -1,9 +1,7 @@
 # ZCSR Logging Contract (revision 1)
 
 Status: CURRENT. The implementation lives in `modules/core/log/`; the public
-surface is `include/zcsr/log.h`. The old `modules/core/log.c` and the old
-`LOGGING_SPEC.md` process document are retired (the latter is kept in
-`docs/archive/` as evidence, not as a contract).
+surface is `include/zcsr/log.h`. The old `modules/core/log.c` is retired.
 
 This document owns one axis: what a caller may rely on when it logs. It does
 not describe implementation mechanics beyond what is needed to use the API
@@ -223,10 +221,11 @@ proves `zcsr_log_write` is present and a backend symbol is absent. Tier 0 must
 also compile every module with `ZCSR_LOG_COMPILE_LEVEL=6`; that is the proof
 that no call site still depends on formatting arguments.
 
-Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045): tiers 3, 2, 1 and 0
-each registered 77 tests and reported 76 passed, 0 failed, with `audio_switch`
-skipped as hardware-dependent. Tier 0 built the full tree with compile level
-6; this is not a log-only build.
+Measured on 2026-12-01 (MSVC 19.52, Windows 10.0.19045): the auto/tier3/tier2/tier1
+configurations each registered 78 tests and reported 77 passed, 0 failed, with
+`audio_switch` skipped as hardware-dependent. Tier 0 registered 79 tests and
+reported 78 passed, 0 failed; it built the full tree with compile level 6,
+which is not a log-only build.
 
 ## 11. Non-goals for revision 1
 
@@ -241,12 +240,3 @@ skipped as hardware-dependent. Tier 0 built the full tree with compile level
 - No compatibility shims for the retired API. The old names are gone on
   purpose; keeping them would preserve the parameter shapes this revision
   exists to replace.
-
-## Appendix A. Retired P identifiers
-
-`P01`–`P75` are frozen historical identifiers from the retired process
-document. Their text lives in
-`docs/archive/LOGGING_SPEC_2026-11-28.md` as evidence; it is not normative and
-must not be quoted as a requirement. The identifiers stay stable for trace
-references and must not be renumbered or reused. Any rule that is still
-binding is stated in this contract in its own words.

@@ -4,12 +4,13 @@ staged logging contract is pending owner approval; this tree is not a release.
 
 2026-12-01
 Logging subsystem: revision 1, four compile-time tiers
-- A 2.0.0 product version bump is a proposal, not an approved decision. The
-  seven pre-contract names are removed with no compatibility shim, and the
-  public contract is the new include/zcsr/log.h revision 1. This breaking
-  change is staged in the local tree and must not be released until the owner
-  picks the version boundary. The release repository is not re-cut by this
-  commit; it remains at the v1.0.0 pins.
+- The product version remains 1.0.0; a version boundary for the staged logging
+  contract is still pending owner approval. The seven pre-contract names are
+  removed with no compatibility shim, and the public contract is the new
+  include/zcsr/log.h revision 1. This breaking change is staged in the local
+  tree and must not be released until the owner approves a version boundary.
+  The release repository is not re-cut by this commit; it remains at the
+  v1.0.0 pins.
 - Removed modules/core/log.c and the six old test_log*.c files. The new
   implementation is modules/core/log/: one public header, one platform leaf,
   one API TU, one sink/format/file/crash TU and one backend TU per tier.
@@ -57,10 +58,10 @@ Logging subsystem: revision 1, four compile-time tiers
   absent). The auto default and tiers 3/2/1 registered 78 tests (77 pass,
   audio_switch skip); tier 0 registered 79 (78 pass, audio_switch skip).
   Tier 0 built the full tree at compile level 6.
-- docs/LOGGING_CONTRACT.md is the new contract. docs/LOGGING_SPEC.md moved to
-  docs/archive/LOGGING_SPEC_2026-11-28.md as evidence, not as a live contract.
-  README and ARCHITECTURE now say C17 and index the new contract; TESTING
-  records the expanded gate count.
+- docs/LOGGING_CONTRACT.md is the new contract. The old process document was
+  moved to the external evidence store and is not part of docs/. README and
+  ARCHITECTURE now say C17 and index the new contract; TESTING records the
+  expanded gate count.
 - Known limits: tier 3 is non-blocking with respect to queue capacity but not
   hard-real-time (formatting and a short wake-up lock are on the caller);
   direct zcsr_log_write calls remain inert stubs in tier 0, only macro call
