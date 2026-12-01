@@ -339,6 +339,27 @@ set_tests_properties(repo_hygiene PROPERTIES
     TIMEOUT 30
     LABELS "gate;hygiene")
 
+# --- Preprocessor debt guard --------------------------------------------------
+# Audits modules/**/*.c and modules/**/*.h for conditional preprocessor
+# branches, excludes header inclusion guards, and fails when the debt grows
+# or drifts from the committed baseline snapshot. The scanner is the runner
+# under tools/; the audit categories and exclusion rules are documented in
+# docs/PREPROCESSOR_GUARD.md. Registered on Windows; the PowerShell runner is
+# available there, matching the platform-conditional registration used by the
+# other toolchain guards.
+if(WIN32)
+    add_test(NAME preprocessor_guard
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+            -DBASELINE=${CMAKE_CURRENT_SOURCE_DIR}/preprocessor_baseline.txt
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/check_preprocessor_guard.cmake)
+    set_tests_properties(preprocessor_guard PROPERTIES
+        TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+        LABELS "guard;preprocessor;fast")
+else()
+    message(STATUS "preprocessor_guard skipped: PowerShell runner not required off Windows")
+endif()
+
 # --- libFuzzer harness (opt-in; normal builds stay clang-free) ---------------
 # The deterministic log_fuzz test is always registered above. This target is
 # the real libFuzzer entry point and is built only when the caller asks for it.
