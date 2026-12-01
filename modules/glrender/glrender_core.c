@@ -28,6 +28,7 @@ void zcsr_gl_log_object_info(
     const char* label, unsigned int object, bool is_program) {
     char log[2048];
     GLsizei length = 0;
+    (void)label; /* tier 0 strips the log call; the Android path still uses it */
     if (is_program) {
         glGetProgramInfoLog(object, (GLsizei)sizeof(log), &length, log);
     } else {
@@ -191,7 +192,7 @@ static unsigned int zcsr_gl_create_font_texture(void) {
  * O5: hash lookup (256-slot open addressing) replaces O(128) linear scan.
  * =========================================================================================== */
 
-#define TEX_INDEX_SIZE 512
+#define TEX_INDEX_SIZE 2048
 #define TEX_INDEX_MASK (TEX_INDEX_SIZE - 1)
 
 static int zcsr_tex_index_lookup(const zcsr_gl_renderer* r, uint32_t key) {
@@ -204,7 +205,7 @@ static int zcsr_tex_index_lookup(const zcsr_gl_renderer* r, uint32_t key) {
     return -1;
 }
 
-static void zcsr_tex_index_insert(zcsr_gl_renderer* r, uint32_t key, uint8_t value) {
+static void zcsr_tex_index_insert(zcsr_gl_renderer* r, uint32_t key, uint16_t value) {
     size_t h = (size_t)(key & TEX_INDEX_MASK);
     for (int i = 0; i < TEX_INDEX_SIZE; ++i) {
         size_t slot = (h + (size_t)i) & TEX_INDEX_MASK;
@@ -227,7 +228,7 @@ static void zcsr_tex_index_remove(zcsr_gl_renderer* r, uint32_t key) {
                 size_t next = (h + (size_t)j) & TEX_INDEX_MASK;
                 if (r->tex_index_key[next] == 0) break;
                 uint32_t k = r->tex_index_key[next];
-                uint8_t v = r->tex_index_val[next];
+                uint16_t v = r->tex_index_val[next];
                 r->tex_index_key[next] = 0;
                 zcsr_tex_index_insert(r, k, v);
             }
@@ -621,6 +622,7 @@ static void zcsr_gl_drain_gl_errors(void) {
 
 static bool zcsr_gl_take_gl_error(const char* what) {
     GLenum error = glGetError();
+    (void)what; /* tier 0 strips the log call */
     if (error == GL_NO_ERROR) return false;
     ZCSR_LOG_ERROR("glrender", "%s failed (GL error 0x%04x)", what, (unsigned)error);
     zcsr_gl_drain_gl_errors();

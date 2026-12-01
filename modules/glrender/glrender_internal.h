@@ -171,7 +171,7 @@ typedef enum {
 enum {
     ZCSR_GL_MAX_SPRITES = 10000,
     ZCSR_GL_MAX_VERTICES = ZCSR_GL_MAX_SPRITES * 6,
-    ZCSR_GL_MAX_TEXTURES = 256
+    ZCSR_GL_MAX_TEXTURES = 1024
 };
 
 /* Interleaved vertex: pos(2) + uv(2) + color(4) + mode(1) + amount(1) = 10 floats. */
@@ -262,9 +262,9 @@ struct zcsr_gl_renderer {
     size_t draw_count;
     zcsr_gl_tex_entry textures[ZCSR_GL_MAX_TEXTURES];
     /* O5: direct lookup table for texture handle -> textures[] slot.
-     * 512 slots (2x pool size, <50% load), open addressing. key=0 means empty. */
-    uint32_t tex_index_key[512];
-    uint8_t  tex_index_val[512];
+     * 2048 slots (2x pool size, <50% load), open addressing. key=0 means empty. */
+    uint32_t tex_index_key[2048];
+    uint16_t tex_index_val[2048];
     unsigned int program;
     unsigned int vao;
     unsigned int vbo;

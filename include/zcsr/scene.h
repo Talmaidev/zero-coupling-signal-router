@@ -30,7 +30,11 @@ enum {
     ZCSR_SCENE_KIND_RECT = 0,
     ZCSR_SCENE_KIND_SPRITE = 1,
     ZCSR_SCENE_KIND_PREFAB = 2,
-    ZCSR_SCENE_KIND_LIGHT = 3
+    ZCSR_SCENE_KIND_LIGHT = 3,
+    /* Isometric 60x30 ground tile: quad corners are the cell's top/right/
+     * bottom/left vertices, and the texture's diamond vertices sit at the
+     * texture-edge midpoints. */
+    ZCSR_SCENE_KIND_TILE = 4
 };
 
 /* One world-space point on a scene quad. The scene is 2.5D: x/z are ground
