@@ -43,14 +43,14 @@ static void zcsr_gl_gpu_timer_load(void) {
             "GL_EXT_disjoint_timer_query not advertised; GPU timer disabled");
         return;
     }
-    s_timer_ext.gen = (zcsr_pfn_gen_queries)zcsr_gl_proc_address("glGenQueriesEXT");
-    s_timer_ext.begin = (zcsr_pfn_begin_query)zcsr_gl_proc_address("glBeginQueryEXT");
-    s_timer_ext.end = (zcsr_pfn_end_query)zcsr_gl_proc_address("glEndQueryEXT");
-    s_timer_ext.available = (zcsr_pfn_get_query_uiv)zcsr_gl_proc_address(
+    zcsr_gl_load_proc(&s_timer_ext.gen, sizeof(s_timer_ext.gen), "glGenQueriesEXT");
+    zcsr_gl_load_proc(&s_timer_ext.begin, sizeof(s_timer_ext.begin), "glBeginQueryEXT");
+    zcsr_gl_load_proc(&s_timer_ext.end, sizeof(s_timer_ext.end), "glEndQueryEXT");
+    zcsr_gl_load_proc(&s_timer_ext.available, sizeof(s_timer_ext.available),
         "glGetQueryObjectuivEXT");
-    s_timer_ext.result = (zcsr_pfn_get_query_ui64v)zcsr_gl_proc_address(
+    zcsr_gl_load_proc(&s_timer_ext.result, sizeof(s_timer_ext.result),
         "glGetQueryObjectui64vEXT");
-    s_timer_ext.del = (zcsr_pfn_delete_queries)zcsr_gl_proc_address(
+    zcsr_gl_load_proc(&s_timer_ext.del, sizeof(s_timer_ext.del),
         "glDeleteQueriesEXT");
     s_timer_ext.supported =
         s_timer_ext.gen && s_timer_ext.begin && s_timer_ext.end &&

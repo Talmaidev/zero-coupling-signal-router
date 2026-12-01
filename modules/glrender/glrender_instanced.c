@@ -545,15 +545,17 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
     glGenBuffers(1, &r->inst_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, r->inst_vbo);
 #if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
-    z_attrib_i_pointer = (zcsr_pfn_vertex_attrib_i_pointer)
-        zcsr_gl_proc_address("glVertexAttribIPointer");
+    zcsr_gl_load_proc(&z_attrib_i_pointer, sizeof(z_attrib_i_pointer),
+        "glVertexAttribIPointer");
 #endif
 #if ZCSR_INST_PERSISTENT_RING
     r->inst_persist_ready = false;
     r->inst_persist_map = NULL;
-    z_persist_map_range = (zcsr_pfn_map_buffer_range)zcsr_gl_proc_address("glMapBufferRange");
-    z_persist_buffer_storage = (zcsr_pfn_buffer_storage)zcsr_gl_proc_address("glBufferStorage");
-    z_persist_unmap = (zcsr_pfn_unmap_buffer)zcsr_gl_proc_address("glUnmapBuffer");
+    zcsr_gl_load_proc(&z_persist_map_range, sizeof(z_persist_map_range),
+        "glMapBufferRange");
+    zcsr_gl_load_proc(&z_persist_buffer_storage, sizeof(z_persist_buffer_storage),
+        "glBufferStorage");
+    zcsr_gl_load_proc(&z_persist_unmap, sizeof(z_persist_unmap), "glUnmapBuffer");
     if (zcsr_gl_has_buffer_storage() && z_persist_map_range && z_persist_buffer_storage) {
         size_t persist_size = (size_t)ZCSR_INST_PERSISTENT_SLOTS *
                               ZCSR_GL_MAX_INSTANCES * stride;
@@ -1037,15 +1039,18 @@ static bool zcsr_gl_instance_is_mul(const zcsr_gl_instance* in) {
 /* Ruling 6 / C2: POS_UV compiles only center / size / UV. The only compatible
  * entry is a plain axis-aligned white multiply with no rotation, blend amount,
  * tint or recolor stage — anything the 32 B record does not carry must fail loud. */
+#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
 static bool zcsr_gl_instance_pos_uv_compatible(const zcsr_gl_instance* in) {
     return zcsr_gl_instance_is_mul(in) &&
            in->rotation == 0.0f &&
            in->amount == 0.0f &&
            in->r == 1.0f && in->g == 1.0f && in->b == 1.0f && in->a == 1.0f;
 }
+#endif
 
 /* Ruling 8 / B2: any optional stage the DIRECT_SRGB slim fragment does not
  * compile (hue / ramp / glow / chroma conditioning / emiss / rim). */
+#if ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_DIRECT_SRGB
 static bool zcsr_gl_instance_recolor_active(const zcsr_gl_instance* in) {
     return in->recolor.hue_amount > 0.0f ||
            in->recolor.ramp_amount > 0.0f ||
@@ -1057,6 +1062,7 @@ static bool zcsr_gl_instance_recolor_active(const zcsr_gl_instance* in) {
            in->recolor.emiss_amount > 0.0f ||
            in->recolor.rim_amount > 0.0f;
 }
+#endif
 
 /* Ruling 2 predicate: the quad lies completely outside the current viewport
  * (or has no area). Reads only the 32 B prefix fields. */
