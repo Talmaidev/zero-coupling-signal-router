@@ -2,6 +2,7 @@
  * Platform-independent GL logic. Context must be current and glad loaded before core_init.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
 
 #ifndef GL_SRGB8_ALPHA8
@@ -37,13 +38,10 @@ void zcsr_gl_log_object_info(
     if (length < 0) length = 0;
     if (length >= (GLsizei)sizeof(log)) length = (GLsizei)sizeof(log) - 1;
     log[length] = '\0';
-#if defined(__ANDROID__)
-    __android_log_print(ANDROID_LOG_ERROR, "zcsr-gl", "%s: %s",
-        label, log[0] ? log : "(empty info log)");
-#else
+    /* The log facade routes to logcat on Android and stderr/sink elsewhere; no
+     * platform logging header is needed in this translation unit. */
     ZCSR_LOG_ERROR("glrender", "%s: %s",
                    label, log[0] ? log : "(empty info log)");
-#endif
 }
 
 unsigned int zcsr_gl_compile(unsigned int type, const char* src) {

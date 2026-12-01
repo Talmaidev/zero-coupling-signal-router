@@ -14,6 +14,7 @@
  * directly in the corresponding sub-file above.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
 
 #include <string.h> /* memset: zero the renderer buffer */

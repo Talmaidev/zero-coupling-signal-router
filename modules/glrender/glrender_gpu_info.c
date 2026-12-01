@@ -12,16 +12,15 @@
  * translation unit performs no allocation.
  */
 #include "glrender_internal.h"
+#include "glrender_gl.h"
+#include "zcsr/diagnostics.h"
 
 #include <string.h>
 #include <ctype.h>
-#include <stdio.h>
 
-#if defined(__ANDROID__)
-#  define ZCSR_GL_GPU_LOG(...) __android_log_print(ANDROID_LOG_INFO, "zcsr-gl", __VA_ARGS__)
-#else
-#  define ZCSR_GL_GPU_LOG(...) do { fprintf(stderr, __VA_ARGS__); } while (0)
-#endif
+/* Startup GPU identification line. The log facade routes to logcat on Android
+ * and the stderr sink elsewhere; no platform logging header is needed here. */
+#define ZCSR_GL_GPU_LOG(...) ZCSR_LOG_INFO("glrender", __VA_ARGS__)
 
 static void zcsr_gl_copy_string(char* dst, size_t cap, const char* src) {
     size_t n;
@@ -76,21 +75,7 @@ static const char* zcsr_gl_gpu_driver_name(zcsr_gl_gpu_driver d) {
     }
 }
 
-static const char* zcsr_gl_backend_name(void) {
-#if defined(__ANDROID__)
-    return "egl-android";
-#elif defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11)
-    return "glx";
-#elif defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_WAYLAND)
-    return "egl-wayland";
-#elif defined(_WIN32)
-    return "wgl";
-#elif defined(__APPLE__)
-    return "cgl";
-#else
-    return "headless";
-#endif
-}
+/* The backend tag is owned by the active platform leaf (zcsr_gl_platform_backend_name). */
 
 void zcsr_gl_detect_gpu(zcsr_gl_renderer* r) {
     const char* vendor;
@@ -170,7 +155,7 @@ void zcsr_gl_detect_gpu(zcsr_gl_renderer* r) {
     ZCSR_GL_GPU_LOG("[gl] gpu: vendor=%s driver=%s backend=%s software=%s renderer=\"%s\" version=\"%s\"\n",
                     zcsr_gl_gpu_vendor_name(r->gpu_vendor),
                     zcsr_gl_gpu_driver_name(r->gpu_driver),
-                    zcsr_gl_backend_name(),
+                    zcsr_gl_platform_backend_name(),
                     r->gpu_software ? "yes" : "no",
                     r->gpu_renderer_string[0] ? r->gpu_renderer_string : "(null)",
                     r->gpu_version_string[0] ? r->gpu_version_string : "(null)");
@@ -260,6 +245,6 @@ bool zcsr_gl_query_gpu_info(const zcsr_gl_renderer* r, zcsr_gl_gpu_info* out) {
     zcsr_gl_copy_string(out->vendor_string, sizeof out->vendor_string, r->gpu_vendor_string);
     zcsr_gl_copy_string(out->renderer_string, sizeof out->renderer_string, r->gpu_renderer_string);
     zcsr_gl_copy_string(out->version_string, sizeof out->version_string, r->gpu_version_string);
-    zcsr_gl_copy_string(out->backend, sizeof out->backend, zcsr_gl_backend_name());
+    zcsr_gl_copy_string(out->backend, sizeof out->backend, zcsr_gl_platform_backend_name());
     return true;
 }
