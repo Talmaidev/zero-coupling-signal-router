@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* file_posix.c — ZCSR File Service POSIX 后端实现
  *
  * 覆盖 Linux（SteamOS / Ubuntu / Kali）、Android 13、macOS 15。
@@ -9,7 +10,7 @@
  * 大文件：必须在任何系统头文件之前定义 _FILE_OFFSET_BITS=64，
  * 否则 32 位 Android 上 off_t 只有 32 位，>2 GiB 文件会 seek 崩坏。
  */
-#if !defined(_WIN32)
+#if !ZCSR_PLATFORM_IS_WINDOWS
 
 #if !defined(_FILE_OFFSET_BITS)
 #  define _FILE_OFFSET_BITS 64
@@ -439,9 +440,9 @@ const zcsr_platform_file_ops_t zcsr_platform_file_ops = {
     .copy = posix_copy,
 };
 
-#endif /* !defined(_WIN32) */
+#endif /* !ZCSR_PLATFORM_IS_WINDOWS */
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 /* Windows 构建时上面整段被排除，MSVC 会对空翻译单元报 C4206。
  * 放一个内部占位声明，保持 TU 非空且不导出任何符号。 */
 typedef int zcsr_file_posix_unused_tu_;

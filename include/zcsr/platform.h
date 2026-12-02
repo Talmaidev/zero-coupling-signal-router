@@ -2,6 +2,8 @@
 #define ZCSR_PLATFORM_H
 #include <stdbool.h>
 #include <stddef.h>
+
+#include "zcsr/platform_predicates.h"
 /* Platform abstraction. Win32 / X11 / Cocoa / Android, auto-selected at compile time.
  * NO OpenGL/DirectX/Vulkan. Exactly one backend is selected by the gates below.
  * Implementer: modules/platform. */
@@ -14,13 +16,13 @@ typedef enum {
     ZCSR_PLATFORM_ANDROID
 } zcsr_platform;
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 #  define ZCSR_PLATFORM ZCSR_PLATFORM_WINDOWS
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
 #  define ZCSR_PLATFORM ZCSR_PLATFORM_MACOS
-#elif defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_ANDROID
 #  define ZCSR_PLATFORM ZCSR_PLATFORM_ANDROID
-#elif defined(__linux__)
+#elif ZCSR_PLATFORM_IS_LINUX
 #  define ZCSR_PLATFORM ZCSR_PLATFORM_LINUX
 #else
 #  define ZCSR_PLATFORM ZCSR_PLATFORM_UNKNOWN
@@ -208,7 +210,7 @@ void zcsr_surface_set_focus_callback(
  * setup call; normal Win32/X11/Android/Cocoa paths call this internally. */
 void zcsr_surface_notify_focus(zcsr_surface* surface, bool focused);
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include <android/configuration.h>
 /*
  * Internal platform bridge: converts NativeActivity focus commands into

@@ -139,6 +139,13 @@ there is no vendor macro and no application call required to enable an iGPU.
 Build-time macros select only window/audio backend availability
 (`ZCSR_LINUX_BACKEND_X11`, `ZCSR_LINUX_BACKEND_WAYLAND`).
 
+Host platform and compiler tests are defined once in
+`include/zcsr/platform_predicates.h` (`ZCSR_PLATFORM_IS_*`,
+`ZCSR_COMPILER_IS_*`). Modules do not test `_WIN32`, `__APPLE__`,
+`__linux__`, `__ANDROID__`, `_MSC_VER`, or `__GNUC__` directly; the
+`platform_single_source_guard` CTest rejects raw host macros outside that
+header.
+
 ### Linux Backend Split (post-v1)
 
 `modules/platform/` is split per-backend:

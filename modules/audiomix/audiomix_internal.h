@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_internal.h — shared private types for the audio mixer core and its
  * per-backend leaf translation units.
  *
@@ -17,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include <aaudio/AAudio.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -70,13 +71,13 @@ typedef struct {
     zcsr_aaudio_stream_action_fn request_stop;
     zcsr_aaudio_close_stream_fn close_stream;
 } zcsr_aaudio_api;
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
 #include <AudioToolbox/AudioToolbox.h>
 #include <AudioUnit/AudioUnit.h>
 #include <CoreAudio/CoreAudio.h>
 #include <pthread.h>
 #include <time.h>
-#elif defined(_WIN32)
+#elif ZCSR_PLATFORM_IS_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -89,7 +90,7 @@ typedef struct {
 #include <mmsystem.h>
 #include <limits.h>
 #include <wchar.h>
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_LINUX
 #include <pthread.h>
 #include <time.h>
 #include <errno.h>
@@ -208,7 +209,7 @@ typedef struct zcsr_mixer zcsr_mixer;
  * All platform-private output state lives here so the core TU stays free of
  * platform headers and backend-specific fields. */
 typedef struct {
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     void* lib;
     AAudioStream* stream;
     zcsr_mixer* owner;
@@ -221,7 +222,7 @@ typedef struct {
     atomic_bool pcm_prefilled;
     atomic_uint pcm_underruns;
     int16_t pcm_ring[4096U * 2U];
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
     AudioComponentInstance output_unit;
     zcsr_mixer* owner;
     bool output_unit_initialized;
@@ -237,7 +238,7 @@ typedef struct {
     atomic_bool pcm_prefilled;
     atomic_uint pcm_underruns;
     int16_t pcm_ring[4096U * 2U];
-#elif defined(_WIN32)
+#elif ZCSR_PLATFORM_IS_WINDOWS
     IMMDeviceEnumerator* enumerator;
     IAudioClient* audio_client;
     IAudioRenderClient* render_client;
@@ -255,7 +256,7 @@ typedef struct {
     zcsr_mixer* owner;
     /* Registered IMMNotificationClient implementation; managed by the Win32 leaf. */
     IMMNotificationClient* device_notification_client;
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_LINUX
 #if defined(ZCSR_AUDIO_BACKEND_PIPEWIRE)
     /* PipeWire backend state embedded directly (zero heap). */
     zcsr_pw_backend pw;
@@ -313,7 +314,7 @@ struct zcsr_mixer {
     zcsr_audio_device_fn device_cb;
     void *device_user;
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     HANDLE thread;
 #else
     pthread_t thread;

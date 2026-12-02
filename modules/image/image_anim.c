@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* Animation contract implementation: GIF89a animation, animated WebP, and a
  * single-frame passthrough for static images.
  *
@@ -24,13 +25,13 @@
 #include <string.h>
 
 #if defined(ZCSR_HAVE_LIBWEBP)
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4244 4267 4189 4389)
 #endif
 #include <webp/decode.h>
 #include <webp/demux.h>
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif
 #endif

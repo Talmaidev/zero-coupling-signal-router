@@ -1,5 +1,6 @@
+#include "zcsr/platform_predicates.h"
 /* platform_android.c — Android platform backend. */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include "platform_internal.h"
 #include <math.h>
 #include <android/configuration.h>

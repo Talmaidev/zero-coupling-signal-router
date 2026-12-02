@@ -1,10 +1,11 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_win32.c — Win32 inputext backend: message subclassing + XInput.
  *
  * Compiles only on Windows. The portable state, queue and edge-merge logic
  * lives in inputext.c; this TU is the only inputext file that sees the Win32
  * message/XInput headers.
  */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -546,7 +547,7 @@ zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
 
 #endif /* _WIN32 */
 
-#if !defined(_WIN32)
+#if !ZCSR_PLATFORM_IS_WINDOWS
 /* Keep the translation unit non-empty off Windows; MSVC C4206 is an error
  * under /WX when the guarded body is compiled out. */
 typedef int zcsr_inputext_win32_unused_tu_;

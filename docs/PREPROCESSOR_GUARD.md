@@ -20,8 +20,10 @@ source tree; it does not rewrite engine code.
   `third_party` is outside the current scan; if the scope is ever widened,
   `glad` must be treated as an explicit loader/platform exception, not as
   upstream vendored code.
-- **Out of scope:** public headers under `include/`; Objective-C translation
-  units (`.m`, `.mm`) are not part of the C scan.
+- **Out of scope:** public headers under `include/` are not part of this debt
+  baseline; the separate platform single-source guard still scans their
+  conditional directives for raw host macros. Objective-C translation units
+  (`.m`, `.mm`) are not part of the C scan.
 
 ## Directives counted
 
@@ -46,7 +48,8 @@ Each counted directive is classified from its condition text.
 
 - **os** — host OS, toolchain, or platform-backend boundary: OS detection
   (`_WIN32`, `__APPLE__`, `__linux__`, `__ANDROID__`, ...), compiler detection
-  (`_MSC_VER`, `__GNUC__`, `__clang__`, ...), platform backend selection
+  (`_MSC_VER`, `__GNUC__`, `__clang__`, ...), the sanctioned predicate form
+  (`ZCSR_PLATFORM_IS_*`, `ZCSR_COMPILER_IS_*`), platform backend selection
   (`ZCSR_LINUX_BACKEND_X11/WAYLAND`, `ZCSR_AUDIO_BACKEND_PIPEWIRE/ALSA`), and
   platform capability probes (XRandR, evdev/X11 event codes, clock feature
   macros).
@@ -65,6 +68,17 @@ The baseline record carries a **file-level** category in addition to the
 per-directive category above. When one file contains directives from more than
 one of `os` / `tier` / `variant`, its record category is `mixed`; this is a
 file grouping label, not a fourth directive category.
+
+## Single-source ownership
+
+Host platform and compiler macros are tested only in
+`include/zcsr/platform_predicates.h`. The `platform_single_source_guard`
+CTest scans conditional directives in `include/` and `modules/`, ignores
+prose in comments, and rejects raw host macros (`_WIN32`, `__APPLE__`,
+`__linux__`, `__ANDROID__`, `_MSC_VER`, `__GNUC__`, `__clang__`, and similar)
+everywhere else. It is a semantic boundary, not an extension allowlist, and
+it keeps exactly one header as the owner instead of adding a second exception
+list.
 
 ## Baseline snapshot
 
@@ -103,31 +117,15 @@ Run the test suite and commit the refreshed snapshot together with the source
 change. A count increase that is not paired with a reviewed reason fails the
 gate.
 
-## Baseline composition
-
-The numbers below reconcile the raw scan to the audited debt at the snapshot
-revision:
-
-| step | directives |
-|---|---:|
-| Raw conditional directives across the `modules/` tree | 577 |
-| Excluded vendored ownership boundary (`modules/music/third_party/dr_flac.h`) | 292 |
-| Excluded header inclusion guards | 15 |
-| **Audited debt** | **270** |
-
-The audited 270 directives span 62 files: os 158, tier 106, variant 6.
-(File records may show `mixed` where one file contributes to multiple
-directive categories; the total is still the sum of the three directive
-counts.)
-
 ## Relationship to other gates
 
 `repo_hygiene` keeps build products out of the source tree;
-`log_platform_isolation` keeps OS headers out of neutral log units. This guard
-bounds the preprocessor branch axis and complements them without restating
-their rules. The scanner lives at `tools/check_preprocessor_guard.ps1`; the
-CTest entry `preprocessor_guard` invokes it through
-`tests/check_preprocessor_guard.cmake`.
+`log_platform_isolation` keeps OS headers out of neutral log units;
+`platform_single_source_guard` keeps host macro tests in one header. This
+guard bounds the preprocessor branch axis and complements them without
+restating their rules. The scanner lives at
+`tools/check_preprocessor_guard.ps1`; the CTest entry `preprocessor_guard`
+invokes it through `tests/check_preprocessor_guard.cmake`.
 
 The runner requires PowerShell, so non-Windows CTest currently skips this gate;
 the Windows CI/gate job is the enforcement point. A future cross-platform runner

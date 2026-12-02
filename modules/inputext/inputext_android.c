@@ -1,10 +1,11 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_android.c — Android inputext backend: AInputEvent + JNI KeyEvent.
  *
  * Compiles only on Android. The portable state and queues live in inputext.c;
  * this TU owns the NativeActivity event source, JNI bridge and single-primary
  * touch state.
  */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 
 #include "zcsr/input_ext_android.h"
 #include "inputext_internal.h"
@@ -372,7 +373,7 @@ zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
 
 #endif /* __ANDROID__ */
 
-#if !defined(__ANDROID__)
+#if !ZCSR_PLATFORM_IS_ANDROID
 /* Keep the translation unit non-empty off Android; MSVC C4206 is an error
  * under /WX when the guarded body is compiled out. */
 typedef int zcsr_inputext_android_unused_tu_;

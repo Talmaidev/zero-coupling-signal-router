@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* zcsr music module — streaming decoder with a background thread.
  * Feeds decoded/resampled PCM into an audiomix stream channel.
  *
@@ -16,7 +17,7 @@
 
 /* Third-party single-file decoders: their warnings are not ours to fix; scope
  * the suppression to these includes only (MSVC /WX would otherwise fail). */
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4244 4245 4456 4457 4701)
 #endif
@@ -31,11 +32,11 @@
 #define DR_FLAC_NO_STDIO
 #define DR_FLAC_NO_SIMD
 #include "third_party/dr_flac.h"
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 #  include <windows.h>
 #else
 #  include <time.h>
@@ -108,7 +109,7 @@ struct zcsr_music {
     _Atomic int state;
     _Atomic unsigned int session_base_frames;
     uint64_t frames_sent;
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     HANDLE thread_handle;
 #else
     pthread_t thread_handle;
@@ -134,7 +135,7 @@ static size_t align_up_sz(size_t s, size_t a) {
 }
 
 static void sleep_ms(int ms) {
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     Sleep((DWORD)ms);
 #else
     struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
@@ -1310,7 +1311,7 @@ static void music_thread_main(zcsr_music* m) {
     }
 }
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 static DWORD WINAPI music_thread_proc(LPVOID arg) {
     music_thread_main((zcsr_music*)arg);
     return 0;
@@ -1370,7 +1371,7 @@ bool zcsr_music_play(zcsr_music* m) {
         m->started = false;
         return true;
     }
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     m->thread_handle = CreateThread(NULL, 0, music_thread_proc, m, 0, NULL);
     if (!m->thread_handle) {
         music_set_error(m, ZCSR_MUSIC_ERR_NO_DEVICE);
@@ -1392,7 +1393,7 @@ void zcsr_music_stop(zcsr_music* m) {
     if (!m) return;
     if (m->started) {
         atomic_store(&m->stop_requested, true);
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
         WaitForSingleObject(m->thread_handle, INFINITE);
         CloseHandle(m->thread_handle);
         m->thread_handle = NULL;

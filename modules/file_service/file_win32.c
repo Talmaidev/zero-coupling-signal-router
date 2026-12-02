@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* file_win32.c — ZCSR File Service Win32 后端实现
  *
  * 平台守卫：本文件只在 Win32 编译。其他平台（Linux/macOS/Android）需要
@@ -5,7 +6,7 @@
  * zcsr_file_backend_ops 定义。CMake 用 GLOB 收集
  * modules/file_service/*.c，所以每个后端文件必须自行守卫。
  */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #include "zcsr/file_service.h"
 #include "file_service_internal.h"
@@ -339,4 +340,4 @@ const zcsr_platform_file_ops_t zcsr_platform_file_ops = {
     .copy = win32_copy,
 };
 
-#endif /* defined(_WIN32) */
+#endif /* ZCSR_PLATFORM_IS_WINDOWS */

@@ -9,8 +9,8 @@
  * applied to nothing; every other window/display/cursor/refresh call is an
  * honest no-op or false.
  */
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && \
-    (!defined(__linux__) || (!defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)))
+#if !ZCSR_PLATFORM_IS_WINDOWS && !ZCSR_PLATFORM_IS_MACOS && !ZCSR_PLATFORM_IS_ANDROID && \
+    (!ZCSR_PLATFORM_IS_LINUX || (!defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)))
 
 #include "zcsr/platform.h"
 #include "platform_internal.h"
@@ -120,8 +120,8 @@ bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
 
 #endif /* headless / unknown platform */
 
-#if defined(_WIN32) || defined(__APPLE__) || defined(__ANDROID__) || \
-    (defined(__linux__) && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND)))
+#if ZCSR_PLATFORM_IS_WINDOWS || ZCSR_PLATFORM_IS_MACOS || ZCSR_PLATFORM_IS_ANDROID || \
+    (ZCSR_PLATFORM_IS_LINUX && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND)))
 /* Keep the translation unit non-empty on targets where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */
 typedef int zcsr_platform_headless_unused_tu_;

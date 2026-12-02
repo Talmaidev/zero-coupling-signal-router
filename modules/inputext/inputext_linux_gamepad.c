@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_linux_gamepad.c — real Linux evdev gamepad backend.
  *
  * Shared by the X11 and Wayland builds. The platform window backend only owns
@@ -7,7 +8,7 @@
  * Zero zcsr heap: the fd/path/range tables live in zcsr_input_ext. libc's
  * opendir/readdir allocations are outside the engine's zero-heap rule.
  */
-#if defined(__linux__) && !defined(__ANDROID__) \
+#if ZCSR_PLATFORM_IS_LINUX \
     && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND))
 
 #include "inputext_internal.h"

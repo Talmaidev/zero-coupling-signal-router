@@ -1,8 +1,9 @@
+#include "zcsr/platform_predicates.h"
 /* Audio core: WAV command thread; signals-only (PLAY/STOP).
  * Includes ONLY shared contracts and the module's own private interface.
  * Thread/sync primitives and the playback backend live in audio_win32.c /
  * audio_posix.c; this TU is OS-neutral. */
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#if !ZCSR_PLATFORM_IS_WINDOWS && !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
 
@@ -14,7 +15,7 @@
 /* 64-bit file offset / seek wrappers: chunk positions must not accumulate in a
  * 32-bit long (Windows long is 32-bit; 32-bit POSIX off_t is 32-bit too).
  * Windows uses _fseeki64/_ftelli64; POSIX uses fseeko/ftello with off_t. */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 typedef int64_t zcsr_off64_t;
 #define zcsr_seek64(f, off, whence) _fseeki64((f), (off), (whence))
 #define zcsr_tell64(f)              _ftelli64((f))

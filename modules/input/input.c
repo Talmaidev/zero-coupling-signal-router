@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* Input & Window: keyboard events, window close, 60FPS timer.
  * Includes ONLY shared contracts. */
 #include "zcsr/clock.h"
@@ -94,7 +95,7 @@ bool zcsr_input_inject_key(zcsr_input* input, zcsr_keycode key, zcsr_key_action 
     return true;
 }
 
-#if defined(_WIN32)  /* WM_KILLFOCUS 只在 Win32 后端使用；Linux 后端不定义它，避免 unused-function */
+#if ZCSR_PLATFORM_IS_WINDOWS  /* WM_KILLFOCUS 只在 Win32 后端使用；Linux 后端不定义它，避免 unused-function */
 /* 焦点丢失时把所有按下的键视作松开。
  * 修的真实缺陷：打开系统对话框（Ctrl+O 的 GetOpenFileName）会跑一个模态消息循环，
  * 对话框拿走键盘焦点，Ctrl 的 KEYUP 被送进那个循环，本进程的队列永远收不到，
@@ -111,7 +112,7 @@ static void zcsr_input_release_all(zcsr_input* input) {
 }
 #endif
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -197,7 +198,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
     }
 }
 
-#elif defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_ANDROID
 #include <time.h>
 #include <string.h>
 #include <android/keycodes.h>
@@ -252,7 +253,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
      * platform pump is headless; keep the writer referenced. */
     (void)zcsr_record_close;
 }
-#elif defined(__linux__) && defined(ZCSR_LINUX_BACKEND_WAYLAND)
+#elif ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_WAYLAND)
 #include <time.h>
 #include <wayland-client.h>
 #include <string.h>
@@ -333,7 +334,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
     }
 }
 
-#elif defined(__linux__) && defined(ZCSR_LINUX_BACKEND_X11)
+#elif ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11)
 #include <time.h>
 #include <string.h>
 
@@ -376,7 +377,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
     }
 }
 
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
 #include <mach/mach_time.h>
 #include "input_cocoa.h" /* same-module C-ABI shim over Cocoa NSEvent key pumping */
 
@@ -420,7 +421,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
 }
 
 #else
-#if defined(__linux__)
+#if ZCSR_PLATFORM_IS_LINUX
 /* headless（ZCSR_LINUX_WINDOW_BACKEND=none）仍需要一个真实时钟，
  * 否则 frame timer 的 delta 恒为 0。 */
 #include <time.h>
@@ -502,12 +503,12 @@ bool zcsr_input_is_down(const zcsr_input* i, zcsr_keycode k) {
 
 bool zcsr_window_close_requested(zcsr_surface* s) {
     bool requested = zcsr_take_close(s);
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     /* WM_CLOSE is recorded on the surface by the window proc; also drain it so
      * an app that only pumps surface events still sees the request exactly once. */
     if (zcsr_platform_win32_take_close(s)) requested = true;
 #endif
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
     /* NSWindowDelegate records windowShouldClose: / applicationShouldTerminate:
      * here before AppKit can hide or destroy the window. */
     if (zcsr_platform_cocoa_take_close(s)) requested = true;

@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_null.c — fallback backend for targets with no native inputext
  * backend selected (unknown platform, or Linux built without X11/Wayland).
  *
@@ -5,8 +6,8 @@
  * handling in inputext.c remains available. Compiles only when no other
  * backend TU provides the entry points.
  */
-#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__APPLE__) && \
-    (!defined(__linux__) || (!defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)))
+#if !ZCSR_PLATFORM_IS_WINDOWS && !ZCSR_PLATFORM_IS_ANDROID && !ZCSR_PLATFORM_IS_MACOS && \
+    (!ZCSR_PLATFORM_IS_LINUX || (!defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)))
 
 #include "inputext_internal.h"
 
@@ -48,8 +49,8 @@ zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
 
 #endif /* null / headless backend */
 
-#if defined(_WIN32) || defined(__ANDROID__) || defined(__APPLE__) || \
-    (defined(__linux__) && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND)))
+#if ZCSR_PLATFORM_IS_WINDOWS || ZCSR_PLATFORM_IS_ANDROID || ZCSR_PLATFORM_IS_MACOS || \
+    (ZCSR_PLATFORM_IS_LINUX && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND)))
 /* Keep the translation unit non-empty on targets where a real backend is
  * compiled; MSVC C4206 is an error under /WX when the guarded body drops out. */
 typedef int zcsr_inputext_null_unused_tu_;
