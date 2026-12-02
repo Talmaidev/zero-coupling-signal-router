@@ -113,10 +113,11 @@ typedef struct {
 void zcsr_video_platform_caps(zcsr_video_container_caps* containers,
                                zcsr_video_codec_caps* codecs);
 
-/* Open a video file by UTF-8 path. On success returns an owned handle and
- * fills *out_info (when non-NULL). On failure returns NULL and writes the
- * detailed reason to *out_error (when non-NULL); the reason is never
- * ZCSR_VIDEO_OK for a NULL handle. */
+/* Open a video file by UTF-8 path. On success returns an owned handle; release
+ * it with zcsr_video_close(). The handle and backend state are allocated by the
+ * library (known zero-heap-policy violation; see docs/MEMORY_OWNERSHIP.md).
+ * On failure returns NULL and writes the detailed reason to *out_error (when
+ * non-NULL); the reason is never ZCSR_VIDEO_OK for a NULL handle. */
 zcsr_video* zcsr_video_open(const char* path, zcsr_video_error* out_error);
 
 /* Copy stream metadata into out_info. Returns ZCSR_VIDEO_ERR_INVALID_ARG for

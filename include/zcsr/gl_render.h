@@ -27,22 +27,27 @@
 #include <stdint.h>
 #include <stddef.h>
 
-typedef struct zcsr_gl_renderer zcsr_gl_renderer; /* opaque; instance-owned */
+typedef struct zcsr_gl_renderer zcsr_gl_renderer; /* opaque; caller-owned buffer; one renderer per process; not thread-safe */
 typedef uint32_t zcsr_gl_texture;                 /* GPU texture handle; 0 = invalid */
 
-/* Caller-buffer size for one renderer, owned by the contract instead of each
- * consumer guessing. The renderer is large (fixed vertex batch + per-tier
- * instance staging dominate it). Hosts reserve this much static/arena memory
- * and pass it to zcsr_gl_create; a smaller buffer makes creation fail. */
+/* Upper bound for a caller-owned renderer buffer. The actual required size is
+ * returned by zcsr_gl_renderer_bytes_required(); zcsr_gl_create accepts any
+ * buffer whose bytes are at least that value. This macro is a reservation
+ * ceiling for static/arena storage, not a minimum and not the value to pass
+ * blindly when memory is constrained. */
 #define ZCSR_GL_RENDERER_BYTES (16u * 1024u * 1024u)
+
+/* Exact number of bytes zcsr_gl_create requires for the current build/layout.
+ * Never larger than ZCSR_GL_RENDERER_BYTES; may be smaller. */
+size_t zcsr_gl_renderer_bytes_required(void);
 
 /* Create a GL 3.3 Core context on the surface (Win32 wgl / X11 GLX / Cocoa NSOpenGL) and the
  * renderer state inside the caller buffer. NULL on failure / buffer too small.
  *
  * The renderer is large: the fixed vertex batch and the per-tier instance staging
- * array dominate it. Reserve ZCSR_GL_RENDERER_BYTES for the buffer; the layout is
- * opaque and is never heap-allocated, so an oversized static/arena buffer is the
- * intended usage. */
+ * array dominate it. Reserve at least zcsr_gl_renderer_bytes_required(); the
+ * layout is opaque and is never heap-allocated, so an oversized static/arena
+ * buffer is the intended usage. */
 zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t bytes);
 void              zcsr_gl_destroy(zcsr_gl_renderer*);
 
@@ -362,8 +367,11 @@ typedef zcsr_gl_instance zcsr_gl_rectangle_instance;
 /* Draw `count` instances sharing one bound texture. Instances are drawn in
  * submission order (no sorting); the implementation splits requests larger than
  * its internal instance cap into consecutive batches, so no instance is dropped.
- * Returns the number of instances actually submitted (count on success, 0 on
- * invalid renderer/texture/array). Compare with count to detect failure.
+ * Returns the number of instances actually submitted. A return of 0 means no
+ * content was submitted (empty batch, all instances culled, or invalid
+ * renderer/texture/array); these cases are not distinguishable from the return
+ * value alone. Do not use `return != count` as a failure test. Use
+ * zcsr_gl_instance_scanned/skipped/dead/offscreen/alpha0 for diagnostics.
  * For a batch spanning multiple textures, sort it first (see
  * zcsr_sort_instances) then call this once per texture run, or use
  * zcsr_gl_submit_sorted_runs. */
@@ -382,8 +390,10 @@ size_t zcsr_gl_draw_instances(zcsr_gl_renderer*, zcsr_gl_texture texture,
  * layout tiers; the COMPACT tier produces neither. Calling an entry the
  * active tier did not compile fails at link time (no runtime return-0 stub).
  *
- * Returns the number of instances actually submitted (count on success, 0 on
- * invalid renderer/texture/array). Compare with count to detect failure. */
+ * Returns the number of instances actually submitted. A return of 0 means no
+ * content was submitted (empty batch or invalid renderer/texture/array); the
+ * cases are not distinguishable from the return value alone. Do not use
+ * `return != count` as a failure test; use the zcsr_gl_instance_* diagnostics. */
 size_t zcsr_gl_draw_instances_visible(zcsr_gl_renderer*, zcsr_gl_texture texture,
                                       const zcsr_gl_instance* instances, size_t count);
 
@@ -406,10 +416,12 @@ size_t zcsr_gl_draw_instances_visible(zcsr_gl_renderer*, zcsr_gl_texture texture
  * layout tiers; the COMPACT tier produces neither. Calling an entry the
  * active tier did not compile fails at link time (no runtime return-0 stub).
  *
- * Returns the number of instances actually submitted (count on success, 0 on
- * invalid renderer/texture/array). Requests larger than
- * ZCSR_GL_MAX_INSTANCES are split into consecutive draw chunks internally; no
- * instance is dropped. Compare the return with count to detect failure. */
+ * Returns the number of instances actually submitted. A return of 0 means no
+ * content was submitted (empty batch or invalid renderer/texture/array); the
+ * cases are not distinguishable from the return value alone. Requests larger
+ * than ZCSR_GL_MAX_INSTANCES are split into consecutive draw chunks internally;
+ * no instance is dropped. Do not use `return != count` as a failure test; use
+ * the zcsr_gl_instance_* diagnostics. */
 typedef struct zcsr_gl_instance_plain {
     float cx, cy;          /* center position (pixels) */
     float w, h;            /* size (pixels) */
@@ -434,8 +446,11 @@ size_t zcsr_gl_draw_instances_plain(zcsr_gl_renderer*, zcsr_gl_texture texture,
  * entry that the active tier did not compile fails at link time (no runtime
  * return-0 stub).
  *
- * Returns the number of records actually submitted (count on success, 0 on
- * invalid renderer/texture/array). Compare with count to detect failure. */
+ * Returns the number of records actually submitted. A return of 0 means no
+ * content was submitted (empty batch, all records culled, or invalid
+ * renderer/texture/array); these cases are not distinguishable from the return
+ * value alone. Do not use `return != count` as a failure test; use the
+ * zcsr_gl_instance_* diagnostics. */
 size_t zcsr_gl_draw_instances_compact(zcsr_gl_renderer*, zcsr_gl_texture texture,
                                        const zcsr_instance_compact* records, size_t count);
 

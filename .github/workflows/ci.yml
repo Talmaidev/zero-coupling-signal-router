@@ -1,4 +1,5 @@
-# Continuous integration: configure + build + CTest on Windows and Linux.
+# Continuous integration: configure + build + CTest on Windows and Linux,
+# ASan+UBSan on Linux, Android NDK r27c, and macOS Cocoa build.
 # A failing configure, build or test job is red. CTest SKIP entries are recorded
 # as skips, never counted as passes; only real test failures fail the job.
 name: ci
@@ -71,3 +72,75 @@ jobs:
         run: |
           cmake --build ${{ runner.temp }}/zcsr-bench --target zcsr_benchmark --parallel
           ${{ runner.temp }}/zcsr-bench/benchmark/zcsr_benchmark 100000 2
+
+  linux-sanitizers:
+    name: Linux (GCC, ASan+UBSan, Debug)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install minimal build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config
+
+      - name: Configure (ASan+UBSan)
+        run: >-
+          cmake -S . -B ${{ runner.temp }}/zcsr-asan
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=gcc
+          -DZCSR_BUILD_TESTS=ON
+          -DZCSR_ENABLE_FORMAT_GATE=ON
+          -DZCSR_ENABLE_SANITIZERS=ON
+          -DZCSR_LINUX_WINDOW_BACKEND=none
+          -DZCSR_AUDIO_BACKEND=none
+
+      - name: Build
+        run: cmake --build ${{ runner.temp }}/zcsr-asan --parallel
+
+      - name: CTest
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir ${{ runner.temp }}/zcsr-asan --output-on-failure
+
+  android-build:
+    name: Android (NDK r27c, arm64-v8a, API 24)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      - name: Configure out-of-tree Android build
+        run: >-
+          cmake -S android -B ${{ runner.temp }}/zcsr-android
+          -G Ninja
+          -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake
+          -DANDROID_ABI=arm64-v8a
+          -DANDROID_PLATFORM=android-24
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build ${{ runner.temp }}/zcsr-android --target zcsr_phase0 --parallel
+
+  macos-build:
+    name: macOS (Cocoa, Release)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >-
+          cmake -S . -B ${{ runner.temp }}/zcsr-macos
+          -DCMAKE_BUILD_TYPE=Release
+          -DZCSR_BUILD_TESTS=ON
+          -DZCSR_ENABLE_FORMAT_GATE=ON
+
+      - name: Build
+        run: cmake --build ${{ runner.temp }}/zcsr-macos --parallel

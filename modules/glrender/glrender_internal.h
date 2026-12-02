@@ -180,9 +180,14 @@ typedef struct {
 } zcsr_gl_l2d_state;
 
 /* The opaque renderer, laid out here so both translation units see the same fields. Everything
- * lives in the caller-provided buffer (no malloc); the only platform-varying members are the
- * native context handles at the tail, selected by the same compile-time gates as the platform.h
- * contract. */
+ * per-instance lives in the caller-provided buffer (no malloc); the only platform-varying
+ * members are the native context handles at the tail, selected by the same compile-time gates
+ * as the platform.h contract.
+ *
+ * Contract boundary: this renderer is single-process/single-context/single-thread. The GL
+ * dispatch pointers and the POS_UV staging array are file-scope (see DEV-004); they are not
+ * per-renderer state. A second renderer or a parallel render thread is unsupported until
+ * glad and that array are made instance-owned as one architectural change. */
 struct zcsr_gl_renderer {
     /* ---- platform-independent state ---- */
     zcsr_surface* surface;

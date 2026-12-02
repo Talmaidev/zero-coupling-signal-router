@@ -18,11 +18,11 @@
 
 #include "glrender_internal.h"
 #include "glrender_gl.h"
+#include "zcsr/diagnostics.h"
 
 #include <GL/glx.h>
 
 #include <string.h>
-#include <stdio.h>
 #include <stdint.h>
 
 typedef GLXContext (*PFN_glXCreateContextAttribsARB)(Display*, GLXFBConfig, GLXContext,
@@ -98,7 +98,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     r->glx_context = NULL;
 
     if (!glXQueryVersion(dpy, &major, &minor)) {
-        fprintf(stderr, "[glx] server has no GLX extension\n");
+        ZCSR_LOG_ERROR("glrender", "GLX server has no GLX extension");
         return false;
     }
 
@@ -112,7 +112,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
 
     configs = glXChooseFBConfig(dpy, DefaultScreen(dpy), fb_attrs, &n_configs);
     if (!configs || n_configs < 1) {
-        fprintf(stderr, "[glx] glXChooseFBConfig found no RGBA/double-buffered config\n");
+        ZCSR_LOG_ERROR("glrender", "GLX glXChooseFBConfig found no RGBA/double-buffered config");
         if (configs) XFree(configs);
         return false;
     }
@@ -145,8 +145,9 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     }
     XFree(configs);
     if (!chosen) {
-        fprintf(stderr, "[glx] no FBConfig matches window visual 0x%lx (Intel/AMD Mesa visual mismatch)\n",
-                (unsigned long)window_visual);
+        ZCSR_LOG_ERROR("glrender",
+            "GLX no FBConfig matches window visual 0x%lx (Intel/AMD Mesa visual mismatch)",
+            (unsigned long)window_visual);
         return false;
     }
     r->glx_fbconfig = chosen;
@@ -160,7 +161,8 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     if (!r->glx_context) {
         /* 没有 ARB_create_context 就没有 3.3 core；引擎只支持 core profile，
          * 不做静默降级（否则 VAO 路径会在运行时崩）。 */
-        fprintf(stderr, "[glx] GLX_ARB_create_context unavailable / 3.3 core rejected\n");
+        ZCSR_LOG_ERROR("glrender",
+            "GLX GLX_ARB_create_context unavailable / 3.3 core rejected");
         return false;
     }
 
@@ -174,7 +176,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
         Window child;
         int cw = 0, ch = 0;
         if (!fvi) {
-            fprintf(stderr, "[glx] fallback: no visual for chosen FBConfig\n");
+            ZCSR_LOG_ERROR("glrender", "GLX fallback: no visual for chosen FBConfig");
             glXDestroyContext(dpy, (GLXContext)r->glx_context);
             r->glx_context = NULL;
             return false;
@@ -200,14 +202,14 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     }
 
     if (!glXMakeCurrent(dpy, (Window)(uintptr_t)r->glx_window, (GLXContext)r->glx_context)) {
-        fprintf(stderr, "[glx] glXMakeCurrent failed\n");
+        ZCSR_LOG_ERROR("glrender", "GLX glXMakeCurrent failed");
         glXDestroyContext(dpy, (GLXContext)r->glx_context);
         r->glx_context = NULL;
         return false;
     }
 
     if (!gladLoadGLLoader((GLADloadproc)glx_proc)) {
-        fprintf(stderr, "[glx] gladLoadGLLoader failed\n");
+        ZCSR_LOG_ERROR("glrender", "GLX gladLoadGLLoader failed");
         glXMakeCurrent(dpy, None, NULL);
         glXDestroyContext(dpy, (GLXContext)r->glx_context);
         r->glx_context = NULL;

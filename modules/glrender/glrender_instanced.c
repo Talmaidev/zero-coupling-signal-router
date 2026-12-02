@@ -31,6 +31,8 @@ typedef int    (*zcsr_pfn_unmap_buffer)(unsigned int);
 static zcsr_pfn_map_buffer_range z_persist_map_range = NULL;
 static zcsr_pfn_buffer_storage  z_persist_buffer_storage = NULL;
 static zcsr_pfn_unmap_buffer    z_persist_unmap = NULL;
+/* Process-global GL entry points. They are not per-renderer state; see
+ * DEV-004 for the single-context contract. */
 #endif
 
 /* Plain record contract: 10 floats = 40 bytes, no tint/mode/amount slot. */
@@ -523,8 +525,9 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
          * (uniform stripped at compile time). The one-time line below records
          * that fact instead of silently relying on unit 0. */
         r->inst_uniform_ramp_mul = glGetUniformLocation(r->inst_program_mul, "u_ramp");
-        printf("[glrender] inst_program_mul u_ramp location = %d (negative = stripped)\n",
-               r->inst_uniform_ramp_mul);
+        ZCSR_LOG_INFO("glrender",
+            "inst_program_mul u_ramp location = %d (negative = stripped)",
+            r->inst_uniform_ramp_mul);
     } else {
         r->inst_uniform_ramp_mul = -1;
     }
@@ -575,10 +578,12 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
         glBufferData(GL_ARRAY_BUFFER,
                      (size_t)ZCSR_GL_INSTANCE_SLOTS * ZCSR_GL_MAX_INSTANCES * stride,
                      NULL, GL_DYNAMIC_DRAW);
-        printf("[glrender] persistent ring unavailable; default DynamicDraw ring in use\n");
+        ZCSR_LOG_INFO("glrender",
+            "persistent ring unavailable; default DynamicDraw ring in use");
     } else {
-        printf("[glrender] persistent ring: %d slots, coherent mapped buffer ready\n",
-               ZCSR_INST_PERSISTENT_SLOTS);
+        ZCSR_LOG_INFO("glrender",
+            "persistent ring: %d slots, coherent mapped buffer ready",
+            ZCSR_INST_PERSISTENT_SLOTS);
     }
 #else
     glBufferData(GL_ARRAY_BUFFER,
@@ -852,7 +857,9 @@ static void zcsr_gl_draw_instances_prepared(zcsr_gl_renderer* r, zcsr_gl_texture
     const size_t slot_count = zcsr_inst_slot_count(r);
     size_t offset;
 #if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
-    /* Compact 32 B staging: the VBO never holds the full 168 B descriptor. */
+    /* Compact 32 B staging: the VBO never holds the full 168 B descriptor.
+     * File-scope BSS, not part of zcsr_gl_renderer; valid only under the
+     * single renderer/context contract (DEV-004). */
     static zcsr_instance_pos_uv pos_stage[ZCSR_GL_MAX_INSTANCES];
     const void* upload_src;
     size_t k;
@@ -888,8 +895,9 @@ static void zcsr_gl_draw_instances_prepared(zcsr_gl_renderer* r, zcsr_gl_texture
                  * going silent. */
                 r->inst_slot = (r->inst_slot + 1u) % (unsigned int)slot_count;
                 r->inst_frame_off = 0;
-                printf("[glrender] instance ring wrapped mid-frame: slot=%u chunk=%zu bytes\n",
-                       r->inst_slot, need);
+                ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_WARN, "glrender",
+                    "instance ring wrapped mid-frame: slot=%u chunk=%zu bytes",
+                    r->inst_slot, need);
             }
             offset = (size_t)r->inst_slot * slot_cap + r->inst_frame_off;
             r->inst_frame_off += need;
@@ -1090,7 +1098,12 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
      * the other tier's #if is inactive, so -Werror sees them as used. */
     (void)zcsr_gl_instance_pos_uv_compatible;
     (void)zcsr_gl_instance_recolor_active;
-    if (count > ZCSR_CULL_BITMAP_CAPACITY) count = ZCSR_CULL_BITMAP_CAPACITY;
+    if (count > ZCSR_CULL_BITMAP_CAPACITY) {
+        ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_ERROR, "glrender",
+            "instance select received %zu > %d; caller must batch",
+            count, (int)ZCSR_CULL_BITMAP_CAPACITY);
+        return 0;
+    }
     zcsr_bitmap_clear(r->inst_vis, ZCSR_CULL_BITMAP_CAPACITY);
     for (i = 0; i < count; ++i) {
         const zcsr_gl_instance* in = &instances[i];
@@ -1208,21 +1221,33 @@ static size_t zcsr_gl_draw_selected(zcsr_gl_renderer* r, zcsr_gl_texture texture
  * (framebuffer/program/VAO) is already set by the caller. Returns submitted count. */
 static size_t zcsr_gl_draw_run_batched(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                                        const zcsr_gl_instance* instances, size_t count) {
-    size_t retained;
+    size_t done = 0, submitted = 0;
     if (!r || !instances || count == 0 || texture == 0) return 0;
     if (!zcsr_gl_tex_path_a_compatible(r, texture)) return 0;
-    retained = zcsr_gl_select_instances(r, instances, count, NULL, NULL);
-    return zcsr_gl_draw_selected(r, texture, instances, retained);
+    while (done < count) {
+        size_t n = count - done;
+        size_t retained;
+        if (n > ZCSR_CULL_BITMAP_CAPACITY) n = ZCSR_CULL_BITMAP_CAPACITY;
+        retained = zcsr_gl_select_instances(r, instances + done, n, NULL, NULL);
+        submitted += zcsr_gl_draw_selected(r, texture, instances + done, retained);
+        done += n;
+    }
+    return submitted;
 }
 
 size_t zcsr_gl_draw_instances(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                               const zcsr_gl_instance* instances, size_t count) {
-    size_t submitted, retained;
-    bool multiply_only;
+    size_t done = 0, submitted = 0;
     if (!r || !instances || count == 0 || texture == 0) return 0;
-    retained = zcsr_gl_select_instances(r, instances, count, &multiply_only, NULL);
-    if (!zcsr_gl_instanced_begin_state(r, multiply_only)) return 0;
-    submitted = zcsr_gl_draw_selected(r, texture, instances, retained);
+    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    while (done < count) {
+        size_t n = count - done;
+        size_t retained;
+        if (n > ZCSR_CULL_BITMAP_CAPACITY) n = ZCSR_CULL_BITMAP_CAPACITY;
+        retained = zcsr_gl_select_instances(r, instances + done, n, NULL, NULL);
+        submitted += zcsr_gl_draw_selected(r, texture, instances + done, retained);
+        done += n;
+    }
     zcsr_gl_instanced_end_state(r);
     return submitted;
 }
@@ -1303,8 +1328,9 @@ size_t zcsr_gl_draw_instances_plain(zcsr_gl_renderer* r, zcsr_gl_texture texture
                      * the offset, and log instead of going silent. */
                     r->plain_slot = (r->plain_slot + 1u) % (unsigned int)ZCSR_GL_INSTANCE_SLOTS;
                     r->plain_frame_off = 0;
-                    printf("[glrender] plain instance ring wrapped mid-frame: slot=%u chunk=%zu bytes\n",
-                           r->plain_slot, need);
+                    ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_WARN, "glrender",
+                        "plain instance ring wrapped mid-frame: slot=%u chunk=%zu bytes",
+                        r->plain_slot, need);
                 }
                 base = (size_t)r->plain_slot * plain_slot_cap + r->plain_frame_off;
                 r->plain_frame_off += need;
@@ -1482,10 +1508,16 @@ static void zcsr_gl_stage_sort(zcsr_gl_instance* items, size_t n, void* temp,
     }
 }
 
+static bool zcsr_scratch_ok(size_t count, size_t temp_bytes) {
+    if (count == 0) return true;
+    if (count > ((size_t)-1) / sizeof(zcsr_gl_instance)) return false;
+    return temp_bytes >= count * sizeof(zcsr_gl_instance);
+}
+
 size_t zcsr_sort_instances(zcsr_gl_instance* instances, size_t count, void* temp, size_t temp_bytes) {
     size_t runs = 1u, i;
     if (!instances || !temp || count == 0) return 0;
-    if (temp_bytes < count * sizeof(zcsr_gl_instance)) return 0;
+    if (!zcsr_scratch_ok(count, temp_bytes)) return 0;
     zcsr_gl_stage_sort(instances, count, temp, zcsr_key_tex);
     for (i = 1; i < count; ++i) {
         if (instances[i].tex != instances[i - 1].tex) ++runs;
@@ -1522,7 +1554,7 @@ size_t zcsr_gl_submit_instance_batch(zcsr_gl_renderer* r, zcsr_gl_instance* inst
                                      size_t count, void* temp, size_t temp_bytes) {
     size_t runs, i, submitted = 0;
     if (!r || !instances || !temp || count == 0) return 0;
-    if (temp_bytes < count * sizeof(zcsr_gl_instance)) return 0;
+    if (!zcsr_scratch_ok(count, temp_bytes)) return 0;
     runs = zcsr_sort_instances(instances, count, temp, temp_bytes);
 
     /* Shared GL state once for all texture runs (O2: state hoisting). */
@@ -1570,11 +1602,7 @@ size_t zcsr_sort_state(zcsr_gl_instance* instances, size_t count, void* temp, si
         return 0;
     }
     /* Keep the scratch-size multiplication below in range on 32-bit size_t. */
-    if (count > ((size_t)-1) / sizeof(zcsr_gl_instance)) {
-        if (out_opaque) *out_opaque = 0;
-        return 0;
-    }
-    if (temp_bytes < count * sizeof(zcsr_gl_instance)) {
+    if (!zcsr_scratch_ok(count, temp_bytes)) {
         if (out_opaque) *out_opaque = 0;
         return 0;
     }
@@ -1613,7 +1641,7 @@ size_t zcsr_gl_submit_state(zcsr_gl_renderer* r, zcsr_gl_instance* instances, si
     size_t opaque;
     size_t i, submitted = 0;
     if (!r || !instances || !temp || count == 0) return 0;
-    if (temp_bytes < count * sizeof(zcsr_gl_instance)) return 0;
+    if (!zcsr_scratch_ok(count, temp_bytes)) return 0;
     zcsr_sort_state(instances, count, temp, temp_bytes, &opaque);
 
     /* One shared state setup for both opaque and translucent runs. */

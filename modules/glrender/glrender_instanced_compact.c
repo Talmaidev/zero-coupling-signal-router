@@ -14,10 +14,10 @@
  */
 #include "glrender_internal.h"
 #include "glrender_gl.h"
+#include "zcsr/diagnostics.h"
 
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 
 #if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
@@ -61,7 +61,12 @@ static size_t zcsr_gl_compact_select(zcsr_gl_renderer* r,
     size_t retained = 0, i;
     size_t offscreen = 0, alpha0 = 0;
     float culled_ratio;
-    if (count > ZCSR_CULL_BITMAP_CAPACITY) count = ZCSR_CULL_BITMAP_CAPACITY;
+    if (count > ZCSR_CULL_BITMAP_CAPACITY) {
+        ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_ERROR, "glrender",
+            "compact select received %zu > %d; caller must batch",
+            count, (int)ZCSR_CULL_BITMAP_CAPACITY);
+        return 0;
+    }
     zcsr_bitmap_clear(r->inst_vis, ZCSR_CULL_BITMAP_CAPACITY);
     for (i = 0; i < count; ++i) {
         const zcsr_instance_compact* in = &records[i];
@@ -150,8 +155,9 @@ static size_t zcsr_gl_compact_upload_draw(zcsr_gl_renderer* r, zcsr_gl_texture t
                 if (r->inst_frame_off + need > slot_cap) {
                     r->inst_slot = (r->inst_slot + 1u) % (unsigned int)slot_count;
                     r->inst_frame_off = 0;
-                    printf("[glrender] compact instance ring wrapped mid-frame: slot=%u chunk=%zu bytes\n",
-                           r->inst_slot, need);
+                    ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_WARN, "glrender",
+                        "compact instance ring wrapped mid-frame: slot=%u chunk=%zu bytes",
+                        r->inst_slot, need);
                 }
                 offset = (size_t)r->inst_slot * slot_cap + r->inst_frame_off;
                 r->inst_frame_off += need;
@@ -199,11 +205,17 @@ static size_t zcsr_gl_compact_upload_draw(zcsr_gl_renderer* r, zcsr_gl_texture t
 
 size_t zcsr_gl_draw_instances_compact(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                                       const zcsr_instance_compact* records, size_t count) {
-    size_t retained, submitted;
+    size_t done = 0, submitted = 0;
     if (!r || !records || count == 0 || texture == 0) return 0;
-    retained = zcsr_gl_compact_select(r, records, count);
     if (!zcsr_gl_compact_begin_state(r)) return 0;
-    submitted = zcsr_gl_compact_upload_draw(r, texture, records, retained);
+    while (done < count) {
+        size_t n = count - done;
+        size_t retained;
+        if (n > ZCSR_CULL_BITMAP_CAPACITY) n = ZCSR_CULL_BITMAP_CAPACITY;
+        retained = zcsr_gl_compact_select(r, records + done, n);
+        submitted += zcsr_gl_compact_upload_draw(r, texture, records + done, retained);
+        done += n;
+    }
     zcsr_gl_instanced_end_state(r);
     return submitted;
 }
