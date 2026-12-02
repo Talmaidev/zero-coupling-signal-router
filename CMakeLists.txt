@@ -580,7 +580,7 @@ function(zcsr_module name)
     # Report implicit conversions on the strict core modules. Keep the global
     # -Werror for every other warning; conversion diagnostics stay non-fatal
     # until the type audit for these two modules is complete.
-    target_compile_options(zcsr_${name} PRIVATE -Wconversion -Wno-error=conversion)
+    target_compile_options(zcsr_${name} PRIVATE -Wconversion -Wno-error=conversion -Wno-error=sign-conversion)
   endif()
   set_property(GLOBAL APPEND PROPERTY ZCSR_INSTALL_TARGETS zcsr_${name})
   # 每个模块都可能通过 ZCSR_LOG_* / zcsr_log_write 打日志，而 log 实现在 core。

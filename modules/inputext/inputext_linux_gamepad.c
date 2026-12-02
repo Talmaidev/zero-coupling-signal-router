@@ -7,7 +7,8 @@
  * Zero zcsr heap: the fd/path/range tables live in zcsr_input_ext. libc's
  * opendir/readdir allocations are outside the engine's zero-heap rule.
  */
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__) && !defined(__ANDROID__) \
+    && (defined(ZCSR_LINUX_BACKEND_X11) || defined(ZCSR_LINUX_BACKEND_WAYLAND))
 
 #include "inputext_internal.h"
 
@@ -343,4 +344,6 @@ void zcsr_pump_gamepads(zcsr_input_ext* in) {
     }
 }
 
+#else
+typedef int zcsr_inputext_linux_anchor;
 #endif /* __linux__ && !__ANDROID__ */

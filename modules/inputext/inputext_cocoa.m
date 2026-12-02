@@ -44,7 +44,7 @@ static void zcsr_cocoa_update_mouse_position(zcsr_input_ext* in, NSEvent* event)
     NSRect bounds;
     NSRect backing_bounds;
     if (!in || !event) return;
-    win = (NSWindow*)in->ns_window;
+    win = (__bridge NSWindow*)in->ns_window;
     if (!win) return;
     view = [win contentView];
     if (!view) return;
@@ -74,7 +74,7 @@ static NSEvent* zcsr_cocoa_event_handler(NSEvent* event) {
     zcsr_input_ext* in = g_cocoa_owner;
     NSWindow* target;
     if (!in || !event) return event;
-    target = (NSWindow*)in->ns_window;
+    target = (__bridge NSWindow*)in->ns_window;
     if (target && event.window && event.window != target) return event;
 
     switch (event.type) {
@@ -166,7 +166,7 @@ void zcsr_select_mouse_events(zcsr_input_ext* in, zcsr_surface* window) {
         if (in->ns_window) in->ns_window = NULL;
         return;
     }
-    win = (NSWindow*)zcsr_surface_native_handle(window);
+    win = (__bridge NSWindow*)zcsr_surface_native_handle(window);
     if (!win) return;
     if (in->event_monitor && in->ns_window == (__bridge void*)win) return;
 

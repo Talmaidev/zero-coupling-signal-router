@@ -51,15 +51,12 @@ static zcsr_file_result_t posix_err(int err) {
 }
 
 /* === 修改时间归一化 ===
- * Linux/Android: struct stat::st_mtim (timespec)
- * macOS:         struct stat::st_mtimespec (timespec)
- * 二者字段名不同，必须分开取，否则 macOS 编不过。 */
+ * Portable POSIX form: st_mtime is expressed in whole seconds.  macOS SDKs
+ * differ on whether the nanosecond member exists/visible, so the portable
+ * field is used here; callers needing sub-second precision must not rely on
+ * this helper. */
 static int64_t posix_mtime_ns(const struct stat* st) {
-#if defined(__APPLE__)
-    return (int64_t)st->st_mtimespec.tv_sec * 1000000000LL + (int64_t)st->st_mtimespec.tv_nsec;
-#else
-    return (int64_t)st->st_mtim.tv_sec * 1000000000LL + (int64_t)st->st_mtim.tv_nsec;
-#endif
+    return (int64_t)st->st_mtime * 1000000000LL;
 }
 
 /* === stat === */
@@ -168,20 +165,10 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
         memcpy(name_buf, ent->d_name, n + 1);
         out_entry->name = name_buf;
 
-#if defined(__APPLE__)
-        /* macOS 的 dirent 带 d_type；关闭时退回 stat。 */
-        if (ent->d_type == DT_DIR) {
-            out_entry->kind = ZCSR_FILE_KIND_DIRECTORY;
-        } else if (ent->d_type == DT_REG || ent->d_type == DT_UNKNOWN) {
-            out_entry->kind = ZCSR_FILE_KIND_REGULAR;
-        } else {
-            out_entry->kind = ZCSR_FILE_KIND_UNKNOWN;
-        }
-#else
-        /* Android / Linux：bionic 与部分文件系统不保证 d_type 有效，统一 stat。 */
-        (void)ent->d_type;
+        /* dirent::d_type is not portable across all supported POSIX SDKs
+         * (macOS SDK variants differ).  Leave kind unknown here and let the
+         * caller stat the path when it needs a precise kind. */
         out_entry->kind = ZCSR_FILE_KIND_UNKNOWN;
-#endif
 
         /* 条目元数据统一走 stat（name 拼到目录路径后取）。 */
         {
