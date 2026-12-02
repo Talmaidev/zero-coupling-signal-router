@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_device_stub.c — Non-Win32 output-device selection stubs.
  *
  * Device endpoint selection and enumeration are currently implemented only
@@ -6,7 +7,7 @@
  * device list is empty. Kept non-empty on Win32 builds so MSVC /WX does not
  * reject an empty translation unit.
  */
-#if !defined(_WIN32)
+#if !ZCSR_PLATFORM_IS_WINDOWS
 
 #include "audiomix_internal.h"
 
@@ -27,7 +28,7 @@ int zcsr_mix_list_output_devices(zcsr_mix_device_info* out, int max) {
     return 0;
 }
 
-#endif /* !defined(_WIN32) */
+#endif /* !ZCSR_PLATFORM_IS_WINDOWS */
 
 /* Keep the translation unit non-empty on Win32 builds; MSVC C4206 is an
  * error under /WX. */

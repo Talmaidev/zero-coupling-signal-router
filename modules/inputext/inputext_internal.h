@@ -36,7 +36,7 @@ struct zcsr_input_ext {
     size_t text_count;
     uint16_t text_high_surrogate;
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     zcsr_touch_state touch;
     zcsr_touch_state touch_pending;
     int32_t touch_pointer_id;
@@ -48,10 +48,10 @@ struct zcsr_input_ext {
     void* key_event_class;
     void* key_event_ctor;
     void* key_event_unicode;
-#elif defined(_WIN32)
+#elif ZCSR_PLATFORM_IS_WINDOWS
     bool mouse_inside;
     void* mouse_subclass_hwnd;  /* HWND */
-#elif defined(__linux__)
+#elif ZCSR_PLATFORM_IS_LINUX
     /* Wayland objects are owned here, not by platform_wayland.c: the seat can
      * outlive a surface, and destroying the seat before child objects is a
      * protocol error. X11 uses platform-owned state. */
@@ -71,7 +71,7 @@ struct zcsr_input_ext {
     int gamepad_abs_max[ZCSR_PAD_MAX][6];
     int gamepad_scan_tick;
     bool gamepad_init;
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
     void* event_monitor;  /* id<NSObject> local NSEvent monitor */
     void* ns_window;      /* NSWindow* target */
 #endif

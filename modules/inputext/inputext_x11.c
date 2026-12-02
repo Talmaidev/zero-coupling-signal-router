@@ -1,10 +1,11 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_x11.c — X11 mouse + XIM text inputext backend.
  *
  * Compiles only on Linux with the X11 backend selected. Gamepad entry points
  * live in inputext_linux_gamepad.c. The portable state and edge-merge logic
  * lives in inputext.c.
  */
-#if defined(__linux__) && defined(ZCSR_LINUX_BACKEND_X11)
+#if ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11)
 
 #include "inputext_internal.h"
 
@@ -110,7 +111,7 @@ zcsr_touch_state zcsr_input_ext_backend_touch(const zcsr_input_ext* in) {
 
 #endif /* __linux__ && ZCSR_LINUX_BACKEND_X11 */
 
-#if !(defined(__linux__) && defined(ZCSR_LINUX_BACKEND_X11))
+#if !(ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11))
 /* Keep the translation unit non-empty on non-X11 targets; MSVC C4206 is an
  * error under /WX when the guarded body is compiled out. */
 typedef int zcsr_inputext_x11_unused_tu_;

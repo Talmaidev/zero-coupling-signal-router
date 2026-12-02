@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_silent.c — Headless / no-real-backend fallback.
  *
  * Keeps the mixer contract and consumes periods silently. This is a real
@@ -8,9 +9,9 @@
  * ALSA) is selected. Kept non-empty on real-backend builds so MSVC /WX does
  * not reject an empty translation unit.
  */
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) \
-    && !(defined(__linux__) && defined(ZCSR_AUDIO_BACKEND_PIPEWIRE)) \
-    && !(defined(__linux__) && defined(ZCSR_AUDIO_BACKEND_ALSA))
+#if !ZCSR_PLATFORM_IS_WINDOWS && !ZCSR_PLATFORM_IS_MACOS && !ZCSR_PLATFORM_IS_ANDROID \
+    && !(ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_AUDIO_BACKEND_PIPEWIRE)) \
+    && !(ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_AUDIO_BACKEND_ALSA))
 
 #include "audiomix_internal.h"
 

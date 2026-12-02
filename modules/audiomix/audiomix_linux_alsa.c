@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_linux_alsa.c — Real ALSA output for laptops without a PipeWire
  * session. 44.1 kHz stereo S16, four periods of 512 frames; a blocking write
  * is the mixer thread's pacing, so no extra sleep is added on success.
@@ -5,7 +6,7 @@
  * This TU compiles to an empty translation unit off the ALSA Linux build
  * (kept non-empty below).
  */
-#if defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_AUDIO_BACKEND_ALSA)
+#if ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_AUDIO_BACKEND_ALSA)
 
 #include <stdio.h>
 #include <string.h>

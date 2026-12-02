@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_pipewire.c — Linux / PipeWire audio backend (opt-in).
  *
  * Replaces the ALSA dynamic-loader backend when ZCSR_AUDIO_BACKEND=pipewire.
@@ -22,7 +23,7 @@
  *                   pw_context_disconnect/destroy → pw_thread_loop_stop/destroy
  *   backend_write — lock thread loop, write into SPSC ring, signal process
  */
-#if defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_AUDIO_BACKEND_PIPEWIRE)
+#if ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_AUDIO_BACKEND_PIPEWIRE)
 
 #include <stdio.h>
 #include "audiomix_internal.h"
@@ -349,7 +350,7 @@ bool zcsr_mix_output_supported(void) {
     return true;
 }
 
-#endif /* defined(__linux__) && !defined(__ANDROID__) */
+#endif /* ZCSR_PLATFORM_IS_LINUX */
 
 /* Keep the translation unit non-empty on platforms where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */

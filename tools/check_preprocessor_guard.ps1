@@ -49,7 +49,8 @@ $OsTokenPattern = @(
     '__unix__', '__FreeBSD__', '__HAIKU__', '_MSC_VER', '__GNUC__', '__clang__',
     '__MINGW32__', '__MINGW64__', 'ZCSR_LINUX_BACKEND_', 'ZCSR_AUDIO_BACKEND_',
     'ZCSR_HAVE_XRANDR', 'ELOOP', 'BTN_', 'AMETA_', 'MWM_', 'CLOCK_MONOTONIC',
-    '_POSIX_C_SOURCE', '_FILE_OFFSET_BITS'
+    '_POSIX_C_SOURCE', '_FILE_OFFSET_BITS', 'ZCSR_PLATFORM_IS_',
+    'ZCSR_COMPILER_IS_'
 ) -join '|'
 
 $TierTokenPattern = @(

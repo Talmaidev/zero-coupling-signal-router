@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_android.c — Android AAudio output backend.
  *
  * AAudio is loaded dynamically from libaaudio.so; the mixer produces int16
@@ -5,7 +6,7 @@
  * This TU compiles to an empty translation unit off Android (kept non-empty
  * below so MSVC /WX does not reject it).
  */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 
 #include <stdio.h>
 #include <string.h>
@@ -411,7 +412,7 @@ bool zcsr_mix_output_supported(void) {
     return true;
 }
 
-#endif /* defined(__ANDROID__) */
+#endif /* ZCSR_PLATFORM_IS_ANDROID */
 
 /* Keep the translation unit non-empty on platforms where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */

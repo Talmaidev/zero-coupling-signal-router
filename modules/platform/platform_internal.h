@@ -27,9 +27,9 @@ struct zcsr_surface {
     zcsr_focus_fn focus_cb;
     void* focus_user;
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     void* native_window;
-#elif defined(_WIN32)
+#elif ZCSR_PLATFORM_IS_WINDOWS
     void* hwnd;
     zcsr_window_mode mode;
     bool  fs_valid;
@@ -44,7 +44,7 @@ struct zcsr_surface {
     /* WM_CLOSE 只置位，由应用决定是否真退出（与 X11/Wayland 的 close_requested 对齐）。
      * 以前这里直接 ShowWindow(SW_HIDE)，应用永远看不到关闭请求，未保存确认被绕过。 */
     bool  close_requested;
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_LINUX
     /* Wayland objects — stored as void* to keep this header free of
      * <wayland-client.h>; platform_wayland.c casts to concrete types. */
     void* wl_display;     /* struct wl_display*    */
@@ -91,7 +91,7 @@ struct zcsr_surface {
     /* 按键事件环：平台泵入，input 模块泵出。 */
     struct { unsigned int keycode; int down; } x_keys[64];
     int x_key_head, x_key_tail;
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
     void* ns_window;
     void* ns_delegate;   /* retained ZCSRWindowDelegate*; released by surface destroy */
     /* NSWindowDelegate 只置位；应用决定是否退出。程序化销毁必须先置

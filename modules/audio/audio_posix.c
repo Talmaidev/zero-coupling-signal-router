@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audio_posix.c — POSIX audio leaf: pthread thread/sync primitives.
  *
  * Compiles on every non-Win32 target (Linux, Android, macOS). The Cocoa
@@ -7,7 +8,7 @@
  *
  * The portable queue/WAV/command logic lives in audio.c; this TU is the only
  * non-Windows file in the audio module that sees <pthread.h>. */
-#if !defined(_WIN32)
+#if !ZCSR_PLATFORM_IS_WINDOWS
 
 #include <pthread.h>
 #include <stdio.h>
@@ -15,7 +16,7 @@
 
 #include "audio_internal.h"
 
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
 #include "audio_cocoa.h" /* same-module C-ABI shim over the Cocoa NSSound backend */
 #endif
 
@@ -84,7 +85,7 @@ void zcsr_audio_platform_wait(zcsr_audio* a) {
 }
 
 void zcsr_audio_platform_backend_play(const char* path) {
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
     zcsr_cocoa_sound_play(path); /* NSSound, single-stream */
 #else
     (void)path; /* No dependency-free POSIX desktop audio backend. */
@@ -92,13 +93,13 @@ void zcsr_audio_platform_backend_play(const char* path) {
 }
 
 void zcsr_audio_platform_backend_stop(void) {
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
     zcsr_cocoa_sound_stop();
 #endif
 }
 
 bool zcsr_audio_platform_playback_available(void) {
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
     return true;
 #else
     return false;
@@ -106,7 +107,7 @@ bool zcsr_audio_platform_playback_available(void) {
 }
 
 void zcsr_audio_platform_report_unsupported(void) {
-#if !defined(__APPLE__)
+#if !ZCSR_PLATFORM_IS_MACOS
     static bool reported;
     if (!reported) {
         reported = true;
@@ -121,7 +122,7 @@ void zcsr_audio_platform_report_unsupported(void) {
 
 #endif /* !_WIN32 */
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 /* Keep the translation unit non-empty on Windows; MSVC C4206 is an error
  * under /WX when the guarded body is compiled out. */
 typedef int zcsr_audio_posix_unused_tu_;

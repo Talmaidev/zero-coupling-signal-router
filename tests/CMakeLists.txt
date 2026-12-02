@@ -410,6 +410,19 @@ else()
     message(STATUS "preprocessor_guard skipped: PowerShell runner not required off Windows")
 endif()
 
+# --- Platform single-source guard ---------------------------------------------
+# The only file allowed to test host platform/compiler macros is
+# include/zcsr/platform_predicates.h. This guard scans conditional directives
+# in include/ and modules/, ignores prose in comments, and rejects raw host
+# macros elsewhere. CMake script mode, so it registers on every platform.
+add_test(NAME platform_single_source_guard
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_platform_single_source.cmake)
+set_tests_properties(platform_single_source_guard PROPERTIES
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+    LABELS "guard;platform;preprocessor;fast")
+
 # --- Tier option contract guard ----------------------------------------------
 # Locks the layout/sort/persistent-ring legal value tables, the layout resolver
 # direction pair, and the root cache enumeration declarations. Pure CMake

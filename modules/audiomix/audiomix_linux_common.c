@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_linux_common.c — Linux-only worker pacing and device-card polling
  * shared by the PipeWire and ALSA backends.
  *
@@ -11,7 +12,7 @@
  *
  * This TU compiles to an empty translation unit off Linux (kept non-empty below).
  */
-#if defined(__linux__) && !defined(__ANDROID__) \
+#if ZCSR_PLATFORM_IS_LINUX \
     && (defined(ZCSR_AUDIO_BACKEND_PIPEWIRE) || defined(ZCSR_AUDIO_BACKEND_ALSA))
 
 #include <errno.h>
@@ -184,7 +185,7 @@ void zcsr_mix_backend_period_tick(zcsr_mixer* m) {
     }
 }
 
-#endif /* defined(__linux__) && !defined(__ANDROID__) */
+#endif /* ZCSR_PLATFORM_IS_LINUX */
 
 /* Keep the translation unit non-empty on platforms where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */

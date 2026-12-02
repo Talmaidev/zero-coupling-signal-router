@@ -11,6 +11,8 @@
 #ifndef ZCSR_DIAGNOSTICS_H
 #define ZCSR_DIAGNOSTICS_H
 
+#include "zcsr/platform_predicates.h"
+
 #include <stdbool.h>
 #ifdef __cplusplus
 /* C++17 has no C17 _Atomic; rate-limited macros use std::atomic instead. */
@@ -57,7 +59,7 @@ extern "C" {
  *   本仓库明确接受该扩展，并在 docs/DEVIATIONS.md 记录；其它编译器直接报错，
  *   不允许静默退化。
  */
-#if !defined(__GNUC__) && !defined(__clang__) && !defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_UNKNOWN
 #error "ZCSR diagnostics.h requires ##__VA_ARGS__ support; see docs/DEVIATIONS.md (DEV-001)"
 #endif
 

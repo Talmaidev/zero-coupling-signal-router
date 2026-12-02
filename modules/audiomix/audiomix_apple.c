@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_apple.c — macOS CoreAudio / AudioUnit output backend.
  *
  * The DefaultOutput unit pulls int16 stereo PCM from a fixed SPSC ring via its
@@ -6,7 +7,7 @@
  * worker; it never opens/closes the AudioUnit itself. This TU compiles to an
  * empty translation unit off Apple platforms (kept non-empty below).
  */
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
 
 #include <stdio.h>
 #include <string.h>
@@ -546,7 +547,7 @@ bool zcsr_mix_output_supported(void) {
     return true;
 }
 
-#endif /* defined(__APPLE__) */
+#endif /* ZCSR_PLATFORM_IS_MACOS */
 
 /* Keep the translation unit non-empty on platforms where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */

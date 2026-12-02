@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 #ifndef ZCSR_GLRENDER_GL_H
 #define ZCSR_GLRENDER_GL_H
 /* Module-private GL surface for the GL-calling translation units of modules/glrender.
@@ -33,7 +34,7 @@
 #endif
 
 /* GLSL version selection: GLES 3.0 on Android, GLSL 330 core everywhere else. */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #  define ZCSR_GL_GLSL_VERSION "#version 300 es\n"
 #  define ZCSR_GL_GLSL_FRAGMENT_PRECISION "precision highp float;\n"
 #else
@@ -43,7 +44,7 @@
 
 /* GLES 3.0 has no GL_FRAMEBUFFER_SRGB enable cap; sRGB conversion is implied
  * by the attachment format. Desktop GL needs the explicit state toggle. */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 static inline void zcsr_gl_set_framebuffer_srgb(bool enable) {
     (void)enable;
 }

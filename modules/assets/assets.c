@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 #include "zcsr/assets.h"
 #include "zcsr/image.h"
 
@@ -6,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include <android/asset_manager.h>
 static AAssetManager* g_android_asset_manager;
 #endif
@@ -14,7 +15,7 @@ static AAssetManager* g_android_asset_manager;
 static char g_asset_base[ZCSR_ASSET_PATH_CAP];
 
 bool zcsr_assets_set_android_asset_manager(void* asset_manager) {
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     g_android_asset_manager = (AAssetManager*)asset_manager;
     return g_android_asset_manager != NULL;
 #else
@@ -57,7 +58,7 @@ bool zcsr_assets_resolve(const char* relative, char* out, int cap) {
     return true;
 }
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 /* APK assets are not filesystem paths: read them through AAssetManager first.
  * The resolved path may start with "./" (default base), which is not an APK
  * asset name, so strip it before opening. */
@@ -96,7 +97,7 @@ static bool read_file_into(const char* path, unsigned char* data, size_t capacit
                            size_t* len) {
     FILE* f;
     long sz;
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     if (read_android_asset_into(path, data, capacity, len)) return true;
 #endif
     f = fopen(path, "rb");

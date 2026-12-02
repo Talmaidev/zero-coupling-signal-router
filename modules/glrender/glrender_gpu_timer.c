@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* glrender_gpu_timer.c — optional GPU elapsed-time query.
  *
  * Desktop OpenGL 3.3 exposes GL_TIME_ELAPSED in core. GLES3 does not; Android
@@ -8,7 +9,7 @@
 #include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include <string.h>
 
 #define ZCSR_GL_TIME_ELAPSED_EXT 0x88BF
@@ -151,7 +152,7 @@ bool zcsr_gl_gpu_timer_end(zcsr_gl_renderer* r) {
 
 bool zcsr_gl_gpu_timer_last_ms(zcsr_gl_renderer* r, float* out_ms) {
     GLint available = 0;
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     unsigned long long ns = 0;
 #else
     GLuint64 ns = 0;

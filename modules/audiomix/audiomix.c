@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix.c — mixer core.
  *
  * Pooled mixer state machine, command queue, WAV/streaming PCM rendering, and
@@ -16,7 +17,7 @@
 
 /* fseeko/ftello are POSIX; request the feature macros before the system
  * headers so the 64-bit offset entry points are visible on glibc/Android. */
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#if !ZCSR_PLATFORM_IS_WINDOWS && !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
 
@@ -35,7 +36,7 @@
  * 32-bit too). Windows uses the _fseeki64/_ftelli64 family; POSIX uses
  * fseeko/ftello with off_t (arm64 Android and Linux with _FILE_OFFSET_BITS=64
  * carry 64-bit offsets here). */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 typedef int64_t zcsr_off64_t;
 #define zcsr_seek64(f, off, whence) _fseeki64((f), (off), (whence))
 #define zcsr_tell64(f)              _ftelli64((f))
@@ -67,7 +68,7 @@ static bool zcsr_mix_eq(const char* a, const char* b) {
 }
 
 void zcsr_mix_sleep_period(void) {
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     Sleep(12);
 #else
     struct timespec ts;
@@ -543,7 +544,7 @@ static bool zcsr_mix_device_retry_backoff(zcsr_mixer* m) {
             return false;
         }
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
         Sleep(ZCSR_MIX_DEVICE_RETRY_STEP_MS);
 #else
         {
@@ -706,7 +707,7 @@ static void zcsr_mix_render_period(zcsr_mixer* m) {
     }
 }
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 static DWORD WINAPI zcsr_mix_thread_main(LPVOID arg)
 #else
 static void* zcsr_mix_thread_main(void* arg)
@@ -803,7 +804,7 @@ static void* zcsr_mix_thread_main(void* arg)
 
     zcsr_mix_drain_commands(m);
 
-#if !defined(__ANDROID__)
+#if !ZCSR_PLATFORM_IS_ANDROID
     /* Android closes its AAudio stream after the join in zcsr_mix_stop;
      * other backends release resources at worker exit. */
     (void)zcsr_mix_backend_close_ex_core(m);
@@ -850,7 +851,7 @@ zcsr_mixer* zcsr_mix_start(void) {
             return 0;
         }
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
         m->thread = CreateThread(0, 0, zcsr_mix_thread_main, m, 0, 0);
         m->thread_started = m->thread != 0;
 #else
@@ -885,7 +886,7 @@ void zcsr_mix_stop(zcsr_mixer* m) {
         &m->running, false, memory_order_release);
 
     if (m->thread_started) {
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
         WaitForSingleObject(m->thread, INFINITE);
         CloseHandle(m->thread);
 #else

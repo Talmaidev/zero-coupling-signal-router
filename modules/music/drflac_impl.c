@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* dr_flac implementation translation unit.
  *
  * The declarations are included from music.c; this TU compiles the decoder
@@ -8,11 +9,11 @@
 #define DR_FLAC_NO_STDIO
 #define DR_FLAC_NO_SIMD
 #undef DR_FLAC_H
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4244 4245 4267 4310 4389 4456 4457 4701 4702 4189 4505 4100)
 #endif
 #include "third_party/dr_flac.h"
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif

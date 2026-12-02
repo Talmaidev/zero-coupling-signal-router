@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 #include "zcsr/scene_io.h"
 
 #include <ctype.h>
@@ -8,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 #  define WIN32_LEAN_AND_MEAN
 #  include <windows.h>
 #endif
@@ -19,7 +20,7 @@
 static const char *const k_header_v1 = "ZCSRSCENE 1";
 static const char *const k_header_v2 = "ZCSRSCENE 2";
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 static FILE *open_utf8(const char *utf8_path, const wchar_t *mode) {
     wchar_t wide_path[1024];
     int n;
@@ -202,7 +203,7 @@ zcsr_scene_io_result zcsr_scene_io_serialize(const zcsr_scene *scene,
     return ZCSR_SCENE_IO_OK;
 }
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 static bool write_atomic_text(const char *utf8_path, const char *text, size_t size) {
     wchar_t dest_w[1024];
     wchar_t temp_w[1024];
@@ -508,7 +509,7 @@ static char *read_all_text(const char *path, size_t *out_size) {
     size_t cap = 0u;
 
     if (!path || !*path || !out_size) return NULL;
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
     f = open_utf8(path, L"rb");
 #else
     f = open_utf8(path, "rb");

@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* FFmpeg backend for the music module: AAC (ADTS), AAC-in-MP4 (M4A), Ogg Opus.
  *
  * FFmpeg types are confined to this translation unit; the public music header
@@ -20,7 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4244 4245 4267 4310 4389 4456 4457 4701 4702 4189 4505 4100)
 #endif
@@ -34,7 +35,7 @@
 #include <libavutil/rational.h>
 #include <libswresample/swresample.h>
 
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif
 
