@@ -374,7 +374,7 @@ bool zcsr_mix_backend_after_spawn(zcsr_mixer* m) {
         b->api.request_start(b->stream) != AAUDIO_OK) {
         atomic_store_explicit(
             &m->running, false, memory_order_release);
-        pthread_join(m->thread, 0);
+        zcsr_thread_join(&m->thread);
         m->thread_started = false;
         zcsr_mix_backend_close(b);
         return false;
