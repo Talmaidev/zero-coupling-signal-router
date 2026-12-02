@@ -3,6 +3,8 @@
 /* GPU rendering — the only runtime 2D renderer.
  * Desktop: OpenGL 3.3 Core. Android: OpenGL ES 3.x.
  *
+ * `Ruling N` labels in this header are defined in docs/DECISIONS.md.
+ *
  * There is no CPU/software runtime fallback and modules/render no longer
  * exists. If zcsr_gl_create fails, the caller has no renderer; use the offline
  * image module for baking, not as a fallback. Implementer: modules/glrender

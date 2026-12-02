@@ -20,6 +20,8 @@
 #include "zcsr/render_tier.h"
 #include "zcsr/instance_sort.h"
 
+/* `Ruling N` labels in this header are defined in docs/DECISIONS.md. */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
