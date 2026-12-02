@@ -43,16 +43,10 @@ ZCSR_TIER_ASSERT(sizeof(zcsr_gl_instance_plain) == 40u, plain_stride);
  * API still receives the full 168 B descriptor (culling / sort / classification
  * read it); the VBO and VAO expose only the bytes this tier compiles. */
 static inline size_t zcsr_tier_stride_bytes(void) {
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
-    return ZCSR_INSTANCE_STRIDE_POS_UV;
-#elif ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
-    return ZCSR_INSTANCE_STRIDE_COMPACT;
-#else
-    return ZCSR_INSTANCE_STRIDE_FULL;
-#endif
+    return ZCSR_GL_LAYOUT_STRIDE;
 }
 
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
 /* glVertexAttribIPointer is not carried by the vendored glad loader; resolve
  * it through the same optional-entry platform hook used for the persistent ring
  * (core GL 3.0, present in the 3.3 context this renderer targets). COMPACT
@@ -62,7 +56,7 @@ typedef void (*zcsr_pfn_vertex_attrib_i_pointer)(GLuint, GLint, GLenum, GLsizei,
 static zcsr_pfn_vertex_attrib_i_pointer z_attrib_i_pointer = NULL;
 #endif
 
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
 /* Bind one instanced attribute slot. UINT slots (the COMPACT packed record)
  * go through the integer attribute pointer so the shader reads `in uint`;
  * every other slot stays the legacy float pointer. COMPACT tier only. */
@@ -185,7 +179,7 @@ static const char* zcsr_gl_inst_fragment_source(void) {
 static unsigned int zcsr_gl_make_inst_program(void) {
     /* Unit-quad corner (per-vertex) + per-instance attributes (divisor 1). The vertex shader
      * expands the corner into the rotated quad, so the CPU only uploads instance data. */
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
     /* COMPACT 36 B: center/size/UV + one packed uint32 (rotation normalized
      * short, 8-bit alpha, reserved). Tint/recolor/ramp/glow/chroma/emiss/rim
      * slots are not compiled; the matching varyings are zeroed so the shared
@@ -296,7 +290,7 @@ static unsigned int zcsr_gl_make_inst_program(void) {
  * mode branch and the vertex stage carries no mode/amount varyings. Same visible result
  * as the general program's `if (mode < 0.5) texel * color` path. */
 static unsigned int zcsr_gl_make_inst_program_mul(void) {
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
+#if ZCSR_LAYOUT_IS_POS_UV
     /* POS_UV tier: only center / size / UV are uploaded. Tint bakes to white and
      * rotation bakes to zero; there are no loc 4/5 attributes in this tier. */
     static const char* vs =
@@ -317,7 +311,7 @@ static unsigned int zcsr_gl_make_inst_program_mul(void) {
         "  v_uv = mix(i_uv.xy, i_uv.zw, t);\n"
         "  v_color = vec4(1.0);\n"
         "}\n";
-#elif ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#elif ZCSR_LAYOUT_USES_PACKED_ATTR
     /* COMPACT tier: center / size / UV + packed rotation/alpha. The packed
      * rotation expands the corner; tint bakes to white, only alpha survives. */
     static const char* vs =
@@ -567,7 +561,7 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
 
     glGenBuffers(1, &r->inst_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, r->inst_vbo);
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
     zcsr_gl_load_proc(&z_attrib_i_pointer, sizeof(z_attrib_i_pointer),
         "glVertexAttribIPointer");
 #endif
@@ -619,7 +613,7 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
      * FULL 168 B table preserves every slot the original VAO set up. */
     attrs = zcsr_active_attrs(&attr_count);
     for (k = 0; k < attr_count; ++k) {
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
         zcsr_gl_bind_inst_attr(&attrs[k], (GLsizei)stride);
 #else
         glEnableVertexAttribArray(attrs[k].location);
@@ -641,7 +635,7 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, r->inst_ebo);
         glBindBuffer(GL_ARRAY_BUFFER, r->inst_vbo);
         for (k = 0; k < attr_count && attrs[k].location <= 5; ++k) {
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
             zcsr_gl_bind_inst_attr(&attrs[k], (GLsizei)stride);
 #else
             glEnableVertexAttribArray(attrs[k].location);
@@ -652,7 +646,7 @@ bool zcsr_gl_instanced_init(zcsr_gl_renderer* r) {
         }
     }
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_PLAIN
     /* Plain entry: own program / VAO / corner VBO / instance VBO. Separate
      * attribute slots in a separate VAO; there is no shared state with the
      * general instanced VAO. FULL / POS_UV tiers only. */
@@ -714,7 +708,7 @@ void zcsr_gl_inst_advance_frame(zcsr_gl_renderer* r) {
     if (!r) return;
     r->inst_slot = (r->inst_slot + 1u) % (unsigned int)zcsr_inst_slot_count(r);
     r->inst_frame_off = 0;
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_PLAIN
     r->plain_slot = (r->plain_slot + 1u) % (unsigned int)ZCSR_GL_INSTANCE_SLOTS;
     r->plain_frame_off = 0;
 #endif
@@ -735,7 +729,7 @@ void zcsr_gl_instanced_destroy(zcsr_gl_renderer* r) {
     if (r->inst_vao_mul) glDeleteVertexArrays(1, &r->inst_vao_mul);
     if (r->inst_program) glDeleteProgram(r->inst_program);
     if (r->inst_program_mul) glDeleteProgram(r->inst_program_mul);
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_PLAIN
     if (r->plain_vbo) glDeleteBuffers(1, &r->plain_vbo);
     if (r->plain_corner_vbo) glDeleteBuffers(1, &r->plain_corner_vbo);
     if (r->plain_vao) glDeleteVertexArrays(1, &r->plain_vao);
@@ -750,16 +744,8 @@ void zcsr_gl_instanced_destroy(zcsr_gl_renderer* r) {
 /* Active layout tier attribute table (ruling 6). The struct itself is unchanged;
  * the tier decides how many slots and what stride the VAO exposes. */
 static const zcsr_tier_attr* zcsr_active_attrs(size_t* count_out) {
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
-    *count_out = ZCSR_POS_UV_ATTR_COUNT;
-    return zcsr_pos_uv_attrs;
-#elif ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
-    *count_out = ZCSR_COMPACT_ATTR_COUNT;
-    return zcsr_compact_attrs;
-#else
-    *count_out = ZCSR_FULL_ATTR_COUNT;
-    return zcsr_full_attrs;
-#endif
+    *count_out = ZCSR_GL_LAYOUT_ATTR_COUNT;
+    return ZCSR_GL_LAYOUT_ATTRS;
 }
 
 /* ---- GL state cache mirror (instanced hot path only) -------------------------
@@ -832,7 +818,7 @@ void zcsr_gl_inst_bind_slot_attribs(zcsr_gl_renderer* r, size_t base) {
     for (k = 0; k < attr_count; ++k) {
         if (r->inst_current_mul && attrs[k].location > 5) continue;
         glEnableVertexAttribArray(attrs[k].location);
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_USES_PACKED_ATTR
         const void* off = (void*)(base + attrs[k].offset);
         if (attrs[k].type == ZCSR_ATTR_UINT) {
             if (z_attrib_i_pointer) {
@@ -851,7 +837,7 @@ void zcsr_gl_inst_bind_slot_attribs(zcsr_gl_renderer* r, size_t base) {
     }
 }
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_PLAIN
 /* Plain ring: re-point the five per-instance arrays at this batch's slot slice.
  * The plain VAO stores the corner attrib; the instance VBO base moves with the
  * in-frame byte offset, so the pointers must be rebound to `base` each batch. */
@@ -867,7 +853,7 @@ static void zcsr_gl_plain_bind_slot_attribs(zcsr_gl_renderer* r, size_t base) {
 }
 #endif
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
 /* Generic-entry upload helper (FULL / POS_UV tiers only). The COMPACT tier has
  * its own entry that gathers 36 B records directly; it never calls this
  * staging function and never converts a 168 B record. */
@@ -876,7 +862,7 @@ static void zcsr_gl_draw_instances_prepared(zcsr_gl_renderer* r, zcsr_gl_texture
     const size_t stride = zcsr_tier_stride_bytes();
     const size_t slot_count = zcsr_inst_slot_count(r);
     size_t offset;
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
+#if ZCSR_LAYOUT_IS_POS_UV
     /* Compact 32 B staging: the VBO never holds the full 168 B descriptor.
      * File-scope BSS, not part of zcsr_gl_renderer; valid only under the
      * single renderer/context contract (DEV-004). */
@@ -961,7 +947,7 @@ static void zcsr_gl_draw_instances_prepared(zcsr_gl_renderer* r, zcsr_gl_texture
 }
 #endif
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
 /* Set up the shared instanced GL state once for a sequence of texture runs.
  * Generic (FULL / POS_UV) entry only; the COMPACT entry has its own state setup. */
 static bool zcsr_gl_instanced_begin_state(zcsr_gl_renderer* r, bool multiply_only) {
@@ -997,7 +983,7 @@ void zcsr_gl_instanced_end_state(zcsr_gl_renderer* r) {
     if (r) r->st_cache_vao = 0;
 }
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
 #if ZCSR_DEBUG_VALIDATE
 /* Write-side sanitize: finite + range checks for one instance. Compiled only
  * when ZCSR_DEBUG_VALIDATE is non-zero; a Release build omits this entire block,
@@ -1155,7 +1141,7 @@ static size_t zcsr_gl_select_instances(zcsr_gl_renderer* r,
                 "DIRECT_SRGB tier: recolor/ramp/emiss/rim stage is not compiled; instance rejected (no silent recolor)");
         }
 #endif
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_POS_UV
+#if ZCSR_LAYOUT_IS_POS_UV
         /* C2: the 32 B record carries no mode/amount/tint/rotation/recolor.
          * Reject such an instance with a one-time ERROR instead of silently
          * dropping the transform or drawing a white-wrong quad. Compiled out
@@ -1566,7 +1552,7 @@ void zcsr_instance_run(const zcsr_gl_instance* sorted, size_t count, size_t run_
     *out_len = 0;
 }
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
 /* 168 B-record submission conveniences. Generic-tier only: these feed the
  * general entry chain (select / prepared / draw_run_batched), which does not
  * exist in the COMPACT tier. No symbols are produced for them there. */
@@ -1655,7 +1641,7 @@ size_t zcsr_sort_state(zcsr_gl_instance* instances, size_t count, void* temp, si
     }
 }
 
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
 size_t zcsr_gl_submit_state(zcsr_gl_renderer* r, zcsr_gl_instance* instances, size_t count,
                             void* temp, size_t temp_bytes) {
     size_t opaque;

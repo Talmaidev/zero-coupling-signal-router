@@ -19,6 +19,7 @@
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/culling.h"
 #include "zcsr/render_tier.h"
+#include "glrender_layout.h"
 #include "zcsr/instance_sort.h"
 
 /* `Ruling N` labels in this header are defined in docs/DECISIONS.md. */
@@ -57,10 +58,9 @@
 #endif
 #endif
 
-/* ---- Ruling 6: compile-time instance layout tier (assembly, not a per-frame arg) ---- */
-#ifndef ZCSR_INSTANCE_LAYOUT
-#define ZCSR_INSTANCE_LAYOUT ZCSR_LAYOUT_FULL
-#endif
+/* ---- Ruling 6: compile-time instance layout tier (assembly, not a per-frame arg).
+ * The axis itself is resolved once in glrender_layout.h; code below uses the
+ * semantic capabilities, never the ZCSR_LAYOUT_* literal. ---- */
 
 /* ---- Ruling 8: compile-time color pipeline tier (assembly, not a per-frame arg) ---- */
 #ifndef ZCSR_COLOR_TIER
@@ -303,7 +303,7 @@ struct zcsr_gl_renderer {
      * not carry this array. */
     uint8_t  inst_vis[ZCSR_CULL_BITMAP_BYTES];
     uint32_t inst_sel[ZCSR_CULL_BITMAP_CAPACITY];
-#if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
     zcsr_gl_instance inst_stage[ZCSR_GL_MAX_INSTANCES];
 #endif
     size_t   stat_inst_scanned;      /* instances seen in pass 1 */
