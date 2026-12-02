@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* video_mf.c — Windows Media Foundation backend (real demux + decode).
  *
  * Opens a media source through the MF source resolver, negotiates an RGB32
@@ -9,7 +10,7 @@
  * COM pointers are released manually; no C++/WRL types leak out of this TU.
  * This file is compiled only under _WIN32.
  */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -729,4 +730,4 @@ const zcsr_video_backend_ops zcsr_video_backend_mf = {
 /* Non-Windows: the MF backend TU is inactive; the FFmpeg backend owns the
  * dispatch. Keep this TU non-empty to avoid the empty-translation-unit warning. */
 typedef int zcsr_video_mf_backend_empty_tu;
-#endif /* defined(_WIN32) */
+#endif /* ZCSR_PLATFORM_IS_WINDOWS */

@@ -1,9 +1,10 @@
+#include "zcsr/platform_predicates.h"
 /* audio_win32.c — Win32 audio leaf: thread/sync primitives + PlaySound backend.
  *
  * Compiles only on Windows. The portable queue/WAV/command logic lives in
  * audio.c; this TU is the only one in the audio module that sees <windows.h>
  * and <mmsystem.h>. */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -93,7 +94,7 @@ void zcsr_audio_platform_report_unsupported(void) {
 
 #endif /* _WIN32 */
 
-#if !defined(_WIN32)
+#if !ZCSR_PLATFORM_IS_WINDOWS
 /* Keep the translation unit non-empty off Windows; MSVC C4206 is an error
  * under /WX when the guarded body is compiled out. */
 typedef int zcsr_audio_win32_unused_tu_;

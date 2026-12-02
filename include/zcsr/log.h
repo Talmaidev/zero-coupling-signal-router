@@ -1,6 +1,8 @@
 #ifndef ZCSR_LOG_H
 #define ZCSR_LOG_H
 
+#include "zcsr/platform_predicates.h"
+
 /*
  * ZCSR logging contract, revision 1.
  *
@@ -42,7 +44,7 @@ extern "C" {
 
 #define ZCSR_LOG_API_VERSION 1u
 
-#if defined(__GNUC__) || defined(__clang__)
+#if ZCSR_COMPILER_IS_GNU_STYLE
 #  define ZCSR_PRINTF_FORMAT(fmt_index, first_arg) \
      __attribute__((format(printf, fmt_index, first_arg)))
 #else

@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* inputext_wayland.c — real Wayland pointer + physical-keyboard text backend.
  *
  * The platform module owns the seat/surface. This file owns the child
@@ -8,7 +9,7 @@
  * Gamepad lives in inputext_linux_gamepad.c (evdev, shared with X11).
  * Zero zcsr heap; xkbcommon allocates internally.
  */
-#if defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_WAYLAND)
+#if ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_WAYLAND)
 
 #include "inputext_internal.h"
 

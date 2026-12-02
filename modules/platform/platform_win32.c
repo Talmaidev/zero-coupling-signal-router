@@ -1,5 +1,6 @@
+#include "zcsr/platform_predicates.h"
 /* platform_win32.c — Win32 platform backend. */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <math.h>

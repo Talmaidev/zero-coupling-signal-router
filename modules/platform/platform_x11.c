@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* platform_x11.c — Linux / X11 窗口后端。
  *
  * 编译门槛：CMake 选 X11 后端时定义 ZCSR_LINUX_BACKEND_X11；Wayland 构建里
@@ -15,7 +16,7 @@
  *     不改物理分辨率 —— 与引擎契约"window mode 不改变输出模式"一致。
  */
 
-#if defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11)
+#if ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11)
 
 #include "platform_internal.h"
 
@@ -808,8 +809,8 @@ bool zcsr_surface_attach_native(zcsr_surface* s, void* native_window) {
 }
 void zcsr_surface_detach_native(zcsr_surface* s) { (void)s; }
 
-#endif /* defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11) */
+#endif /* ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11) */
 
-#if !(defined(__linux__) && !defined(__ANDROID__) && defined(ZCSR_LINUX_BACKEND_X11))
+#if !(ZCSR_PLATFORM_IS_LINUX && defined(ZCSR_LINUX_BACKEND_X11))
 typedef int zcsr_platform_x11_unused_tu_;
 #endif

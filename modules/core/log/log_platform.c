@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /*
  * The single platform leaf for the logging subsystem.
  *
@@ -11,7 +12,7 @@
 
 #include <string.h>
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
@@ -392,11 +393,11 @@ void zcsr_log_once(zcsr_log_once_state* once, void (*fn)(void))
 #include <time.h>
 #include <unistd.h>
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #  include <android/log.h>
 #endif
 
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
 #  include <os/log.h>
 #endif
 
@@ -410,7 +411,7 @@ uint64_t zcsr_log_os_now_ns(void)
         return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
     }
 #endif
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
         return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
     }
@@ -432,7 +433,7 @@ uint64_t zcsr_log_os_thread_id(void)
 
 /* ----------------------------------------------------------------- write */
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 static int android_priority(zcsr_log_level level)
 {
     switch (level) {
@@ -460,7 +461,7 @@ size_t zcsr_log_os_write(zcsr_log_fd fd,
         len = ZCSR_LOG_MESSAGE_MAX;
     }
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     {
         char copy[ZCSR_LOG_MESSAGE_MAX + 1];
         size_t copy_len = len;
@@ -473,7 +474,7 @@ size_t zcsr_log_os_write(zcsr_log_fd fd,
         __android_log_write(android_priority(level), "zcsr", copy);
         return len;
     }
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
     {
         os_log_type_t type;
         switch (level) {
@@ -558,7 +559,7 @@ bool zcsr_log_os_file_sync(zcsr_log_os_file file)
     if (fd < 0) {
         return false;
     }
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
     return fsync(fd) == 0;
 #else
     return fsync(fd) == 0;

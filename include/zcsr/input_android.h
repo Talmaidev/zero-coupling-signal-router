@@ -1,9 +1,11 @@
 #ifndef ZCSR_INPUT_ANDROID_H
 #define ZCSR_INPUT_ANDROID_H
+
+#include "zcsr/platform_predicates.h"
 /* Android NativeActivity key-event bridge for the common zcsr_input queue.
  * Text remains in input_ext (android.view.KeyEvent Unicode); this header only
  * feeds key down/up state, so Android is not a no-op input backend. */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
 #include <android/input.h>
 #include "input.h"
 

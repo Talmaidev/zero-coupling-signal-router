@@ -1,6 +1,8 @@
 #ifndef ZCSR_INPUT_EXT_ANDROID_H
 #define ZCSR_INPUT_EXT_ANDROID_H
-#if !defined(__ANDROID__)
+
+#include "zcsr/platform_predicates.h"
+#if !ZCSR_PLATFORM_IS_ANDROID
 #error "zcsr/input_ext_android.h is Android-only"
 #endif
 #include <android/input.h>

@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* video_internal.h — video backend dispatch table (not part of the public contract).
  *
  * Each platform backend defines one static const zcsr_video_backend_ops and
@@ -44,7 +45,7 @@ typedef struct zcsr_video_backend_ops {
  * an honest all-false backend that reports UNSUPPORTED on every open. */
 extern const zcsr_video_backend_ops zcsr_video_backend_ff;
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 /* Media Foundation backend, Windows only. */
 extern const zcsr_video_backend_ops zcsr_video_backend_mf;
 #endif

@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* zcsr video module — facade over the platform video backends.
  *
  * This TU owns the opaque handle, argument validation, frame-buffer sizing,
@@ -30,7 +31,7 @@ struct zcsr_video {
 
 /* ---- ordered backend candidates ---- */
 
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 static const zcsr_video_backend_ops* const zcsr_video_candidates[] = {
     &zcsr_video_backend_mf,
     &zcsr_video_backend_ff,

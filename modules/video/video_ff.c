@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* video_ff.c — FFmpeg backend: avformat demux + avcodec decode + swscale RGBA8.
  *
  * Compiled on every host that links the FFmpeg prebuilt. When
@@ -21,7 +22,7 @@
 
 #define __STDC_CONSTANT_MACROS
 
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4828 4201 4100 4204 4221 4244 4267)
 #endif
@@ -32,7 +33,7 @@
 #include <libavutil/frame.h>
 #include <libavutil/pixfmt.h>
 
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif
 

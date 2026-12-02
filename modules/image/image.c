@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* Engine-ext - image module.
  * Renderer-agnostic decode and offline CPU image processing. Includes only shared contracts
  * plus the vendored stb_image implementation. Output pixels are caller-owned; backend scratch
@@ -74,20 +75,20 @@ static void* zcsr_image_realloc_sized(void* ptr, size_t old_size, size_t new_siz
 #define STBI_REALLOC_SIZED(p, oldsz, newsz) zcsr_image_realloc_sized((p), (oldsz), (newsz))
 #define STBI_FREE(p) zcsr_image_free(p)
 #define STB_IMAGE_IMPLEMENTATION
-#if defined(__GNUC__)
+#if ZCSR_COMPILER_IS_GNU_STYLE
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(push)
 #pragma warning(disable: 4244 4267 4189 4389)
 #endif
 #include "../../third_party/stb_image.h"
-#if defined(_MSC_VER)
+#if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
 #endif
-#if defined(__GNUC__)
+#if ZCSR_COMPILER_IS_GNU_STYLE
 #pragma GCC diagnostic pop
 #endif
 

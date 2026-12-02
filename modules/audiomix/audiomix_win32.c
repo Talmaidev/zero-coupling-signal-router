@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* audiomix_win32.c — Windows WASAPI output backend with waveOut fallback.
  *
  * WASAPI (event-driven, shared mode) is the primary path; when Activate
@@ -7,7 +8,7 @@
  * the mixer worker owns every stream rebuild. This TU compiles to an empty
  * translation unit off Windows (kept non-empty below).
  */
-#if defined(_WIN32)
+#if ZCSR_PLATFORM_IS_WINDOWS
 
 #include <stdio.h>
 #include <string.h>
@@ -1333,7 +1334,7 @@ bool zcsr_mix_output_supported(void) {
     return true;
 }
 
-#endif /* defined(_WIN32) */
+#endif /* ZCSR_PLATFORM_IS_WINDOWS */
 
 /* Keep the translation unit non-empty on platforms where this backend is
  * compiled out; MSVC C4206 is an error under /WX. */

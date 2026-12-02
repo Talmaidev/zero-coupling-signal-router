@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* glrender_caps.c — runtime GL capability gate.
  *
  * Probed once while the context is current. This is deliberately a real FBO
@@ -74,7 +75,7 @@ static bool zcsr_gl_has_extension(const char* name) {
     GLint i;
     if (!name) return false;
 
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     /* GLES keeps the legacy GL_EXTENSIONS string query valid. */
     {
         const char* exts;
@@ -99,7 +100,7 @@ static bool zcsr_gl_has_extension(const char* name) {
      * Resolve the entry through the platform loader once, current context. */
     if (!stringi_resolved) {
         stringi_resolved = 1;
-#if defined(__APPLE__)
+#if ZCSR_PLATFORM_IS_MACOS
         get_stringi = glGetStringi;
 #else
         zcsr_gl_load_proc(&get_stringi, sizeof(get_stringi), "glGetStringi");
@@ -180,7 +181,7 @@ void zcsr_gl_detect_capabilities(zcsr_gl_renderer* r) {
     r->cap_core_33 = (major >= 4) || (major == 3 && minor >= 3);
     r->cap_gles3 = (major >= 3) &&
                    (version != NULL && strstr(version, "OpenGL ES") != NULL);
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     r->cap_gles3 = (major >= 3);
 #endif
 
@@ -200,7 +201,7 @@ void zcsr_gl_detect_capabilities(zcsr_gl_renderer* r) {
         s_cap_max_texture_size = (int)tex_size;
         s_cap_max_msaa_samples = (int)msaa;
     }
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     s_cap_gpu_timer = zcsr_gl_has_extension("GL_EXT_disjoint_timer_query");
     s_cap_base_instance = zcsr_gl_has_extension("GL_EXT_base_instance");
     s_cap_indirect = zcsr_gl_has_extension("GL_EXT_draw_indirect");

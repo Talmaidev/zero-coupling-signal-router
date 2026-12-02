@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 #ifndef ZCSR_GLRENDER_INTERNAL_H
 #define ZCSR_GLRENDER_INTERNAL_H
 /* Module-private shared C contract for the GL renderer. This is NOT a public contract — it is
@@ -49,7 +50,7 @@
 #endif
 
 #ifndef ZCSR_UNLIKELY
-#if defined(__GNUC__) || defined(__clang__)
+#if ZCSR_COMPILER_IS_GNU_STYLE
 #define ZCSR_UNLIKELY(cond) __builtin_expect(!!(cond), 0)
 #else
 #define ZCSR_UNLIKELY(cond) (!!(cond))
@@ -453,12 +454,12 @@ struct zcsr_gl_renderer {
      * GLX / Wayland / Cocoa types appear only inside the matching platform leaf,
      * which casts back on store/load. This header never names a platform handle
      * type and includes no platform header. */
-#if defined(__ANDROID__)
+#if ZCSR_PLATFORM_IS_ANDROID
     void* display;        /* EGLDisplay  */
     void* egl_surface;    /* EGLSurface  */
     void* ctx;            /* EGLContext  */
     bool  egl_initialized;
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif ZCSR_PLATFORM_IS_LINUX
 #  if defined(ZCSR_LINUX_BACKEND_X11)
     /* X11/GLX：Display* 与 XID 以 void* / 整数保存，后端文件负责一致性。 */
     void*         glx_display;   /* Display*       */
@@ -472,11 +473,11 @@ struct zcsr_gl_renderer {
     void* egl_context;    /* EGLContext            */
     void* egl_window;     /* struct wl_egl_window* */
 #  endif
-#elif defined(_WIN32)
+#elif ZCSR_PLATFORM_IS_WINDOWS
     void* hwnd;           /* HWND   */
     void* hdc;            /* HDC    */
     void* ctx;            /* HGLRC  */
-#elif defined(__APPLE__)
+#elif ZCSR_PLATFORM_IS_MACOS
     /* NSOpenGLContext*, retained across the C/ObjC boundary with bridge casts in glrender_cocoa.m
      * (__bridge_retained on store, __bridge_transfer on release). Stored as void* so this header
      * and the pure-C translation units never need ObjC syntax. */
