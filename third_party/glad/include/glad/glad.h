@@ -278,6 +278,16 @@ typedef void (GLAPIENTRY *PFNGLGETQUERYOBJECTUI64VPROC)(GLuint id, GLenum pname,
 #endif
 #endif /* !__APPLE__ */
 
+#if defined(__APPLE__)
+/* Apple's gl3.h supplies the standard PFNGL* names, but the two names below
+ * are this loader's aliases for renderbuffer storage/resolve and must be
+ * declared here as well. */
+typedef void (GLAPIENTRY *PFNGLRENDERBUFFERSTORAGEMULTISAMPLESCENIC)(GLenum target, GLsizei samples,
+                                                                   GLenum internalformat,
+                                                                   GLsizei width, GLsizei height);
+typedef void (GLAPIENTRY *PFNGLDELETEBUFFERSPROC_RB)(GLsizei n, const GLuint* renderbuffers);
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
