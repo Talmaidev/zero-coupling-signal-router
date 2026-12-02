@@ -7,7 +7,10 @@
 /* 平台后端函数指针类型 */
 typedef zcsr_file_result_t (*pfn_stat)(const char* native_path, zcsr_file_stat_t* out_stat);
 typedef zcsr_file_result_t (*pfn_dir_open)(const char* native_path, void** out_dir);
-typedef zcsr_file_result_t (*pfn_dir_next)(void* dir, zcsr_dir_entry_t* out_entry, char* name_buf, size_t name_cap);
+/* The directory handle owns its own entry-name buffer; out_entry->name points
+ * into that per-handle storage, so interleaved iteration on two open handles
+ * cannot overwrite each other. */
+typedef zcsr_file_result_t (*pfn_dir_next)(void* dir, zcsr_dir_entry_t* out_entry);
 typedef zcsr_file_result_t (*pfn_dir_close)(void* dir);
 typedef zcsr_file_result_t (*pfn_mkdir)(const char* native_path);
 typedef zcsr_file_result_t (*pfn_open_read)(const char* native_path, void** out_file);

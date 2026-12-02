@@ -90,15 +90,16 @@ endfunction()
 zcsr_add_engine_test(atlas test_atlas.c)
 zcsr_add_engine_test(audio test_audio.c)
 zcsr_add_engine_test(audiomix test_audiomix.c)
+zcsr_add_engine_test(comprehensive_regression test_comprehensive_regression.c)
 # Audio module tests are fast contracts, not hardware soak tests: hard 3s cap.
-set_tests_properties(audio audiomix PROPERTIES
+set_tests_properties(audio audiomix comprehensive_regression PROPERTIES
     TIMEOUT 3
     LABELS "module;audio;fast"
     RESOURCE_LOCK zcsr_audio_device)
 # libpipewire keeps process-global allocations alive past pw_deinit(); LSan
 # attributes them to <unknown module>. Keep ASan/UBSan on, opt out of LSan so
 # the audio backend test does not report third-party state as a zcsr leak.
-set_tests_properties(audiomix PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+set_tests_properties(audiomix comprehensive_regression PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 zcsr_add_engine_test(culling test_culling.c)
 zcsr_add_engine_test(font test_font.c)
 

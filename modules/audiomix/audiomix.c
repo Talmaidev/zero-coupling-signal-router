@@ -14,14 +14,37 @@
  * state machine and cannot move to a leaf without changing startup ordering.
  */
 
+/* fseeko/ftello are POSIX; request the feature macros before the system
+ * headers so the 64-bit offset entry points are visible on glibc/Android. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#  define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 
 #include "zcsr/audio_mix.h"
 #include "zcsr/diagnostics.h"
 #include "audiomix_internal.h"
+
+/* 64-bit file offset / seek wrappers: the WAV parser must not accumulate chunk
+ * positions in a 32-bit long (Windows long is 32-bit; 32-bit POSIX off_t is
+ * 32-bit too). Windows uses the _fseeki64/_ftelli64 family; POSIX uses
+ * fseeko/ftello with off_t (arm64 Android and Linux with _FILE_OFFSET_BITS=64
+ * carry 64-bit offsets here). */
+#if defined(_WIN32)
+typedef int64_t zcsr_off64_t;
+#define zcsr_seek64(f, off, whence) _fseeki64((f), (off), (whence))
+#define zcsr_tell64(f)              _ftelli64((f))
+#else
+#include <sys/types.h>
+typedef off_t zcsr_off64_t;
+#define zcsr_seek64(f, off, whence) fseeko((f), (off), (whence))
+#define zcsr_tell64(f)              ftello((f))
+#endif
 
 static zcsr_mixer g_mix_pool[ZCSR_MIX_POOL];
 /* Module-owned active mixer for signal slots. Written by zcsr_mix_start /
@@ -134,7 +157,12 @@ static bool zcsr_mix_chunk_eq(const unsigned char id[4], const char* lit) {
            id[2] == (unsigned char)lit[2] && id[3] == (unsigned char)lit[3];
 }
 
-static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint32_t* data_size, long* data_at) {
+/* WAV container scan. Positions use the 64-bit zcsr_tell64/zcsr_seek64
+ * wrappers so chunk walking does not overflow a 32-bit long past 2GiB.
+ * Residual boundary: chunk sizes are still the 32-bit RIFF32 field; RIFF64
+ * containers and a data chunk larger than 4GiB are not parsed. Decoded PCM
+ * is additionally capped by the fixed sample pool (ZCSR_MIX_SAMPLE_FRAMES). */
+static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint32_t* data_size, int64_t* data_at) {
     unsigned char riff[4];
     unsigned char wave[4];
     uint32_t riff_size;
@@ -153,10 +181,11 @@ static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint
     for (;;) {
         unsigned char chunk[4];
         uint32_t size;
-        long payload;
+        zcsr_off64_t payload;
+        zcsr_off64_t next;
         if (!zcsr_mix_read_exact(f, chunk, sizeof chunk)) break;
         if (!zcsr_mix_read_u32(f, &size)) return false;
-        payload = ftell(f);
+        payload = zcsr_tell64(f);
         if (payload < 0) return false;
         if (zcsr_mix_chunk_eq(chunk, "fmt ")) {
             uint32_t byte_rate;
@@ -171,10 +200,12 @@ static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint
             saw_fmt = true;
         } else if (zcsr_mix_chunk_eq(chunk, "data")) {
             *data_size = size;
-            *data_at = payload;
+            *data_at = (int64_t)payload;
             saw_data = true;
         }
-        if (fseek(f, payload + (long)size + (long)(size & 1U), SEEK_SET) != 0) return false;
+        next = payload + (zcsr_off64_t)size + (zcsr_off64_t)(size & 1U);
+        if (next < payload) return false; /* offset overflow */
+        if (zcsr_seek64(f, next, SEEK_SET) != 0) return false;
     }
     if (!saw_fmt) {
         ZCSR_LOG_ERROR("audiomix", "parse_wav: missing fmt chunk");
@@ -216,7 +247,7 @@ static bool zcsr_mix_load_wav(zcsr_mixer* m, zcsr_mix_sound* s, const char* path
     uint16_t channels = 0;
     uint32_t rate = 0;
     uint32_t data_size = 0;
-    long data_at = 0;
+    int64_t data_at = 0;
     uint32_t frames;
     uint32_t offset;
     if (!m || !s || !path) return false;
@@ -242,7 +273,7 @@ static bool zcsr_mix_load_wav(zcsr_mixer* m, zcsr_mix_sound* s, const char* path
         fclose(f);
         return false;
     }
-    if (fseek(f, data_at, SEEK_SET) != 0) {
+    if (zcsr_seek64(f, data_at, SEEK_SET) != 0) {
         ZCSR_LOG_ERROR("audiomix", "load_wav: '%s': seek to data chunk failed", path);
         fclose(f);
         return false;
@@ -535,15 +566,39 @@ static int16_t zcsr_mix_clamp(int v) {
     return (int16_t)v;
 }
 
-/* Release any streaming reservation on a channel stopped by command. Stop
- * applies to stream channels too: afterwards the channel must keep no stream
- * ownership, so no FREE-but-is_stream residual state remains. */
+/* Q8 fixed-point volume quantizer. Non-finite (NaN/Inf) out of range values
+ * would make the `(int)(gain * 256.0f + 0.5f)` conversion undefined; this is
+ * the last-line guard below the entry-point rejection, so the render hot path
+ * never quantizes a non-finite gain even if a future caller bypasses the entry
+ * checks. Finite out-of-range values are clamped to [0, 1]. */
+static int32_t zcsr_mix_vol_to_q8(float v) {
+    if (!isfinite(v)) v = 0.0f;
+    if (v < 0.0f) v = 0.0f;
+    if (v > 1.0f) v = 1.0f;
+    return (int32_t)(v * 256.0f + 0.5f);
+}
+
+/* Full release of a stream reservation. This is the ONLY place stream
+ * ownership (is_stream / reservation / pause / ring read/write position) is
+ * dropped; it runs from zcsr_mix_stream_detach(), after the stream producer
+ * thread has been joined. Stop paths must NOT call it: stopping only silences
+ * the channel and keeps the stream ownership intact, so a stopped stream
+ * channel cannot be reused by zcsr_mix_attach_stream until detach releases it. */
 static void zcsr_mix_release_stream(zcsr_mix_channel* ch) {
     atomic_store_explicit(&ch->is_stream, false, memory_order_release);
     atomic_store_explicit(&ch->stream_reserved, false, memory_order_release);
     atomic_store_explicit(&ch->stream_paused, false, memory_order_release);
     atomic_store_explicit(&ch->stream_read, 0u, memory_order_release);
     atomic_store_explicit(&ch->stream_write, 0u, memory_order_release);
+}
+
+/* Stop sounding only: move the channel to FREE without touching stream
+ * ownership. For a stream channel the is_stream flag and the stream
+ * read/write position are preserved; the channel stays off-limits to
+ * zcsr_mix_attach_stream until zcsr_mix_stream_detach() releases it after the
+ * producer has joined. */
+static void zcsr_mix_stop_sounding(zcsr_mix_channel* ch) {
+    atomic_store_explicit(&ch->state, ZCSR_MIX_CH_FREE, memory_order_release);
 }
 
 static void zcsr_mix_apply_cmd(zcsr_mixer* m, const zcsr_mix_cmd* cmd) {
@@ -553,22 +608,20 @@ static void zcsr_mix_apply_cmd(zcsr_mixer* m, const zcsr_mix_cmd* cmd) {
         ch->sound = cmd->sound;
         ch->frame = 0;
         ch->volume = cmd->volume;
-        ch->volume_q8 = (int32_t)(cmd->volume * 256.0f + 0.5f);  /* Q8 fixed-point for render hot path */
+        ch->volume_q8 = zcsr_mix_vol_to_q8(cmd->volume);  /* Q8 fixed-point for render hot path */
         ch->bus = cmd->bus;
         ch->loop = cmd->loop;
         atomic_store_explicit(&ch->state, ZCSR_MIX_CH_ACTIVE, memory_order_release);
     } else if (cmd->type == ZCSR_MIX_CMD_STOP_CHANNEL && cmd->channel >= 0 && cmd->channel < ZCSR_MIX_CHANNELS) {
         zcsr_mix_channel* ch = &m->channels[cmd->channel];
-        zcsr_mix_release_stream(ch);
-        atomic_store_explicit(&ch->state, ZCSR_MIX_CH_FREE, memory_order_release);
+        zcsr_mix_stop_sounding(ch);
         zcsr_mix_finished_push(m, cmd->channel);
     } else if (cmd->type == ZCSR_MIX_CMD_STOP_ID) {
         for (int i = 0; i < ZCSR_MIX_CHANNELS; ++i) {
             int state = atomic_load_explicit(&m->channels[i].state, memory_order_acquire);
             int sound = m->channels[i].sound;
             if (state == ZCSR_MIX_CH_ACTIVE && sound >= 0 && zcsr_mix_eq(m->sounds[sound].id, cmd->id)) {
-                zcsr_mix_release_stream(&m->channels[i]);
-                atomic_store_explicit(&m->channels[i].state, ZCSR_MIX_CH_FREE, memory_order_release);
+                zcsr_mix_stop_sounding(&m->channels[i]);
                 zcsr_mix_finished_push(m, i);
             }
         }
@@ -894,15 +947,15 @@ bool zcsr_mix_register_wav(zcsr_mixer* m, const char* id, const char* wav_path) 
 }
 
 bool zcsr_mix_set_master_gain(zcsr_mixer* m, float gain) {
-    if (!m || gain < 0.0f || gain > 1.0f) return false;
-    atomic_store_explicit(&m->master_gain_q8, (int)(gain * 256.0f + 0.5f), memory_order_release);
+    if (!m || !isfinite(gain) || gain < 0.0f || gain > 1.0f) return false;
+    atomic_store_explicit(&m->master_gain_q8, zcsr_mix_vol_to_q8(gain), memory_order_release);
     return true;
 }
 
 bool zcsr_mix_set_bus_gain(zcsr_mixer* m, int bus, float gain) {
     if (!m || bus < 0 || bus >= ZCSR_MIX_BUS_COUNT) return false;
-    if (gain < 0.0f || gain > 1.0f) return false;
-    atomic_store_explicit(&m->bus_gain_q8[bus], (int)(gain * 256.0f + 0.5f), memory_order_release);
+    if (!isfinite(gain) || gain < 0.0f || gain > 1.0f) return false;
+    atomic_store_explicit(&m->bus_gain_q8[bus], zcsr_mix_vol_to_q8(gain), memory_order_release);
     return true;
 }
 
@@ -914,6 +967,9 @@ int zcsr_mix_play_ex(zcsr_mixer* m, const char* id, float volume, bool loop, int
     int sound = zcsr_mix_find_sound(m, id);
     zcsr_mix_cmd cmd;
     if (!m || sound < 0) return -1;
+    /* Reject non-finite volume up front: NaN/Inf must not reach the Q8
+     * quantization, and must not leave any channel state touched. */
+    if (!isfinite(volume)) return -1;
     if (volume < 0.0f) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
     if (bus < 0 || bus >= ZCSR_MIX_BUS_COUNT) bus = ZCSR_MIX_BUS_SFX;
@@ -931,11 +987,11 @@ int zcsr_mix_play_ex(zcsr_mixer* m, const char* id, float volume, bool loop, int
     return -1;
 }
 
-void zcsr_mix_stop_channel(zcsr_mixer* m, int channel) {
+bool zcsr_mix_stop_channel(zcsr_mixer* m, int channel) {
     zcsr_mix_cmd cmd;
-    if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS) return;
+    if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS) return false;
     cmd = (zcsr_mix_cmd){ ZCSR_MIX_CMD_STOP_CHANNEL, channel, -1, 0.0f, false, ZCSR_MIX_BUS_SFX, { 0 } };
-    (void)zcsr_mix_ring_push(m, &cmd);
+    return zcsr_mix_ring_push(m, &cmd);
 }
 
 bool zcsr_mix_slot_play(const char* payload) {
@@ -976,19 +1032,10 @@ int zcsr_mix_attach_stream(zcsr_mixer* m) {
     for (c = 0; c < ZCSR_MIX_CHANNELS; ++c) {
         zcsr_mix_channel* ch = &m->channels[c];
         int expected = ZCSR_MIX_CH_FREE;
-        if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) {
-            /* Self-heal: a FREE channel must not retain stream ownership. If the
-             * state is FREE but a residual is_stream flag survived, clear the
-             * stream fields before the CAS instead of skipping the channel
-             * forever. A non-FREE is_stream channel is an active/reserved
-             * stream and stays reserved. */
-            if (atomic_load_explicit(&ch->state, memory_order_acquire) != ZCSR_MIX_CH_FREE) continue;
-            atomic_store_explicit(&ch->is_stream, false, memory_order_release);
-            atomic_store_explicit(&ch->stream_reserved, false, memory_order_release);
-            atomic_store_explicit(&ch->stream_paused, false, memory_order_release);
-            atomic_store_explicit(&ch->stream_read, 0u, memory_order_release);
-            atomic_store_explicit(&ch->stream_write, 0u, memory_order_release);
-        }
+        /* A channel that still holds stream ownership (including one stopped
+         * but not yet detached) stays reserved for its stream; only detach can
+         * release it after the producer has joined. Never reuse it here. */
+        if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) continue;
         if (!atomic_compare_exchange_strong_explicit(&ch->state, &expected, ZCSR_MIX_CH_RESERVED,
                                                       memory_order_acq_rel, memory_order_acquire))
             continue;
@@ -1013,6 +1060,12 @@ size_t zcsr_mix_feed_stream(zcsr_mixer* m, int channel,
     ch = &m->channels[channel];
     if (!atomic_load_explicit(&ch->is_stream, memory_order_acquire)) return 0;
     if (!atomic_load_explicit(&ch->stream_reserved, memory_order_acquire)) return 0;
+    /* Hardening gate: a channel that has been stopped (state FREE) but still
+     * holds stream ownership must not accept new PCM. This does NOT replace
+     * the producer-join contract: the producer thread itself must still stop
+     * and be joined before zcsr_mix_stream_detach(); this gate only refuses
+     * writes into a parked channel and is not a quiesce/epoch synchronization. */
+    if (atomic_load_explicit(&ch->state, memory_order_acquire) != ZCSR_MIX_CH_ACTIVE) return 0;
     w = atomic_load_explicit(&ch->stream_write, memory_order_relaxed);
     r = atomic_load_explicit(&ch->stream_read, memory_order_acquire);
     space = ZCSR_MIX_STREAM_FRAMES - (w - r);
@@ -1031,10 +1084,10 @@ bool zcsr_mix_stream_set_volume(zcsr_mixer* m, int channel, float volume) {
     if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS) return false;
     ch = &m->channels[channel];
     if (!atomic_load_explicit(&ch->is_stream, memory_order_acquire)) return false;
-    if (volume < 0.0f) volume = 0.0f;
-    if (volume > 1.0f) volume = 1.0f;
+    /* Non-finite volume is rejected without touching the stored Q8 gain. */
+    if (!isfinite(volume)) return false;
     atomic_store_explicit(&ch->stream_volume_q8,
-                           (unsigned int)(int)(volume * 256.0f + 0.5f),
+                           (unsigned int)zcsr_mix_vol_to_q8(volume),
                            memory_order_release);
     return true;
 }
@@ -1072,9 +1125,9 @@ bool zcsr_mix_stream_detach(zcsr_mixer* m, int channel) {
     if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS) return false;
     ch = &m->channels[channel];
     if (!atomic_load_explicit(&ch->is_stream, memory_order_acquire)) return false;
-    atomic_store_explicit(&ch->is_stream, false, memory_order_release);
-    atomic_store_explicit(&ch->stream_reserved, false, memory_order_release);
-    atomic_store_explicit(&ch->stream_paused, false, memory_order_release);
+    /* Only detach releases stream ownership; the caller must already have
+     * joined the stream producer thread. */
+    zcsr_mix_release_stream(ch);
     atomic_store_explicit(&ch->state, ZCSR_MIX_CH_FREE, memory_order_release);
     ch->sound = -1;
     return true;
