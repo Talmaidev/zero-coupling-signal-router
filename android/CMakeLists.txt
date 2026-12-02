@@ -1,4 +1,24 @@
 cmake_minimum_required(VERSION 3.22)
+
+# Hard guard: this standalone Android project must not write its build tree
+# into the repository. The root CMakeLists.txt guard does not cover `-S android`.
+# Run before project() so an in-tree configure fails before compiler probing.
+if(CMAKE_BINARY_DIR)
+    get_filename_component(_zcsr_android_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+    file(TO_CMAKE_PATH "${_zcsr_android_repo_root}" _zcsr_android_repo_root)
+    file(TO_CMAKE_PATH "${CMAKE_BINARY_DIR}" _zcsr_android_bin)
+    if(WIN32)
+        string(TOLOWER "${_zcsr_android_repo_root}" _zcsr_android_repo_root)
+        string(TOLOWER "${_zcsr_android_bin}" _zcsr_android_bin)
+    endif()
+    string(FIND "${_zcsr_android_bin}" "${_zcsr_android_repo_root}/" _zcsr_android_in_tree)
+    if(_zcsr_android_bin STREQUAL _zcsr_android_repo_root OR _zcsr_android_in_tree EQUAL 0)
+        message(FATAL_ERROR
+            "Android build tree must live outside the repository. "
+            "Use -B <out-of-tree>/android-arm64; see android/README.md.")
+    endif()
+endif()
+
 project(zcsr_phase0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 17)
