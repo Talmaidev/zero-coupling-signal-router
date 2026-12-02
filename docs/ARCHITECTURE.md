@@ -6,6 +6,29 @@ This repository is the engine layer. It contains independently built module libr
 
 UIM, the runtime shell, the editor and the 2.5D tools are separate repositories. They consume engine targets through CMake; the engine does not include their sources or know their product types.
 
+## Process ownership and build links
+
+Ownership (process lifetime):
+
+```text
+runtime host
+  ├── editor workspace   hosted module
+  └── game module        hosted module
+```
+
+Build links (compile-time dependencies, not lifecycle):
+
+```text
+editor workspace ──links──> engine static libraries + contract headers
+editor workspace ──links──> UIM
+game module      ──links──> engine static libraries + contract headers
+runtime host     ──links──> selected engine targets (surface/render bridge)
+```
+
+Hosted means lifetime is driven by the host; linked means a compile-time
+dependency with no shared lifecycle. The engine does not link any product
+repository.
+
 ## Projection spaces and ownership
 
 A **projection space** is not a camera parameter and not a renderer. It is a

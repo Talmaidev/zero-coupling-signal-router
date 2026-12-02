@@ -1,6 +1,6 @@
 # ZCSR
 
-ZCSR 是一个 C17 **2.5D-first engine library with explicit projection-space contracts**：static libraries + contract headers。它不是可运行的游戏，也不持有 window。2D/2.5D 是当前默认已接通的渲染空间；3D orthographic 提供 camera math，并接入 `scene_render` 的 projected-quad path；perspective 只提供 CPU point/billboard 投影，不是 perspective scene。完整状态见 `docs/SPACE_CONTRACT.md`。
+ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。它提供四种投影：2D 正交、2.5D height-shear、3D 正交和透视。2D/2.5D 有已接通的 GPU 路径；3D 正交提供 CPU 数学与 projected-quad 路径；透视当前只有 CPU 点/公告板投影。游戏逻辑、可见性策略、批分组不在内核内，由调用方决定。完整状态见 `docs/SPACE_CONTRACT.md`。
 
 ## Layers
 
@@ -44,20 +44,23 @@ ZCSR 是一个 C17 **2.5D-first engine library with explicit projection-space co
 
 ## Modules
 
-```
-runtime host
-  ├── editor workspace
-  ├── game module
-  └── engine (include/zcsr + static libs)
-        core / signal / hsm / platform
-        glrender / sprite / culling / instance_sort / atlas / font / image / color_pipeline
-        light2d / light2d_environment / camera / camera3d / scene_camera
-        scene / scene_io / scene_render / scene_submit
-        audio / audiomix / music / video / input / inputext / assets / resource / file_service
-        collision / save / ui / viewport
+Ownership (process):
+
+```text
+runtime host  owns one OS window / surface / input pump / main loop
+  ├── editor workspace   hosted module
+  └── game module        hosted module
 ```
 
-`modules/` 下的 target 独立编译；module 集合以顶层 `CMakeLists.txt` 的 `zcsr_module()` 为准。module 之间不 include 对方 source。组合发生在 product 层。
+Build link (not ownership):
+
+```text
+editor workspace / game module / runtime host
+  └── link selected engine targets
+        engine: include/zcsr contract headers + static libraries
+```
+
+托管表示生命周期由 host 调用；链接表示编译期依赖，不共享生命周期。`modules/` 下的 target 独立编译；module 集合以顶层 `CMakeLists.txt` 的 `zcsr_module()` 为准。module 之间不 include 对方 source，组合发生在 product 层。
 
 | group | modules |
 |---|---|
@@ -521,6 +524,7 @@ Benchmark coverage：
 | file | content |
 |---|---|
 | `docs/ARCHITECTURE.md` | zero-heap policy target（含已知违约）、zero-coupling、platform / audio / input backend 与 thread model |
+| `docs/DECISIONS.md` | glrender comments 中 `Ruling N` 标签的约束定义 |
 | `docs/API_REFERENCE.md` | contract header index 与 API rules |
 | `docs/MEMORY_OWNERSHIP.md` | normative allocation / release table for public APIs; known violations |
 | `docs/RELEASE_POLICY.md` | internal test tree: no version bump, no tag, no release re-cut |

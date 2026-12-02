@@ -57,12 +57,12 @@ static void* zcsr_image_realloc_sized(void* ptr, size_t old_size, size_t new_siz
 }
 
 /* T0 image line: only PNG / JPEG / BMP / GIF / HDR routes are compiled out of
- * stb_image. The removed legacy/spectator containers are switched off at the
- * stb compile boundary so their decoders cannot be reached from any dispatch
- * path. HDR decoding stays enabled (STBI_NO_HDR not defined) so
- * stbi_loadf_from_memory is available; the float Radiance RGBE path is
- * tonemapped to RGBA8 here. STBI_NO_LINEAR stays undefined as well: the float
- * interface used by the HDR route is guarded by it in stb_image.h. */
+ * stb_image. TGA / PSD / PIC / PNM decoders are switched off at the stb compile
+ * boundary so they cannot be reached from any dispatch path. HDR decoding stays
+ * enabled (STBI_NO_HDR not defined) so stbi_loadf_from_memory is available; the
+ * float Radiance RGBE path is tonemapped to RGBA8 here. STBI_NO_LINEAR stays
+ * undefined as well: the float interface used by the HDR route is guarded by it
+ * in stb_image.h. */
 #define STBI_NO_STDIO
 #define STBI_NO_TGA
 #define STBI_NO_PSD

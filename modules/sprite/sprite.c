@@ -43,7 +43,7 @@ void zcsr_sprite_draw_at_height(zcsr_gl_renderer* r,
         s.g = sp->g;
         s.b = sp->b;
         s.a = sp->a;
-        s.mode = (zcsr_color_mode)0; /* MULTIPLY — the legacy tint behavior */
+        s.mode = (zcsr_color_mode)0; /* MULTIPLY — default tint behavior */
         s.amount = 0.0f;
         s.flip_x = flip_x;
         s.flip_y = flip_y;

@@ -1,0 +1,65 @@
+# ZCSR Decisions
+
+The `Ruling N` labels in glrender comments are shorthand for the constraints
+below. They are recorded here so every reference resolves; the current code and
+public contract headers remain the authority.
+
+## Ruling 1 — Instanced selection pass 1
+
+The select traversal classifies instances once and writes the culling bitmap
+plus the 4-byte index array. It also accumulates the scanned-instance count.
+There is no separate classification pass.
+
+## Ruling 2 — Cull gate
+
+Dead, offscreen and alpha-zero instances are classified inside the existing
+select traversal. The viewport threshold has one macro definition, the branch is
+unlikely, and the hot path carries no per-frame bool switch. Classification
+counters are diagnostics only.
+
+## Ruling 3 — Selection index pass 2
+
+Pass 2 walks only the 4-byte index array produced by pass 1. It does not
+re-scan the 168-byte instance records. `stat_inst_touch_bytes` reports the
+index bytes walked.
+
+## Ruling 4 — Selection staging
+
+Retained instances are copied into one gathered upload chunk, so the source
+records do not need to be consecutive. `stat_inst_upload_bytes` reports the
+record bytes gathered. The COMPACT tier uses its own 36-byte staging array.
+
+## Ruling 5 — Tier axes are compile-time
+
+Layout, color and persistent-ring choices are selected at compile or assembly
+time. The hot path carries no per-frame bool argument for those axes.
+
+## Ruling 6 — Instance layout tier
+
+The layout tier is a closed compile-time choice: FULL, POS_UV or COMPACT.
+It fixes the per-instance stride and attribute table. POS_UV compiles only
+center, size and UV. COMPACT uses the 36-byte packed record.
+
+## Ruling 7 — Sort stage
+
+The instance sort uses a 4-byte key plus a 4-byte index order, runs on the CPU,
+and does not allocate heap memory. The resulting permutation is applied in
+place; the caller-provided scratch is only a staging area.
+
+## Ruling 8 — Color pipeline tier
+
+The color tier is a closed compile-time choice. LINEAR_HDR assembles the HSV,
+OKLab, recolor, ramp, glow, chroma, emissive and rim stages. DIRECT_SRGB
+compiles a slim fragment with none of those optional stages. There is no
+per-frame stage switch.
+
+## Ruling 9 — Optional persistent ring
+
+The persistent-mapped ring is opt-in and capability-probed at init. Its
+mapping state is not a per-frame switch. Upload and mapping counters are
+diagnostics for the active ring path.
+
+## Ruling 10 — Per-program uniform location
+
+Each instanced program records its own `u_ramp` uniform location. Drawing binds
+the location belonging to the program that is actually active.
