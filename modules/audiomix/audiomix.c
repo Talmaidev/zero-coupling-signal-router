@@ -10,9 +10,8 @@
  * the worker or start/stop paths, never from a per-period dispatch table.
  *
  * Platform/backend selection itself is fixed at compile time by the linked
- * leaf. The few conditionals retained here thread the core worker thread
- * lifecycle (OS thread handle and join), which is entangled with the pool
- * state machine and cannot move to a leaf without changing startup ordering.
+ * leaf. The core owns the worker thread through zcsr/thread.h; no OS thread
+ * handle or join primitive appears in this translation unit.
  */
 
 /* fseeko/ftello are POSIX; request the feature macros before the system
@@ -24,7 +23,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <math.h>
 
 #include "zcsr/audio_mix.h"
@@ -68,14 +66,7 @@ static bool zcsr_mix_eq(const char* a, const char* b) {
 }
 
 void zcsr_mix_sleep_period(void) {
-#if ZCSR_PLATFORM_IS_WINDOWS
-    Sleep(12);
-#else
-    struct timespec ts;
-    ts.tv_sec = 0;
-    ts.tv_nsec = 12000000L;
-    nanosleep(&ts, 0);
-#endif
+    zcsr_thread_sleep_ms(12);
 }
 
 static bool zcsr_mix_ring_push(zcsr_mixer* m, const zcsr_mix_cmd* cmd) {
@@ -544,17 +535,7 @@ static bool zcsr_mix_device_retry_backoff(zcsr_mixer* m) {
             return false;
         }
 
-#if ZCSR_PLATFORM_IS_WINDOWS
-        Sleep(ZCSR_MIX_DEVICE_RETRY_STEP_MS);
-#else
-        {
-            struct timespec ts;
-            ts.tv_sec = 0;
-            ts.tv_nsec =
-                (long)ZCSR_MIX_DEVICE_RETRY_STEP_MS * 1000000L;
-            (void)nanosleep(&ts, 0);
-        }
-#endif
+        zcsr_thread_sleep_ms(ZCSR_MIX_DEVICE_RETRY_STEP_MS);
         elapsed_ms += ZCSR_MIX_DEVICE_RETRY_STEP_MS;
     }
 
@@ -707,15 +688,11 @@ static void zcsr_mix_render_period(zcsr_mixer* m) {
     }
 }
 
-#if ZCSR_PLATFORM_IS_WINDOWS
-static DWORD WINAPI zcsr_mix_thread_main(LPVOID arg)
-#else
-static void* zcsr_mix_thread_main(void* arg)
-#endif
+static void zcsr_mix_thread_main(void* arg)
 {
     zcsr_mixer* m = (zcsr_mixer*)arg;
 
-    if (!m) return 0;
+    if (!m) return;
 
     (void)zcsr_mix_backend_reopen(m);
 
@@ -809,8 +786,6 @@ static void* zcsr_mix_thread_main(void* arg)
      * other backends release resources at worker exit. */
     (void)zcsr_mix_backend_close_ex_core(m);
 #endif
-
-    return 0;
 }
 
 zcsr_mixer* zcsr_mix_start(void) {
@@ -851,13 +826,8 @@ zcsr_mixer* zcsr_mix_start(void) {
             return 0;
         }
 
-#if ZCSR_PLATFORM_IS_WINDOWS
-        m->thread = CreateThread(0, 0, zcsr_mix_thread_main, m, 0, 0);
-        m->thread_started = m->thread != 0;
-#else
         m->thread_started =
-            pthread_create(&m->thread, 0, zcsr_mix_thread_main, m) == 0;
-#endif
+            zcsr_thread_start(&m->thread, zcsr_mix_thread_main, m);
 
         if (!m->thread_started) {
             zcsr_mix_backend_spawn_failed(m);
@@ -886,12 +856,8 @@ void zcsr_mix_stop(zcsr_mixer* m) {
         &m->running, false, memory_order_release);
 
     if (m->thread_started) {
-#if ZCSR_PLATFORM_IS_WINDOWS
-        WaitForSingleObject(m->thread, INFINITE);
-        CloseHandle(m->thread);
-#else
-        pthread_join(m->thread, 0);
-#endif
+        zcsr_thread_join(&m->thread);
+        m->thread_started = false;
     }
 
     /* Backend teardown that must run after the worker has been joined

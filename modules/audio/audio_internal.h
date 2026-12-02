@@ -10,6 +10,7 @@
 #define ZCSR_AUDIO_INTERNAL_H
 
 #include "zcsr/audio.h"
+#include "zcsr/thread.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -52,35 +53,18 @@ struct zcsr_audio {
     unsigned head;
     unsigned tail;
     char current_id[ZCSR_AUDIO_ID_CAP];
-    /* Core-side trampoline state: the leaf thread entry point reads these. */
-    void (*thread_fn)(void* arg);
-    void* thread_arg;
-    /* Platform-private slots. Win32 stores HANDLE / CRITICAL_SECTION /
-     * CONDITION_VARIABLE; POSIX stores pthread_t / pthread_mutex_t /
-     * pthread_cond_t. The word arrays are oversized like the log module's
-     * opaque slots; compile-time size checks live in the leaf TUs. */
-    uintptr_t thread[2];
-    uintptr_t mutex[8];
-    uintptr_t cond[8];
+    /* Thread/sync primitives owned by the portable core; the platform leaves
+     * provide only the playback backend. */
+    zcsr_thread thread;
+    zcsr_mutex mutex;
+    zcsr_cond cond;
 };
 
 typedef void (*zcsr_audio_thread_fn)(void* arg);
 
 /* ------------------------------------------------------- platform leaf API */
 
-/* Create the primitives and spawn the worker thread. Returns false when any
- * step fails; the leaf rolls back everything it initialized. */
-bool zcsr_audio_platform_start(zcsr_audio* a, zcsr_audio_thread_fn fn, void* arg);
-/* Join the worker and destroy the primitives. Called only when a prior start
- * succeeded. */
-void zcsr_audio_platform_stop(zcsr_audio* a);
-
-void zcsr_audio_platform_lock(zcsr_audio* a);
-void zcsr_audio_platform_unlock(zcsr_audio* a);
-void zcsr_audio_platform_signal(zcsr_audio* a);
-void zcsr_audio_platform_wait(zcsr_audio* a);
-
-/* Backend playback. */
+/* Backend playback. The thread and sync primitives live in the core. */
 void zcsr_audio_platform_backend_play(const char* path);
 void zcsr_audio_platform_backend_stop(void);
 bool zcsr_audio_platform_playback_available(void);
