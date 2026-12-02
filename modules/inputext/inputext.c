@@ -70,6 +70,7 @@ void zcsr_input_text_push_codepoint(zcsr_input_ext* in, uint32_t cp) {
     char utf8[4];
     size_t n;
     if (!in) return;
+    if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return;
     if (cp == '\r') cp = '\n';
     if (cp < 0x20u && cp != '\n' && cp != '\t') return;
     if (cp < 0x80u) {

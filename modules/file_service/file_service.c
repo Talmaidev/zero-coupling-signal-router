@@ -39,12 +39,16 @@ static bool g_file_service_used[ZCSR_FILE_SERVICE_POOL_CAPACITY];
  *   //srv/share -> //srv/share
  * 旧实现用 strtok 指针直接回写同一缓冲区，且无条件补前导 '/'，既破坏盘符也
  * 破坏相对路径；这里改为独立输出缓冲区逐段归一化。 */
-static void normalize_path(char* path) {
+static void normalize_path(char* path, size_t cap) {
     char src[1024];
     char out[1024];
     size_t i = 0u, o = 0u, prefix = 0u;
+    /* out 的写入上界先把调用方容量钳制到内部缓冲能容纳的范围；
+     * 最终写回调用方缓冲时再使用真实 cap，避免按固定 1024 无条件写回越界。 */
+    size_t out_cap = cap;
+    if (out_cap > sizeof(out)) out_cap = sizeof(out);
 
-    if (!path || path[0] == '\0') return;
+    if (!path || cap == 0u || path[0] == '\0') return;
     snprintf(src, sizeof(src), "%s", path);
     for (char* p = src; *p; p++) {
         if (*p == '\\') *p = '/';
@@ -90,7 +94,7 @@ static void normalize_path(char* path) {
                 /* Relative paths must keep leading "..": build/../pvz is
                  * different from build/pvz. Absolute paths still clamp at /. */
                 if (o > 0u && out[o - 1u] != '/') out[o++] = '/';
-                if (o + 2u >= sizeof(out)) break;
+                if (o + 2u >= out_cap) break;
                 out[o++] = '.';
                 out[o++] = '.';
             }
@@ -98,7 +102,7 @@ static void normalize_path(char* path) {
         }
 
         if (o > 0u && out[o - 1] != '/') out[o++] = '/';
-        if (o + len >= sizeof(out)) break;
+        if (o + len >= out_cap) break;
         memcpy(out + o, src + start, len);
         o += len;
     }
@@ -108,7 +112,7 @@ static void normalize_path(char* path) {
         return;
     }
     out[o] = '\0';
-    snprintf(path, 1024u, "%s", out);
+    snprintf(path, cap, "%s", out);
 }
 
 /* 内部：把 URI 解析成原生路径 */
@@ -127,7 +131,7 @@ static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
         /* 不是 URI，直接当原生路径 */
         strncpy(out_native, uri, out_capacity - 1);
         out_native[out_capacity - 1] = '\0';
-        normalize_path(out_native);
+        normalize_path(out_native, out_capacity);
         ZCSR_LOG_DEBUG("file_service", "Resolved native path: %s", out_native);
         return ZCSR_FILE_OK;
     }
@@ -150,7 +154,7 @@ static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
             const char* path_part = sep + 3; /* 跳过 :// */
             snprintf(out_native, out_capacity, "%s/%s",
                      fs->mounts[i].native_path, path_part);
-            normalize_path(out_native);
+            normalize_path(out_native, out_capacity);
             ZCSR_LOG_DEBUG("file_service", "Resolved %s -> %s", uri, out_native);
             return ZCSR_FILE_OK;
         }

@@ -133,6 +133,7 @@ enum {
     ZCSR_MIX_ID_CAP = 64,
     ZCSR_MIX_CMD_CAP = 128,
     ZCSR_MIX_FINISHED_CAP = 128,
+    ZCSR_MIX_STREAM_FRAMES = 4096,  /* per-channel stream PCM ring capacity (frames, stereo) */
     ZCSR_MIX_SAMPLE_FRAMES = ZCSR_MIX_RATE * 20
 };
 
@@ -184,7 +185,7 @@ typedef struct {
     _Atomic bool stream_reserved;
     _Atomic bool stream_paused;
     _Atomic unsigned int stream_volume_q8;
-    int16_t pcm_ring[4096 * 2];          /* 4096 frames * 2 channels */
+    int16_t pcm_ring[ZCSR_MIX_STREAM_FRAMES * 2]; /* stream ring: ZCSR_MIX_STREAM_FRAMES frames * 2 channels */
     _Atomic unsigned int stream_write;   /* monotonic write count (frames) */
     _Atomic unsigned int stream_read;    /* monotonic read count (frames) */
     _Atomic unsigned int stream_consumed; /* frames consumed by mixer (monotonic) */
@@ -282,6 +283,12 @@ struct zcsr_mixer {
     zcsr_mix_channel channels[ZCSR_MIX_CHANNELS];
     int16_t samples[ZCSR_MIX_SAMPLE_FRAMES * 2];
     uint32_t sample_frames_used;
+    /* Command ring: SPSC. The main-loop thread is the only producer (push via
+     * the play/stop/slot/attach entry points); the mixer worker thread is the
+     * only consumer (pop in drain_commands). Calling play/stop concurrently
+     * from a second thread drops commands and can leave a channel stuck in
+     * RESERVED. This ring does not cover the stream PCM data plane:
+     * feed_stream/flush touch only atomic stream fields, never this ring. */
     zcsr_mix_cmd commands[ZCSR_MIX_CMD_CAP];
     atomic_uint cmd_head;
     atomic_uint cmd_tail;

@@ -24,6 +24,10 @@
 #include "audiomix_internal.h"
 
 static zcsr_mixer g_mix_pool[ZCSR_MIX_POOL];
+/* Module-owned active mixer for signal slots. Written by zcsr_mix_start /
+ * zcsr_mix_stop on the main-loop thread; read by zcsr_mix_slot_play /
+ * zcsr_mix_slot_stop on the main-loop thread. The mixer worker thread never
+ * touches this pointer; it stays non-atomic under that ownership rule. */
 static zcsr_mixer* g_active_mixer;
 
 static bool zcsr_mix_copy(char* dst, size_t cap, const char* src) {
@@ -142,6 +146,7 @@ static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint
     if (!zcsr_mix_read_exact(f, riff, sizeof riff) || !zcsr_mix_read_u32(f, &riff_size) ||
         !zcsr_mix_read_exact(f, wave, sizeof wave) || !zcsr_mix_chunk_eq(riff, "RIFF") ||
         !zcsr_mix_chunk_eq(wave, "WAVE")) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: not a RIFF/WAVE file");
         return false;
     }
     (void)riff_size;
@@ -171,8 +176,39 @@ static bool zcsr_mix_parse_wav(FILE* f, uint16_t* channels, uint32_t* rate, uint
         }
         if (fseek(f, payload + (long)size + (long)(size & 1U), SEEK_SET) != 0) return false;
     }
-    return saw_fmt && saw_data && format == 1 && bits == 16 && (*channels == 1 || *channels == 2) &&
-           *rate == ZCSR_MIX_RATE && *data_size > 0;
+    if (!saw_fmt) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: missing fmt chunk");
+        return false;
+    }
+    if (!saw_data) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: missing data chunk");
+        return false;
+    }
+    if (*data_size == 0u) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: data chunk is empty");
+        return false;
+    }
+    if (format != 1u) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: unsupported format %u (only PCM, format 1)",
+                       (unsigned)format);
+        return false;
+    }
+    if (bits != 16u) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: unsupported bit depth %u (only 16-bit)",
+                       (unsigned)bits);
+        return false;
+    }
+    if (*channels != 1u && *channels != 2u) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: unsupported channel count %u (mono/stereo only)",
+                       (unsigned)*channels);
+        return false;
+    }
+    if (*rate != (uint32_t)ZCSR_MIX_RATE) {
+        ZCSR_LOG_ERROR("audiomix", "parse_wav: rate %u Hz rejected (mixer requires %d Hz)",
+                       (unsigned)*rate, ZCSR_MIX_RATE);
+        return false;
+    }
+    return true;
 }
 
 static bool zcsr_mix_load_wav(zcsr_mixer* m, zcsr_mix_sound* s, const char* path) {
@@ -185,17 +221,29 @@ static bool zcsr_mix_load_wav(zcsr_mixer* m, zcsr_mix_sound* s, const char* path
     uint32_t offset;
     if (!m || !s || !path) return false;
     f = fopen(path, "rb");
-    if (!f) return false;
+    if (!f) {
+        ZCSR_LOG_ERROR("audiomix", "load_wav: cannot open '%s'", path);
+        return false;
+    }
     if (!zcsr_mix_parse_wav(f, &channels, &rate, &data_size, &data_at)) {
         fclose(f);
         return false;
     }
     frames = data_size / ((uint32_t)channels * 2U);
-    if (frames == 0 || frames > ZCSR_MIX_SAMPLE_FRAMES - m->sample_frames_used) {
+    if (frames == 0u) {
+        ZCSR_LOG_ERROR("audiomix", "load_wav: '%s' decodes to 0 frames", path);
+        fclose(f);
+        return false;
+    }
+    if (frames > ZCSR_MIX_SAMPLE_FRAMES - m->sample_frames_used) {
+        ZCSR_LOG_ERROR("audiomix", "load_wav: '%s' needs %u frames, sample pool has %u remaining",
+                       path, (unsigned)frames,
+                       (unsigned)(ZCSR_MIX_SAMPLE_FRAMES - m->sample_frames_used));
         fclose(f);
         return false;
     }
     if (fseek(f, data_at, SEEK_SET) != 0) {
+        ZCSR_LOG_ERROR("audiomix", "load_wav: '%s': seek to data chunk failed", path);
         fclose(f);
         return false;
     }
@@ -206,6 +254,8 @@ static bool zcsr_mix_load_wav(zcsr_mixer* m, zcsr_mix_sound* s, const char* path
         int16_t l = zcsr_mix_read_i16le(f, &ok_l);
         int16_t r = channels == 2 ? zcsr_mix_read_i16le(f, &ok_r) : l;
         if (!ok_l || !ok_r) {
+            ZCSR_LOG_ERROR("audiomix", "load_wav: '%s': truncated sample data at frame %u",
+                           path, (unsigned)i);
             fclose(f);
             return false;
         }
@@ -485,6 +535,17 @@ static int16_t zcsr_mix_clamp(int v) {
     return (int16_t)v;
 }
 
+/* Release any streaming reservation on a channel stopped by command. Stop
+ * applies to stream channels too: afterwards the channel must keep no stream
+ * ownership, so no FREE-but-is_stream residual state remains. */
+static void zcsr_mix_release_stream(zcsr_mix_channel* ch) {
+    atomic_store_explicit(&ch->is_stream, false, memory_order_release);
+    atomic_store_explicit(&ch->stream_reserved, false, memory_order_release);
+    atomic_store_explicit(&ch->stream_paused, false, memory_order_release);
+    atomic_store_explicit(&ch->stream_read, 0u, memory_order_release);
+    atomic_store_explicit(&ch->stream_write, 0u, memory_order_release);
+}
+
 static void zcsr_mix_apply_cmd(zcsr_mixer* m, const zcsr_mix_cmd* cmd) {
     if (!m || !cmd) return;
     if (cmd->type == ZCSR_MIX_CMD_PLAY && cmd->channel >= 0 && cmd->channel < ZCSR_MIX_CHANNELS) {
@@ -497,13 +558,16 @@ static void zcsr_mix_apply_cmd(zcsr_mixer* m, const zcsr_mix_cmd* cmd) {
         ch->loop = cmd->loop;
         atomic_store_explicit(&ch->state, ZCSR_MIX_CH_ACTIVE, memory_order_release);
     } else if (cmd->type == ZCSR_MIX_CMD_STOP_CHANNEL && cmd->channel >= 0 && cmd->channel < ZCSR_MIX_CHANNELS) {
-        atomic_store_explicit(&m->channels[cmd->channel].state, ZCSR_MIX_CH_FREE, memory_order_release);
+        zcsr_mix_channel* ch = &m->channels[cmd->channel];
+        zcsr_mix_release_stream(ch);
+        atomic_store_explicit(&ch->state, ZCSR_MIX_CH_FREE, memory_order_release);
         zcsr_mix_finished_push(m, cmd->channel);
     } else if (cmd->type == ZCSR_MIX_CMD_STOP_ID) {
         for (int i = 0; i < ZCSR_MIX_CHANNELS; ++i) {
             int state = atomic_load_explicit(&m->channels[i].state, memory_order_acquire);
             int sound = m->channels[i].sound;
             if (state == ZCSR_MIX_CH_ACTIVE && sound >= 0 && zcsr_mix_eq(m->sounds[sound].id, cmd->id)) {
+                zcsr_mix_release_stream(&m->channels[i]);
                 atomic_store_explicit(&m->channels[i].state, ZCSR_MIX_CH_FREE, memory_order_release);
                 zcsr_mix_finished_push(m, i);
             }
@@ -531,6 +595,7 @@ static void zcsr_mix_render_period(zcsr_mixer* m) {
         for (int c = 0; c < ZCSR_MIX_CHANNELS; ++c) {
             zcsr_mix_channel* ch = &m->channels[c];
             /* ---- streaming PCM channels ---- */
+            if (states[c] != ZCSR_MIX_CH_ACTIVE) continue;
             if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) {
                 unsigned int w, r, avail, idx;
                 int vol;
@@ -539,7 +604,7 @@ static void zcsr_mix_render_period(zcsr_mixer* m) {
                 r = atomic_load_explicit(&ch->stream_read, memory_order_relaxed);
                 avail = w - r;
                 if (avail == 0) continue;  /* underrun: silence */
-                idx = (r % 4096u) * 2u;
+                idx = (r % ZCSR_MIX_STREAM_FRAMES) * 2u;
                 vol = (int)atomic_load_explicit(&ch->stream_volume_q8, memory_order_acquire);
                 {
                     int bus_q8 = atomic_load_explicit(&m->bus_gain_q8[ZCSR_MIX_BUS_MUSIC], memory_order_relaxed);
@@ -804,16 +869,27 @@ void zcsr_mix_stop(zcsr_mixer* m) {
 }
 
 bool zcsr_mix_register_wav(zcsr_mixer* m, const char* id, const char* wav_path) {
-    if (!m || !id || !wav_path || zcsr_mix_find_sound(m, id) >= 0) return false;
+    if (!m || !id || !wav_path) return false;
+    if (zcsr_mix_find_sound(m, id) >= 0) {
+        ZCSR_LOG_WARN("audiomix", "register_wav: id '%s' already registered", id);
+        return false;
+    }
     for (int i = 0; i < ZCSR_MIX_MAX_SOUNDS; ++i) {
         zcsr_mix_sound candidate = { 0 };
         if (m->sounds[i].used) continue;
-        if (!zcsr_mix_copy(candidate.id, sizeof candidate.id, id)) return false;
-        if (!zcsr_mix_load_wav(m, &candidate, wav_path)) return false;
+        if (!zcsr_mix_copy(candidate.id, sizeof candidate.id, id)) {
+            ZCSR_LOG_ERROR("audiomix", "register_wav: invalid id '%s'", id);
+            return false;
+        }
+        if (!zcsr_mix_load_wav(m, &candidate, wav_path)) {
+            ZCSR_LOG_ERROR("audiomix", "register_wav: load failed for id '%s' (%s)", id, wav_path);
+            return false;
+        }
         candidate.used = true;
         m->sounds[i] = candidate;
         return true;
     }
+    ZCSR_LOG_ERROR("audiomix", "register_wav: sound pool full (max %d)", ZCSR_MIX_MAX_SOUNDS);
     return false;
 }
 
@@ -843,6 +919,7 @@ int zcsr_mix_play_ex(zcsr_mixer* m, const char* id, float volume, bool loop, int
     if (bus < 0 || bus >= ZCSR_MIX_BUS_COUNT) bus = ZCSR_MIX_BUS_SFX;
     for (int c = 0; c < ZCSR_MIX_CHANNELS; ++c) {
         int expected = ZCSR_MIX_CH_FREE;
+        if (atomic_load_explicit(&m->channels[c].is_stream, memory_order_acquire)) continue;
         if (!atomic_compare_exchange_strong(&m->channels[c].state, &expected, ZCSR_MIX_CH_RESERVED)) continue;
         cmd = (zcsr_mix_cmd){ ZCSR_MIX_CMD_PLAY, c, sound, volume, loop, bus, { 0 } };
         if (!zcsr_mix_ring_push(m, &cmd)) {
@@ -899,7 +976,19 @@ int zcsr_mix_attach_stream(zcsr_mixer* m) {
     for (c = 0; c < ZCSR_MIX_CHANNELS; ++c) {
         zcsr_mix_channel* ch = &m->channels[c];
         int expected = ZCSR_MIX_CH_FREE;
-        if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) continue;
+        if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) {
+            /* Self-heal: a FREE channel must not retain stream ownership. If the
+             * state is FREE but a residual is_stream flag survived, clear the
+             * stream fields before the CAS instead of skipping the channel
+             * forever. A non-FREE is_stream channel is an active/reserved
+             * stream and stays reserved. */
+            if (atomic_load_explicit(&ch->state, memory_order_acquire) != ZCSR_MIX_CH_FREE) continue;
+            atomic_store_explicit(&ch->is_stream, false, memory_order_release);
+            atomic_store_explicit(&ch->stream_reserved, false, memory_order_release);
+            atomic_store_explicit(&ch->stream_paused, false, memory_order_release);
+            atomic_store_explicit(&ch->stream_read, 0u, memory_order_release);
+            atomic_store_explicit(&ch->stream_write, 0u, memory_order_release);
+        }
         if (!atomic_compare_exchange_strong_explicit(&ch->state, &expected, ZCSR_MIX_CH_RESERVED,
                                                       memory_order_acq_rel, memory_order_acquire))
             continue;
@@ -926,10 +1015,10 @@ size_t zcsr_mix_feed_stream(zcsr_mixer* m, int channel,
     if (!atomic_load_explicit(&ch->stream_reserved, memory_order_acquire)) return 0;
     w = atomic_load_explicit(&ch->stream_write, memory_order_relaxed);
     r = atomic_load_explicit(&ch->stream_read, memory_order_acquire);
-    space = 4096u - (w - r);
+    space = ZCSR_MIX_STREAM_FRAMES - (w - r);
     n = (unsigned int)(frames < space ? frames : space);
     for (i = 0; i < n; ++i) {
-        unsigned idx = ((w + i) % 4096u) * 2u;
+        unsigned idx = ((w + i) % ZCSR_MIX_STREAM_FRAMES) * 2u;
         ch->pcm_ring[idx + 0] = pcm[i * 2 + 0];
         ch->pcm_ring[idx + 1] = pcm[i * 2 + 1];
     }
