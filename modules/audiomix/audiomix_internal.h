@@ -12,6 +12,7 @@
 #define ZCSR_AUDIOMIX_INTERNAL_H
 
 #include "zcsr/audio_mix.h"
+#include "zcsr/thread.h"
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -314,11 +315,7 @@ struct zcsr_mixer {
     zcsr_audio_device_fn device_cb;
     void *device_user;
 
-#if ZCSR_PLATFORM_IS_WINDOWS
-    HANDLE thread;
-#else
-    pthread_t thread;
-#endif
+    zcsr_thread thread;
 };
 
 /* ------------------------------------------------------------------ */

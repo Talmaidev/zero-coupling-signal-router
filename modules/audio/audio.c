@@ -29,6 +29,22 @@ typedef off_t zcsr_off64_t;
 static zcsr_audio g_audio_pool[ZCSR_AUDIO_POOL];
 static zcsr_audio* g_active_audio;
 
+static void zcsr_audio_lock(zcsr_audio* a) {
+    zcsr_mutex_lock(&a->mutex);
+}
+
+static void zcsr_audio_unlock(zcsr_audio* a) {
+    zcsr_mutex_unlock(&a->mutex);
+}
+
+static void zcsr_audio_signal(zcsr_audio* a) {
+    zcsr_cond_signal(&a->cond);
+}
+
+static void zcsr_audio_wait(zcsr_audio* a) {
+    zcsr_cond_wait(&a->cond, &a->mutex);
+}
+
 static bool zcsr_str_copy(char* dst, size_t cap, const char* src) {
     size_t len;
     if (!dst || cap == 0 || !src) return false;
@@ -168,7 +184,7 @@ static bool zcsr_audio_queue_push_locked(zcsr_audio* a, zcsr_audio_cmd_type type
     cmd->type = type;
     if (!zcsr_str_copy(cmd->id, sizeof cmd->id, id)) return false;
     a->tail = next;
-    zcsr_audio_platform_signal(a);
+    zcsr_audio_signal(a);
     return true;
 }
 
@@ -206,18 +222,18 @@ static void zcsr_audio_thread_main(void* arg) {
     zcsr_audio* a = (zcsr_audio*)arg;
     for (;;) {
         zcsr_audio_cmd cmd;
-        zcsr_audio_platform_lock(a);
+        zcsr_audio_lock(a);
         while (zcsr_audio_queue_empty(a) && a->running) {
-            zcsr_audio_platform_wait(a);
+            zcsr_audio_wait(a);
         }
         if (!a->running && zcsr_audio_queue_empty(a)) {
-            zcsr_audio_platform_unlock(a);
+            zcsr_audio_unlock(a);
             break;
         }
         if (zcsr_audio_queue_pop_locked(a, &cmd)) {
             zcsr_audio_apply_command(a, &cmd);
         }
-        zcsr_audio_platform_unlock(a);
+        zcsr_audio_unlock(a);
     }
 }
 
@@ -237,8 +253,12 @@ zcsr_audio* zcsr_audio_start(void) {
         zcsr_audio_clear(a);
         a->in_use = true;
         a->running = true;
+        zcsr_mutex_init(&a->mutex);
+        zcsr_cond_init(&a->cond);
         zcsr_audio_platform_report_unsupported();
-        if (!zcsr_audio_platform_start(a, zcsr_audio_thread_main, a)) {
+        if (!zcsr_thread_start(&a->thread, zcsr_audio_thread_main, a)) {
+            zcsr_cond_destroy(&a->cond);
+            zcsr_mutex_destroy(&a->mutex);
             zcsr_audio_clear(a);
             return NULL;
         }
@@ -251,14 +271,18 @@ zcsr_audio* zcsr_audio_start(void) {
 
 void zcsr_audio_stop(zcsr_audio* a) {
     if (!a || !a->in_use) return;
-    zcsr_audio_platform_lock(a);
+    zcsr_audio_lock(a);
     a->running = false;
-    zcsr_audio_platform_signal(a);
-    zcsr_audio_platform_unlock(a);
+    zcsr_audio_signal(a);
+    zcsr_audio_unlock(a);
 
+    zcsr_audio_platform_backend_stop();
     if (a->thread_started) {
-        zcsr_audio_platform_stop(a);
+        zcsr_thread_join(&a->thread);
+        a->thread_started = false;
     }
+    zcsr_cond_destroy(&a->cond);
+    zcsr_mutex_destroy(&a->mutex);
     if (g_active_audio == a) g_active_audio = NULL;
     zcsr_audio_clear(a);
 }
@@ -275,7 +299,7 @@ bool zcsr_audio_register_wav(zcsr_audio* a, const char* id, const char* path) {
         return false;
     }
 
-    zcsr_audio_platform_lock(a);
+    zcsr_audio_lock(a);
     i = zcsr_audio_find_sound_locked(a, id);
     if (i < 0) {
         for (i = 0; i < ZCSR_AUDIO_MAX_SOUNDS; ++i) {
@@ -289,12 +313,12 @@ bool zcsr_audio_register_wav(zcsr_audio* a, const char* id, const char* path) {
     if (i < 0 ||
         !zcsr_str_copy(parsed.id, sizeof parsed.id, id) ||
         !zcsr_str_copy(parsed.path, sizeof parsed.path, path)) {
-        zcsr_audio_platform_unlock(a);
+        zcsr_audio_unlock(a);
         return false;
     }
     parsed.used = true;
     a->sounds[i] = parsed;
-    zcsr_audio_platform_unlock(a);
+    zcsr_audio_unlock(a);
     return true;
 }
 
@@ -306,11 +330,11 @@ bool zcsr_audio_slot_play(const char* payload) {
         zcsr_audio_platform_report_unsupported();
         return false;
     }
-    zcsr_audio_platform_lock(a);
+    zcsr_audio_lock(a);
     if (zcsr_audio_find_sound_locked(a, payload) >= 0) {
         ok = zcsr_audio_queue_push_locked(a, ZCSR_AUDIO_CMD_PLAY, payload);
     }
-    zcsr_audio_platform_unlock(a);
+    zcsr_audio_unlock(a);
     return ok;
 }
 
@@ -322,10 +346,10 @@ bool zcsr_audio_slot_stop(const char* payload) {
         zcsr_audio_platform_report_unsupported();
         return false;
     }
-    zcsr_audio_platform_lock(a);
+    zcsr_audio_lock(a);
     if (zcsr_audio_find_sound_locked(a, payload) >= 0) {
         ok = zcsr_audio_queue_push_locked(a, ZCSR_AUDIO_CMD_STOP, payload);
     }
-    zcsr_audio_platform_unlock(a);
+    zcsr_audio_unlock(a);
     return ok;
 }

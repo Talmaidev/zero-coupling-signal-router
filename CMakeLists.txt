@@ -658,10 +658,10 @@ endif()
 zcsr_module(input)     # input / window / 60FPS timer
 zcsr_module(audio)     # WAV audio (signals only)
 # ---------------------------------------------------------------------------
-# audio platform leaves: audio_win32.c (PlaySound) / audio_posix.c (pthread +
-# Cocoa shim or no-op backend). The glob collects both; hide the non-matching
-# one so MSVC /WX does not reject an empty translation unit on this target.
-# One leaf per platform is compiled at a time.
+# audio platform leaves: audio_win32.c (PlaySound) / audio_posix.c (Cocoa shim
+# or no-op backend). The thread and sync primitives live in zcsr/thread.h and
+# are owned by audio.c, not by these leaves. The glob collects both; hide the
+# non-matching one so MSVC /WX does not reject an empty translation unit.
 # ---------------------------------------------------------------------------
 if(WIN32)
   set_source_files_properties(
@@ -860,8 +860,6 @@ zcsr_module(resource)      # Resource Manager + Handle + Generation + Cache
 # Phase-0 stubs make no backend calls, so they link with no extra libs.
 if(NOT WIN32)
   find_package(Threads REQUIRED)
-  target_link_libraries(zcsr_core PUBLIC Threads::Threads)  # platform leaf uses C17 threads
-  target_link_libraries(zcsr_audio PUBLIC Threads::Threads)
   target_link_libraries(zcsr_audiomix PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 else()
   target_link_libraries(zcsr_audio PUBLIC winmm)
