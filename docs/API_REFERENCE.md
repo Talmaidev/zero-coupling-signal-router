@@ -1,6 +1,6 @@
 # ZCSR API Reference
 
-The public API is defined by the headers in `include/zcsr/`. There are 78 headers; each module implements the functions declared in its own contract header.
+The public API is defined by the headers in `include/zcsr/`; each module implements the functions declared in its own contract header.
 
 The headers are authoritative. This page is an index, not a second copy of the prototypes.
 
@@ -8,7 +8,7 @@ The headers are authoritative. This page is an index, not a second copy of the p
 
 | Area | Headers |
 |---|---|
-| Core | `arena.h`, `state_buffer.h`, `value.h`, `log.h`, `diagnostics.h`, `version.h` |
+| Core | `arena.h`, `state_buffer.h`, `value.h`, `log.h`, `diagnostics.h`, `thread.h`, `version.h` |
 | Signal / state machine | `signal.h`, `hsm.h` |
 | Platform / input | `platform.h`, `window_event.h`, `input.h`, `input_ext.h`, `input_ext_android.h`, `input_android.h`, `input_keymap.h`, `clock.h` |
 | Rendering | `gl_render.h`, `gl_render_l2d_geo.h`, `gl_render_light2d_ext.h`, `color_pipeline.h`, `color_shader_segments.h`, `texture.h`, `texture_atlas.h`, `sprite.h`, `color.h`, `transform.h`, `camera.h`, `camera3d.h`, `scene_camera.h`, `viewport.h`, `instance_sort.h`, `render_tier.h` |

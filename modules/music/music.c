@@ -7,6 +7,7 @@
  * decoder context and reused frames behind the opaque handle. There is no
  * retained per-frame heap growth and no per-frame output allocation. */
 #include "zcsr/music.h"
+#include "zcsr/thread.h"
 #include "music_ffmpeg.h"
 #include <string.h>
 #include <stddef.h>
@@ -34,13 +35,6 @@
 #include "third_party/dr_flac.h"
 #if ZCSR_COMPILER_IS_MSVC
 #pragma warning(pop)
-#endif
-
-#if ZCSR_PLATFORM_IS_WINDOWS
-#  include <windows.h>
-#else
-#  include <time.h>
-#  include <pthread.h>
 #endif
 
 #define MUSIC_VORBIS_ALLOC_BYTES (256u * 1024u)
@@ -109,11 +103,7 @@ struct zcsr_music {
     _Atomic int state;
     _Atomic unsigned int session_base_frames;
     uint64_t frames_sent;
-#if ZCSR_PLATFORM_IS_WINDOWS
-    HANDLE thread_handle;
-#else
-    pthread_t thread_handle;
-#endif
+    zcsr_thread thread_handle;
     bool started;
 };
 
@@ -135,12 +125,7 @@ static size_t align_up_sz(size_t s, size_t a) {
 }
 
 static void sleep_ms(int ms) {
-#if ZCSR_PLATFORM_IS_WINDOWS
-    Sleep((DWORD)ms);
-#else
-    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
-    nanosleep(&ts, NULL);
-#endif
+    if (ms > 0) zcsr_thread_sleep_ms((uint32_t)ms);
 }
 
 static float clampf(float v, float lo, float hi) {
@@ -1311,17 +1296,9 @@ static void music_thread_main(zcsr_music* m) {
     }
 }
 
-#if ZCSR_PLATFORM_IS_WINDOWS
-static DWORD WINAPI music_thread_proc(LPVOID arg) {
+static void music_thread_proc(void* arg) {
     music_thread_main((zcsr_music*)arg);
-    return 0;
 }
-#else
-static void* music_thread_proc(void* arg) {
-    music_thread_main((zcsr_music*)arg);
-    return NULL;
-}
-#endif
 
 /* ---- lifecycle ---- */
 
@@ -1371,20 +1348,11 @@ bool zcsr_music_play(zcsr_music* m) {
         m->started = false;
         return true;
     }
-#if ZCSR_PLATFORM_IS_WINDOWS
-    m->thread_handle = CreateThread(NULL, 0, music_thread_proc, m, 0, NULL);
-    if (!m->thread_handle) {
+    if (!zcsr_thread_start(&m->thread_handle, music_thread_proc, m)) {
         music_set_error(m, ZCSR_MUSIC_ERR_NO_DEVICE);
         atomic_store(&m->state, ZCSR_MUSIC_ERROR);
         return false;
     }
-#else
-    if (pthread_create(&m->thread_handle, NULL, music_thread_proc, m) != 0) {
-        music_set_error(m, ZCSR_MUSIC_ERR_NO_DEVICE);
-        atomic_store(&m->state, ZCSR_MUSIC_ERROR);
-        return false;
-    }
-#endif
     m->started = true;
     return true;
 }
@@ -1393,13 +1361,7 @@ void zcsr_music_stop(zcsr_music* m) {
     if (!m) return;
     if (m->started) {
         atomic_store(&m->stop_requested, true);
-#if ZCSR_PLATFORM_IS_WINDOWS
-        WaitForSingleObject(m->thread_handle, INFINITE);
-        CloseHandle(m->thread_handle);
-        m->thread_handle = NULL;
-#else
-        pthread_join(m->thread_handle, NULL);
-#endif
+        zcsr_thread_join(&m->thread_handle);
         m->started = false;
     } else {
         atomic_store(&m->stop_requested, true);

@@ -11,11 +11,11 @@ typedef struct {
     uint64_t       thread_id;
 } log_entry;
 
-static zcsr_log_once_state   g_primitives_once;
-static zcsr_log_mutex  g_lock;
-static zcsr_log_cond   g_not_empty;
-static zcsr_log_cond   g_not_full;
-static zcsr_log_cond   g_drained;
+static zcsr_once_state   g_primitives_once;
+static zcsr_mutex  g_lock;
+static zcsr_cond   g_not_empty;
+static zcsr_cond   g_not_full;
+static zcsr_cond   g_drained;
 static bool            g_primitives_ready;
 
 static log_entry       g_entries[ZCSR_LOG_QUEUE_MAX];
@@ -27,7 +27,7 @@ static uint32_t        g_pending;
 static bool            g_stop;
 static zcsr_log_overflow g_overflow;
 
-static zcsr_log_thread g_worker;
+static zcsr_thread g_worker;
 static _Atomic bool    g_worker_started;
 
 static _Atomic uint64_t g_written;
@@ -35,10 +35,10 @@ static _Atomic uint64_t g_dropped;
 
 static void primitives_init(void)
 {
-    zcsr_log_mutex_init(&g_lock);
-    zcsr_log_cond_init(&g_not_empty);
-    zcsr_log_cond_init(&g_not_full);
-    zcsr_log_cond_init(&g_drained);
+    zcsr_mutex_init(&g_lock);
+    zcsr_cond_init(&g_not_empty);
+    zcsr_cond_init(&g_not_full);
+    zcsr_cond_init(&g_drained);
 }
 
 static uint32_t resolve_capacity(uint32_t requested)
@@ -92,13 +92,13 @@ static void worker_main(void* arg)
 {
     (void)arg;
 
-    zcsr_log_mutex_lock(&g_lock);
+    zcsr_mutex_lock(&g_lock);
     for (;;) {
         log_entry entry;
         zcsr_log_record record;
 
         while (g_pending == 0 && !g_stop) {
-            zcsr_log_cond_wait(&g_not_empty, &g_lock);
+            zcsr_cond_wait(&g_not_empty, &g_lock);
         }
         if (g_pending == 0 && g_stop) {
             break;
@@ -107,7 +107,7 @@ static void worker_main(void* arg)
         entry = g_entries[g_tail & g_mask];
         ++g_tail;
 
-        zcsr_log_mutex_unlock(&g_lock);
+        zcsr_mutex_unlock(&g_lock);
 
         memset(&record, 0, sizeof(record));
         record.struct_size = (uint32_t)sizeof(record);
@@ -120,16 +120,16 @@ static void worker_main(void* arg)
         zcsr_log_sink_dispatch(&record);
         atomic_fetch_add_explicit(&g_written, 1u, memory_order_relaxed);
 
-        zcsr_log_mutex_lock(&g_lock);
+        zcsr_mutex_lock(&g_lock);
         --g_pending;
         if (g_pending + 1 == g_capacity) {
-            zcsr_log_cond_signal(&g_not_full);
+            zcsr_cond_signal(&g_not_full);
         }
         if (g_pending == 0) {
-            zcsr_log_cond_broadcast(&g_drained);
+            zcsr_cond_broadcast(&g_drained);
         }
     }
-    zcsr_log_mutex_unlock(&g_lock);
+    zcsr_mutex_unlock(&g_lock);
 }
 
 bool zcsr_log_backend_start(const zcsr_log_config* config)
@@ -139,11 +139,11 @@ bool zcsr_log_backend_start(const zcsr_log_config* config)
     }
 
     if (!g_primitives_ready) {
-        zcsr_log_once(&g_primitives_once, primitives_init);
+        zcsr_once(&g_primitives_once, primitives_init);
         g_primitives_ready = true;
     }
 
-    zcsr_log_mutex_lock(&g_lock);
+    zcsr_mutex_lock(&g_lock);
     g_capacity = resolve_capacity(config->queue_capacity);
     g_mask = g_capacity - 1u;
     g_head = 0;
@@ -153,10 +153,10 @@ bool zcsr_log_backend_start(const zcsr_log_config* config)
     g_overflow = config->overflow;
     atomic_store_explicit(&g_written, 0, memory_order_relaxed);
     atomic_store_explicit(&g_dropped, 0, memory_order_relaxed);
-    zcsr_log_mutex_unlock(&g_lock);
+    zcsr_mutex_unlock(&g_lock);
 
     atomic_store_explicit(&g_worker_started, true, memory_order_release);
-    if (!zcsr_log_thread_start(&g_worker, worker_main, NULL)) {
+    if (!zcsr_thread_start(&g_worker, worker_main, NULL)) {
         atomic_store_explicit(&g_worker_started, false, memory_order_release);
         return false;
     }
@@ -169,14 +169,14 @@ void zcsr_log_backend_stop(void)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_lock);
+    zcsr_mutex_lock(&g_lock);
     g_stop = true;
-    zcsr_log_cond_broadcast(&g_not_empty);
-    zcsr_log_cond_broadcast(&g_not_full);
-    zcsr_log_mutex_unlock(&g_lock);
+    zcsr_cond_broadcast(&g_not_empty);
+    zcsr_cond_broadcast(&g_not_full);
+    zcsr_mutex_unlock(&g_lock);
 
-    if (!zcsr_log_thread_is_current(&g_worker)) {
-        zcsr_log_thread_join(&g_worker);
+    if (!zcsr_thread_is_current(&g_worker)) {
+        zcsr_thread_join(&g_worker);
         atomic_store_explicit(&g_worker_started, false, memory_order_release);
     }
 }
@@ -189,25 +189,25 @@ zcsr_log_status zcsr_log_backend_write(const zcsr_log_record* record)
         return ZCSR_LOG_STATUS_INVALID;
     }
 
-    zcsr_log_mutex_lock(&g_lock);
+    zcsr_mutex_lock(&g_lock);
     if (g_stop ||
         !atomic_load_explicit(&g_worker_started, memory_order_acquire)) {
-        zcsr_log_mutex_unlock(&g_lock);
+        zcsr_mutex_unlock(&g_lock);
         return ZCSR_LOG_STATUS_DISABLED;
     }
 
     if (g_pending == g_capacity) {
         if (g_overflow == ZCSR_LOG_OVERFLOW_BLOCK) {
             while (g_pending == g_capacity && !g_stop) {
-                zcsr_log_cond_wait(&g_not_full, &g_lock);
+                zcsr_cond_wait(&g_not_full, &g_lock);
             }
             if (g_stop) {
-                zcsr_log_mutex_unlock(&g_lock);
+                zcsr_mutex_unlock(&g_lock);
                 return ZCSR_LOG_STATUS_DISABLED;
             }
         } else {
             atomic_fetch_add_explicit(&g_dropped, 1u, memory_order_relaxed);
-            zcsr_log_mutex_unlock(&g_lock);
+            zcsr_mutex_unlock(&g_lock);
             return ZCSR_LOG_STATUS_DROPPED;
         }
     }
@@ -216,8 +216,8 @@ zcsr_log_status zcsr_log_backend_write(const zcsr_log_record* record)
     copy_entry(entry, record);
     ++g_head;
     ++g_pending;
-    zcsr_log_cond_signal(&g_not_empty);
-    zcsr_log_mutex_unlock(&g_lock);
+    zcsr_cond_signal(&g_not_empty);
+    zcsr_mutex_unlock(&g_lock);
     return ZCSR_LOG_STATUS_ACCEPTED;
 }
 
@@ -232,7 +232,7 @@ void zcsr_log_backend_flush(uint32_t timeout_ms)
         }
         deadline = zcsr_log_os_now_ns() +
                    (uint64_t)timeout_ms * 1000000ULL;
-        zcsr_log_mutex_lock(&g_lock);
+        zcsr_mutex_lock(&g_lock);
         while (g_pending > 0) {
             uint64_t now = zcsr_log_os_now_ns();
             uint32_t remaining;
@@ -241,11 +241,11 @@ void zcsr_log_backend_flush(uint32_t timeout_ms)
             }
             remaining = (uint32_t)((deadline - now + 999999ULL) /
                                    1000000ULL);
-            if (!zcsr_log_cond_timedwait(&g_drained, &g_lock, remaining)) {
+            if (!zcsr_cond_timedwait(&g_drained, &g_lock, remaining)) {
                 break;
             }
         }
-        zcsr_log_mutex_unlock(&g_lock);
+        zcsr_mutex_unlock(&g_lock);
     }
     zcsr_log_sink_flush_all();
 }
@@ -253,7 +253,7 @@ void zcsr_log_backend_flush(uint32_t timeout_ms)
 bool zcsr_log_backend_is_worker_thread(void)
 {
     return atomic_load_explicit(&g_worker_started, memory_order_acquire) &&
-           zcsr_log_thread_is_current(&g_worker);
+           zcsr_thread_is_current(&g_worker);
 }
 
 uint64_t zcsr_log_backend_dropped(void)

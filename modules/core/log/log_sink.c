@@ -2,8 +2,8 @@
 
 #include <string.h>
 
-static zcsr_log_once_state  g_registry_once;
-static zcsr_log_mutex g_registry_lock;
+static zcsr_once_state  g_registry_once;
+static zcsr_mutex g_registry_lock;
 static bool           g_registry_ready;
 
 static zcsr_log_sink g_sinks[ZCSR_LOG_SINK_SLOTS];
@@ -13,12 +13,12 @@ static _Thread_local int g_in_dispatch;
 
 static void registry_mutex_init(void)
 {
-    zcsr_log_mutex_init(&g_registry_lock);
+    zcsr_mutex_init(&g_registry_lock);
 }
 
 bool zcsr_log_sink_registry_init(void)
 {
-    zcsr_log_once(&g_registry_once, registry_mutex_init);
+    zcsr_once(&g_registry_once, registry_mutex_init);
     g_registry_ready = true;
     return true;
 }
@@ -34,11 +34,11 @@ void zcsr_log_sink_registry_shutdown(void)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_registry_lock);
+    zcsr_mutex_lock(&g_registry_lock);
     for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
         g_sink_active[i] = false;
     }
-    zcsr_log_mutex_unlock(&g_registry_lock);
+    zcsr_mutex_unlock(&g_registry_lock);
     g_registry_ready = false;
 }
 
@@ -55,10 +55,10 @@ bool zcsr_log_sink_registry_add(const zcsr_log_sink* sink)
         return false;
     }
 
-    zcsr_log_mutex_lock(&g_registry_lock);
+    zcsr_mutex_lock(&g_registry_lock);
     for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
         if (g_sink_active[i] && strcmp(g_sinks[i].name, sink->name) == 0) {
-            zcsr_log_mutex_unlock(&g_registry_lock);
+            zcsr_mutex_unlock(&g_registry_lock);
             return true; /* idempotent by name */
         }
         if (!g_sink_active[i] && free_slot == ZCSR_LOG_SINK_SLOTS) {
@@ -70,7 +70,7 @@ bool zcsr_log_sink_registry_add(const zcsr_log_sink* sink)
         g_sink_active[free_slot] = true;
         ok = true;
     }
-    zcsr_log_mutex_unlock(&g_registry_lock);
+    zcsr_mutex_unlock(&g_registry_lock);
     return ok;
 }
 
@@ -83,7 +83,7 @@ bool zcsr_log_sink_registry_remove(const char* name)
         return false;
     }
 
-    zcsr_log_mutex_lock(&g_registry_lock);
+    zcsr_mutex_lock(&g_registry_lock);
     for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
         if (g_sink_active[i] && strcmp(g_sinks[i].name, name) == 0) {
             g_sink_active[i] = false;
@@ -92,7 +92,7 @@ bool zcsr_log_sink_registry_remove(const char* name)
             break;
         }
     }
-    zcsr_log_mutex_unlock(&g_registry_lock);
+    zcsr_mutex_unlock(&g_registry_lock);
     return ok;
 }
 
@@ -106,13 +106,13 @@ void zcsr_log_sink_dispatch(const zcsr_log_record* record)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_registry_lock);
+    zcsr_mutex_lock(&g_registry_lock);
     for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
         if (g_sink_active[i]) {
             snapshot[count++] = g_sinks[i];
         }
     }
-    zcsr_log_mutex_unlock(&g_registry_lock);
+    zcsr_mutex_unlock(&g_registry_lock);
 
     ++g_in_dispatch;
     for (i = 0; i < count; ++i) {
@@ -133,13 +133,13 @@ void zcsr_log_sink_flush_all(void)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_registry_lock);
+    zcsr_mutex_lock(&g_registry_lock);
     for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
         if (g_sink_active[i]) {
             snapshot[count++] = g_sinks[i];
         }
     }
-    zcsr_log_mutex_unlock(&g_registry_lock);
+    zcsr_mutex_unlock(&g_registry_lock);
 
     ++g_in_dispatch;
     for (i = 0; i < count; ++i) {
@@ -180,14 +180,14 @@ bool zcsr_log_sink_add_stderr(void)
     unsigned i;
 
     if (zcsr_log_sink_registry_init()) {
-        zcsr_log_mutex_lock(&g_registry_lock);
+        zcsr_mutex_lock(&g_registry_lock);
         for (i = 0; i < ZCSR_LOG_SINK_SLOTS; ++i) {
             if (g_sink_active[i] && strcmp(g_sinks[i].name, "stderr") == 0) {
-                zcsr_log_mutex_unlock(&g_registry_lock);
+                zcsr_mutex_unlock(&g_registry_lock);
                 return true;
             }
         }
-        zcsr_log_mutex_unlock(&g_registry_lock);
+        zcsr_mutex_unlock(&g_registry_lock);
     }
 
     zcsr_log_sink_init(&sink, "stderr", stderr_write, stderr_flush, NULL);

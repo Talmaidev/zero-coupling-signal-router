@@ -202,6 +202,8 @@ zcsr thread model:
   Thread pool: none.
 ```
 
+All owned threads use `include/zcsr/thread.h`: mutex, condition variable, start/join, once, and sleep. Win32 and POSIX implementations live in `modules/thread/`; business modules do not include `<windows.h>` or `<pthread.h>`. Thread storage is caller-owned and must be joined before its containing object is destroyed.
+
 **Communication between threads:**
 - SPSC lock-free ring (audio decode → audio worker / RT thread)
 - Atomic flags (state, pause, volume)

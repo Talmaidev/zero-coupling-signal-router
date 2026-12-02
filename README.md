@@ -64,7 +64,7 @@ editor workspace / game module / runtime host
 
 | group | modules |
 |---|---|
-| base | `core` `signal` `hsm` `platform` |
+| base | `core` `thread` `signal` `hsm` `platform` |
 | render | `glrender` `sprite` `culling` `instance_sort` `atlas` `font` `image` `color_pipeline` |
 | light / camera | `light2d` `light2d_environment` `camera` `camera3d` `scene_camera` |
 | scene | `scene` `scene_io` `scene_render` `scene_submit` |
