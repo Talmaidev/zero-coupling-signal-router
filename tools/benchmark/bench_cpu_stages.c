@@ -5,10 +5,10 @@
  *   stage 1 — stable 32-bit key LSD radix sort (zcsr_sort_key_order)
  *   stage 2 — linear viewport cull over AABBs (zcsr_cull_linear)
  *
- * The GPU / draw segment is SKIPPED by design: no GL context is created, so the
- * numbers do not depend on any particular display, driver or GPU. When a GL
- * benchmark is wanted it must be a separate target that records the renderer,
- * device and finish-equivalent frame time explicitly.
+ * The GPU / draw segment is handled by the separate `zcsr_benchmark_gpu`
+ * target in `bench_gpu_stages.c`: it creates a real GL context and records
+ * renderer/GPU strings, wall draw time and GL timer samples. Keeping them
+ * separate means a headless machine still gets valid CPU numbers.
  *
  * Usage: zcsr_benchmark [instances] [rounds]
  *   defaults: instances = 100000, rounds = 5

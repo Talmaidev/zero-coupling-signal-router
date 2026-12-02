@@ -477,7 +477,7 @@ Probe 要求 header 与 lib 同时存在：FFmpeg 五个 lib（avcodec / avforma
 ## Constraints
 
 - C17 only；不使用 C++、exception、RTTI。日志 API 与四档语义见 `docs/LOGGING_CONTRACT.md`。
-- Runtime 零 heap allocation；engine 不调用 `malloc/free`。state 位于 fixed pool 或 caller buffer。
+- Zero-heap 是 policy target：engine-owned 代码不得新增 `malloc/free`；当前公共 API 的库内分配、调用方释放规则见 `docs/MEMORY_OWNERSHIP.md`，逐条违约见 `docs/DEVIATIONS.md`。这些是 known violations，不是 exceptions。
 - 一个 process 一个 window；window、surface、input pump 属于 runtime host。
 - Module 只 include `<zcsr/...>` contract header；不 include 其他 module source 或 relative path。
 - Build tree 必须在 source tree 外；build 输出不入库，根 `CMakeLists.txt` 在 configure 期拒绝 in-tree build，`repo_hygiene` 扫描已提交/未提交的构建残留。
@@ -520,13 +520,15 @@ Benchmark coverage：
 
 | file | content |
 |---|---|
-| `docs/ARCHITECTURE.md` | zero-heap、zero-coupling、platform / audio / input backend 与 thread model |
+| `docs/ARCHITECTURE.md` | zero-heap policy target（含已知违约）、zero-coupling、platform / audio / input backend 与 thread model |
 | `docs/API_REFERENCE.md` | contract header index 与 API rules |
+| `docs/MEMORY_OWNERSHIP.md` | normative allocation / release table for public APIs; known violations |
+| `docs/RELEASE_POLICY.md` | internal test tree: no version bump, no tag, no release re-cut |
 | `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract；默认 2.5D space |
 | `docs/SPACE_CONTRACT.md` | 四类 projection space、bundle 字段、实现状态与 fail-closed 规则 |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | 投影公式单源、`.proj` 受限语法、CPU↔GPU 误差判据、按产物门控 |
 | `docs/DETERMINISM.md` | 时间所有权、帧哈希域（linear/encoded、scene/UI）、headless 语料范围、跨平台比较分层 |
-| `docs/ADMISSION_CONTRACT.md` | `func_id` ABI、编译期注册表、外部实现编入、零堆边界、L1/L2/L3 与工具归属 |
+| `docs/ADMISSION_CONTRACT.md` | `func_id` ABI、编译期注册表、外部实现编入、zero-heap policy boundary、L1/L2/L3 与工具归属 |
 | `docs/COLOR_LIGHT_SHADOW_CONTRACT.md` | color / light / shadow cross-module contract |
 | `docs/LIGHT2D_MATH_MODEL.md` | Light2D math |
 | `docs/LIGHT2D_INTEGRATION.md` | Light2D integration |

@@ -24,7 +24,7 @@ The headers are authoritative. This page is an index, not a second copy of the p
 
 - A module may include only `include/zcsr/*.h`; it must not include another module's source or a relative header.
 - Public handles are opaque. Callers use create/destroy and the functions declared in the matching header.
-- Memory is caller-provided or fixed-pool storage; the engine's own code does not allocate with `malloc/free`.
+- Memory ownership is normative per `docs/MEMORY_OWNERSHIP.md`. Zero-heap is a policy target; public APIs with internal allocation and their release functions are listed there. Those allocations are known violations, not exceptions.
 - CMake target names match the module directories under `modules/`.
 
 The previous generated reference is in `docs/archive/API_REFERENCE_2026-10-19.md`. It is historical and does not describe the current target set.

@@ -1,16 +1,15 @@
 ZCSR change notes
-Version 1.0.0; main is the canonical history. A product version bump for the
-staged logging contract is pending owner approval; this tree is not a release.
+Version 1.0.0; main is the canonical history. This tree is internal-only: do not
+bump the product version, create a tag, or re-cut zcsr-release while the logging
+contract remains an unreleased internal revision.
 
 2026-12-01
 Logging subsystem: revision 1, four compile-time tiers
-- The product version remains 1.0.0; a version boundary for the staged logging
-  contract is still pending owner approval. The seven pre-contract names are
-  removed with no compatibility shim, and the public contract is the new
-  include/zcsr/log.h revision 1. This breaking change is staged in the local
-  tree and must not be released until the owner approves a version boundary.
-  The release repository is not re-cut by this commit; it remains at the
-  v1.0.0 pins.
+- The product version remains 1.0.0 and is not bumped. The seven pre-contract
+  names are removed with no compatibility shim, and the public contract is the
+  new include/zcsr/log.h revision 1. This breaking change is internal-only and
+  must not be tagged or released with the v1.0.0 pin. The release repository is
+  not re-cut by this commit; it remains at the v1.0.0 pins.
 - Removed modules/core/log.c and the six old test_log*.c files. The new
   implementation is modules/core/log/: one public header, one platform leaf,
   one API TU, one sink/format/file/crash TU and one backend TU per tier.

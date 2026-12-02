@@ -116,21 +116,22 @@ in prose. Outcomes split into three separate buckets — passed, skipped,
 failed — and a skip is not a pass: CTest's summary line reports failures
 only among runnable entries, so "0 failed" must not be read as "all passed".
 
-Observed baseline after the 2026-12-02 integration (Windows, MSVC 19.52,
-Debug, no prebuilt FFmpeg/libwebp backend): **80 entries registered, 71 passed,
-9 skipped, 0 failed**. The 9 explicit skips are `image_hdr`, `image_webp`,
-`image_webp_anim`, `music_aac`, `music_m4a`, `music_opus`, `video_mp4_h264`,
-`video_webm_vp9` (backend missing at configure time, fail-closed) and
-`audio_switch` (hardware-dependent: needs two output endpoints and an active
-playback session). A host with the prebuilt media backends shrinks this skip
-set; re-run `ctest -N` and `ctest` to recount rather than reusing these
-numbers.
+Observed baseline after the 2026-12-02 review-15 integration (Windows, MSVC
+19.52, Debug, with the configured FFmpeg/libwebp prebuilts): **84 entries
+registered, 82 passed, 2 skipped, 0 failed**. The two skips are `format_gate`
+(clang-cl not found, registered as a visible skip) and `audio_switch`
+(hardware-dependent: needs two output endpoints and an active playback session).
+`version_pin` and `doc_refs` are source-level guards, not unit tests. This is a
+snapshot, not a contract: `ctest -N` is authoritative for the entry count, and
+each host must report its own passed/skipped/failed split. Never copy these
+integers into another document.
 
-The 2026-12-02 Linux verification used GCC 11.4.0, CMake 3.22.1, X11 + ALSA,
-and no WebP/FFmpeg prebuilt. It registered **77 entries: 68 passed, 9 skipped,
-0 failed**. The skips are the same backend/hardware set as on Windows.
-`preprocessor_guard` is **skipped on Linux** because its runner is PowerShell;
-the Windows CI/gate job remains the enforcement point for that baseline.
+A pre-review Linux run (GCC 11.4.0, CMake 3.22.1, X11 + ALSA, no WebP/FFmpeg
+prebuilt) recorded **77 entries: 68 passed, 9 skipped, 0 failed**. That record
+predates `no_stdio_glrender` and the `format_gate` skip entry and is historical;
+it is not the current-tree Linux baseline. Re-run Linux `ctest -N` and `ctest`
+before quoting any count. `preprocessor_guard` is **skipped on Linux** because
+its runner is PowerShell; the Windows CI/gate job remains its enforcement point.
 
 Engine module contract tests carry the `module` label (`ctest -L module`).
 The remaining entries are not engine module tests:

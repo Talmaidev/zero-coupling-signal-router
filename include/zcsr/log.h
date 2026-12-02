@@ -4,6 +4,10 @@
 /*
  * ZCSR logging contract, revision 1.
  *
+ * Internal-only status: revision 1 is not part of the v1.0.0 release pin and
+ * must not be tagged or released. This tree remains an internal test tree;
+ * do not create a tag or re-cut zcsr-release for this header.
+ *
  * This header is the only supported logging surface.  It deliberately does
  * not expose mutexes, atomics, queues or platform handles: those are an
  * implementation detail of the selected log tier.  The API is C17 and C++17

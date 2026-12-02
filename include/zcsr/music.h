@@ -85,6 +85,10 @@ bool zcsr_music_detect_format(const void* encoded, size_t len,
 size_t zcsr_music_buffer_bytes_required(size_t encoded_len);
 
 /* Load a music file from memory. Format must match the encoded data.
+ * The caller owns `buffer` and it must outlive the returned handle. The library
+ * allocates FFmpeg backend state internally; release everything with
+ * zcsr_music_destroy(handle). This backend allocation is a known
+ * zero-heap-policy violation; see docs/MEMORY_OWNERSHIP.md.
  * Returns NULL on invalid data or insufficient buffer. */
 zcsr_music* zcsr_music_load(const void* encoded, size_t len,
                             zcsr_music_format fmt,

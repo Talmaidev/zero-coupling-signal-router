@@ -25,6 +25,10 @@
 _Static_assert(sizeof(struct zcsr_gl_renderer) <= ZCSR_GL_RENDERER_BYTES,
                "zcsr_gl_renderer outgrew ZCSR_GL_RENDERER_BYTES; update the contract size");
 
+size_t zcsr_gl_renderer_bytes_required(void) {
+    return sizeof(struct zcsr_gl_renderer);
+}
+
 /* ===========================================================================================
  * Lifecycle: platform_init → core_init → instanced_init (reverse on failure / destroy)
  * =========================================================================================== */

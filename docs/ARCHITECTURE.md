@@ -67,7 +67,10 @@ from this tree and must not be cited as shipped).
 
 ## Zero-Heap Policy
 
-**Definition:** zcsr's own code does not call `malloc`, `free`, `calloc`, or `realloc`.
+**Definition:** zero-heap is a policy target: zcsr-owned code must not call
+`malloc`, `free`, `calloc`, or `realloc`. The current tree still contains known
+zcsr-owned call sites in `scene_io`, `video`, and the FFmpeg-backed music handle;
+they are violations, not exceptions. New zcsr-owned heap calls are forbidden.
 
 **Scope:** This constraint applies to all code under `modules/` and `include/` that is part of the zcsr project.
 
@@ -79,7 +82,7 @@ from this tree and must not be cited as shipped).
 - Vendored single-file decoders (`minimp3`, `stb_vorbis`, `dr_flac`) — see DEV-003
 - Operating system APIs (Win32, Android NDK, Cocoa)
 
-These exclusions are listed by library, not by directory or file location; zcsr-owned state structs held behind a library handle remain zcsr responsibility (see "Zero-Heap Exception Boundary" below).
+These exclusions are listed by library, not by directory or file location; zcsr-owned state structs held behind a library handle remain zcsr responsibility (see "Third-Party Allocation Boundary" below).
 
 **Implementation:** The zero-heap target is fixed-size pools plus caller-provided memory. In the current tree the enforced fixed pools include:
 - `zcsr_surface`: pool of 4 (`ZCSR_SURFACE_POOL`)
@@ -174,7 +177,15 @@ zcsr thread model:
 - Atomic flags (state, pause, volume)
 - No cross-thread signal dispatch (signal router is single-threaded)
 
+### Window and Renderer Model
+
+- Exactly one OS top-level window / `zcsr_surface` per process.
+- Exactly one GL context, one `zcsr_gl_renderer`, and one main `while` loop.
+- Inventory, map, settings, pause menu, and editor panels are pages/views rendered inside that window. They are not additional OS windows, swapchains, or GL contexts.
+- Multiple native windows, a second GL context, or parallel render loops are unsupported (DEV-004).
+
 **Thread-safety contracts:**
+- `zcsr_gl_renderer`: one renderer per process, one current GL context, one render thread; multi-context and parallel renderer use are unsupported (DEV-004).
 - `zcsr_surface_acquire/release`: main thread only, not thread-safe
 - `zcsr_mixer`: audio worker thread owned by audiomix
 - `zcsr_music`: decode thread owned by zcsr_music
@@ -197,12 +208,12 @@ The fixed pool capacity is currently 4. On exhaustion, acquire must fail explici
 
 Fixed memory buffers are used by both main thread and worker threads. Being "fixed memory" does **not** mean "single-threaded", and being "multi-threaded" does **not** require heap allocation.
 
-### Zero-Heap Exception Boundary
+### Third-Party Allocation Boundary
 
-zcsr's own source code must not directly call `malloc`/`calloc`/`realloc`/`free`, nor indirectly execute such allocation through custom wrapper functions. Exceptions are limited to:
+zcsr's own source code must not directly call `malloc`/`calloc`/`realloc`/`free`, nor indirectly execute such allocation through custom wrapper functions. The only excluded allocations are those performed inside a third-party or system library's own API implementation:
 - Allocations performed internally by system or third-party libraries in their API implementations
 - Native resources created and managed by OS APIs
 
-Callers should use the creation, destruction, and lifecycle management interfaces provided by the respective API. This exception is not expanded by code location (platform, backend, integration, or system-library adaptation layer). Private state structs, ring buffers, scratch areas, and other zcsr-owned data stores created to adapt system libraries must still use caller-provided buffers, module-level fixed storage, or pre-declared-capacity static pools — not heap allocation. Passing a zcsr-allocated pointer to a system library does not change the allocation's ownership. Using objects created by system-library APIs or buffers managed by system libraries is not considered direct zcsr heap allocation.
+Callers should use the creation, destruction, and lifecycle management interfaces provided by the respective API. This boundary is not expanded by code location (platform, backend, integration, or system-library adaptation layer). Private state structs, ring buffers, scratch areas, and other zcsr-owned data stores created to adapt system libraries must still use caller-provided buffers, module-level fixed storage, or pre-declared-capacity static pools — not heap allocation. Passing a zcsr-allocated pointer to a system library does not change the allocation's ownership. Using objects created by system-library APIs or buffers managed by system libraries is not considered direct zcsr heap allocation.
 
 Code review and CI must check for direct allocation calls and indirect allocation wrappers in zcsr's own source code; they must not exempt based on file path, module name, or "system adaptation layer" labels.
