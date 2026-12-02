@@ -4,7 +4,7 @@ This tree is an internal test tree. It is not a product release.
 
 - Product version: `1.0.0` in `include/zcsr/version.h`. Do not bump it.
 - Do not create a git tag.
-- Do not re-cut `zcsr-release`; its five repository pins remain at v1.0.0.
+- Do not re-cut `zcsr-release`; its repository pins remain at v1.0.0.
 - The logging contract revision 1 is internal-only. It is not part of the
   v1.0.0 release pin and may not be described as released.
 - Before any future release, the owner must approve a version boundary and the

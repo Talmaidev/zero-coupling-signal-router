@@ -15,7 +15,7 @@ Status tags used in every subsection header:
 - **UNIMPLEMENTED**: listed here only to record that the piece does not exist
   in this tree. It must not be cited as shipped.
 
-> 中文注记：本契约把"参数从哪来"与"公式由谁实现"拆开；现状是三处手写
+> 中文注记：本契约把"参数从哪来"与"公式由谁实现"拆开；现状是多处手写
 > 同式重复，目标是由 `.proj` 单一受限语法生成 C 与 GLSL。
 
 ---

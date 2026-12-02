@@ -1,6 +1,6 @@
 # ZCSR
 
-ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。它提供四种投影：2D 正交、2.5D height-shear、3D 正交和透视。2D/2.5D 有已接通的 GPU 路径；3D 正交提供 CPU 数学与 projected-quad 路径；透视当前只有 CPU 点/公告板投影。游戏逻辑、可见性策略、批分组不在内核内，由调用方决定。完整状态见 `docs/SPACE_CONTRACT.md`。
+ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。它提供下列投影空间：2D 正交、2.5D height-shear、3D 正交和透视。2D/2.5D 有已接通的 GPU 路径；3D 正交提供 CPU 数学与 projected-quad 路径；透视当前只有 CPU 点/公告板投影。游戏逻辑、可见性策略、批分组不在内核内，由调用方决定。完整状态见 `docs/SPACE_CONTRACT.md`。
 
 ## Layers
 
@@ -23,7 +23,7 @@ ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头�
 | `runtime host` | window、surface、main loop 的唯一 owner |
 | `editor workspace` | 由 runtime host 承载的 authoring UI |
 | `2.5D scene` | 默认 2.5D space 下的 2D projected quad；同一 `zcsr_scene` entity list 也可由 3D ortho camera 投影为 quad，但不是 3D model scene |
-| `projection space` | 一类投影代数与其 CPU/GPU/不变量/管线需求的 bundle；不是单个 camera 参数。四类空间与当前实现状态见 `docs/SPACE_CONTRACT.md` |
+| `projection space` | 一类投影代数与其 CPU/GPU/不变量/管线需求的 bundle；不是单个 camera 参数。各投影空间与当前实现状态见 `docs/SPACE_CONTRACT.md` |
 | `quad` | 一个带 UV 与 tint 的四角 screen polygon |
 | `layer` | 显式 draw group，不是 painter depth |
 
@@ -437,7 +437,7 @@ ZCSR_ANDROID_LOG_DIR="$BUILD_ROOT/android-device-logs" \
 bash tools/test_all_android.sh
 ```
 
-生命周期、input、AAudio 与 13 项 native marker 见 `android/README.md`。
+生命周期、input、AAudio 与 native marker 见 `android/README.md`。
 
 ## Tools
 
@@ -449,7 +449,7 @@ bash tools/test_all_android.sh
 | `check_media_deps.sh` | Linux / macOS | 探测 FFmpeg / libwebp headers、libs、version、license |
 | `check_media_deps.ps1` | Windows | 同上 |
 | `android_pack.sh` | Linux / macOS | aapt2 link、`.so` packaging、zipalign、apksigner |
-| `test_all_android.sh` | Linux / macOS | install、launch、touch/swipe、HOME restore、screenshot、logcat、13 native markers |
+| `test_all_android.sh` | Linux / macOS | install、launch、touch/swipe、HOME restore、screenshot、logcat、native markers |
 | `verify_macos_linear.sh` | macOS GUI session | 构建并运行 linear frame gate，读取真实 backbuffer |
 | `test_all_macos.sh` | macOS GUI session | 仓外构建 + ctest + editor smoke |
 | `collect_macos_logs.sh` | macOS | 收集 logs 与 screenshots |
@@ -529,7 +529,7 @@ Benchmark coverage：
 | `docs/MEMORY_OWNERSHIP.md` | normative allocation / release table for public APIs; known violations |
 | `docs/RELEASE_POLICY.md` | internal test tree: no version bump, no tag, no release re-cut |
 | `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract；默认 2.5D space |
-| `docs/SPACE_CONTRACT.md` | 四类 projection space、bundle 字段、实现状态与 fail-closed 规则 |
+| `docs/SPACE_CONTRACT.md` | 各 projection space、bundle 字段、实现状态与 fail-closed 规则 |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | 投影公式单源、`.proj` 受限语法、CPU↔GPU 误差判据、按产物门控 |
 | `docs/DETERMINISM.md` | 时间所有权、帧哈希域（linear/encoded、scene/UI）、headless 语料范围、跨平台比较分层 |
 | `docs/ADMISSION_CONTRACT.md` | `func_id` ABI、编译期注册表、外部实现编入、zero-heap policy boundary、L1/L2/L3 与工具归属 |

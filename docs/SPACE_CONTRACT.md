@@ -3,10 +3,10 @@
 This document is the canonical vocabulary for projection spaces in ZCSR.
 It separates a **projection space** from a **camera parameter**, from a
 **GPU carrier**, and from a **render path**. The engine currently ships
-projection math for four algebraic classes; it does not ship a depth-correct
+projection math for the algebraic classes below; it does not ship a depth-correct
 rasterizer for the 3D classes.
 
-## 1. Four algebraic classes
+## 1. Algebraic classes
 
 | id | algebra | what it preserves | CPU math / camera | GPU carrier | implementation status |
 |---|---|---|---|---|---|
@@ -15,7 +15,7 @@ rasterizer for the 3D classes.
 | `3d_ortho` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_scene_camera`; `world_to_px`, `px_to_world` (ground/plane), `world_to_px_size` | path A projected screen quad; path B converts to the Light2D shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader | math + `scene_render` projected-quad path + editor authoring; no depth-correct rasterizer |
 | `perspective` | central projection (finite eye) | cross-ratio, not length ratios | `zcsr_camera3d`; `world_to_px`, `px_to_world` (ground), `billboard` size; forward depth available | no scene shader; CPU point/billboard feeds path A screen quads | CPU point/billboard projection only; no depth-correct rasterizer |
 
-The four classes are not four values of one formula. `zcsr_camera` covers the
+These classes are not values of one formula. `zcsr_camera` covers the
 first two because `height_shear = 0` degenerates the shear to a similarity; that
 is a deliberate parameter degeneracy, not a claim that 2D and 2.5D are separate
 modules. `zcsr_scene_camera` and `zcsr_camera3d` are separate modules with

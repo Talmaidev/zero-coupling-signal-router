@@ -8,7 +8,7 @@
   `zcsr_phase0_1.0.0_arm64.apk` (versionCode 1 / versionName 1.0.0).
 - **Device**: PASS on a real Xiaomi 22127RK46C (product `socrates`,
   Redmi K60 Pro), Android 16 / SDK 36, arm64-v8a, 1440x3200, density 560,
-  adb serial `3d16ff0e`. Functional run: 13/13 PASS. Concurrent one-shot
+  adb serial `3d16ff0e`. Functional run: PASS. Concurrent one-shot
   stress (4 in-device input producers, 133 touch events): PASS. No Java
   FATAL, GL error, or AAudio failure; process stayed alive. See the
   `ZCSR_Android_real_device_20261125.log` evidence bundle outside the repo.
@@ -63,7 +63,7 @@ ZCSR_ANDROID_LOG_DIR="$BUILD_ROOT/android-device-logs" \
 bash tools/test_all_android.sh
 ```
 
-The script installs the APK, captures four scene screenshots, injects touch and
+The script installs the APK, captures scene screenshots, injects touch and
 a swipe, sends HOME then relaunches, captures filtered logcat, and requires these
 native markers:
 
@@ -95,7 +95,7 @@ multi-process rendering test. Do not describe it as a long soak.
 Xiaomi 22127RK46C (`socrates`, Redmi K60 Pro), Android 16 / SDK 36,
 arm64-v8a, 1440x3200, density 560. GLES 3.2, EGL 1.5.
 
-- Functional: 13/13 PASS; cold launch 249 ms, HOME then HOT resume 51 ms;
+- Functional: PASS; cold launch 249 ms, HOME then HOT resume 51 ms;
   AAudio WAV registered and finished channel 0; resume recreated surface and
   reran EGL/GLES init.
 - Concurrent one-shot stress: 133 touch events, 38 process threads,

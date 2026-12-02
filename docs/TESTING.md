@@ -145,7 +145,7 @@ The remaining entries are not engine module tests:
 - the explicit skips carry the `skip` label.
 
 Mixing these non-engine entries into the engine count is what produced the
-earlier "104/104" figure; the engine module set itself is the
+earlier pass-rate figure; the engine module set itself is the
 `module`-labeled subset listed by `ctest -L module`.
 
 The extra tier 0 entry is `log_tier0_symbols` (MSVC dumpbin symbol proof),
@@ -192,7 +192,7 @@ suites) keep their existing registrations.
 
 ## Fixture passing conventions
 
-The four domains pass fixture paths differently; the CTest registration
+The test domains pass fixture paths differently; the CTest registration
 matches each convention explicitly.
 
 - **Image tests** read the directory from the environment variable

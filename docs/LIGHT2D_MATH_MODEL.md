@@ -1,7 +1,7 @@
 # LIGHT2D_MATH_MODEL.md — 数学与设计基准（证据分级）
 
 回答"Light2D 这条 2.5D 路径的坐标、投影、材质、光照、阴影统一数学约定是什么、证据是什么"。
-这里的“统一”不覆盖 3D orthographic 或 perspective；四类 projection space 的定义与实现状态见 `SPACE_CONTRACT.md`。
+这里的“统一”不覆盖 3D orthographic 或 perspective；各 projection space 的定义与实现状态见 `SPACE_CONTRACT.md`。
 接入文档=LIGHT2D_INTEGRATION.md，结构地图=LIGHT2D_PIPELINE_MAP.md。
 
 证据等级：**CURRENT**=当前源码核实的实际行为；**CONTRACT**=公开接口/文档
@@ -22,9 +22,9 @@ test_light2d_math 地面往返）。
 s_x = W/2 + (x − c_x)·p
 s_y = H/2 + ((y − c_y) − k·z)·p
 ```
-- 实现现状（CURRENT，技术债）：同式手写三处——camera.c
+- 实现现状（CURRENT，技术债）：同式手写多处——camera.c
   `world_to_px`/`px_to_world`（CPU）；geo VS（同式，k 经 u_k uniform 重写）；
-  testmain `project()` 镜像（LOW 路径）。三处一致由 test_light2d_math 断言守着
+  testmain `project()` 镜像（LOW 路径）。这些副本的一致性由 test_light2d_math 断言守着
   （投影往返、k-shift 定律：`ay − by = Δk·z·ppu`，k 增大→屏幕上移）。
   **TARGET(CONTRACT)**：公式由 `.proj` 受限语法单源生成 C 与 GLSL；camera.c
   符号名保留为生成产物的稳定入口（保留入口、替换实现），geo VS 与 2D shader
@@ -46,7 +46,7 @@ s_y = H/2 + ((y − c_y) − k·z)·p
 单凭屏幕坐标不能同时定 x/y/z——逆变换必须指定 z。
 
 ### 1.4 投影不变量 【CURRENT，自动化】
-test_light2d_math（ctest `light2d_math`，29 项检查）：z=0 往返、已知 z 往返、
+test_light2d_math（ctest `light2d_math`）覆盖：z=0 往返、已知 z 往返、
 k-shift 定律、view_rect、zoom 钳位 [8,1024]、排序键序、slab 用例。
 G-buffer 对 k 不变（世界数据不随投影改写）= 场景级属性，Q3 双 k 截图
 探针运行验证（Position/Normal 窗格逐字节不变）。
@@ -167,8 +167,8 @@ PROPOSED 单独立项并重新跑合成回归。半透明混合 = UNSUPPORTED
 实现=light FS `zcsr_ray_blocked`（AABB 三轴 slab，t∈(1e-4,1−1e-4)；
 某轴 |D_j|<1e-6 时退化为原点在 slab 内判定）。数值边界：端点 ε 使
 光点/接收面不自遮挡；退化线段（P=L_p）判定不受遮挡。
-宿主镜像与自动化：testmain `seg_blocked`（autoquit 打印 4 个密封用例）
-+ tests/test_light2d_math.c（4 密封用例 + 平行射线 + 影子尖端公式
+宿主镜像与自动化：testmain `seg_blocked`（autoquit 打印密封用例）
++ tests/test_light2d_math.c（密封用例 + 平行射线 + 影子尖端公式
 x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化段，
 全部确定性断言）。
 
@@ -209,9 +209,9 @@ x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化�
 
 Light2D 2.5D 路径的参数权威：相机参数（center/PPU/height_shear）→本文 §1 +
 camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。投影/逆变换公式的
-实现归属：现状三处重复（§1.2，技术债），单源目标见
+实现归属：现状多处重复（§1.2，技术债），单源目标见
 `PROJECTION_SOURCE_CONTRACT.md`；"唯一权威"在此只用于参数。其他文档引用不复制。
-四类 projection space（含 3D ortho / perspective）不在这条 Light2D 公式链内，
+其余 projection space（含 3D ortho / perspective）不在这条 Light2D 公式链内，
 见 `SPACE_CONTRACT.md`。
 
 ## 7. 验证矩阵（项目→不变量→方式）
@@ -226,7 +226,7 @@ camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。�
 | UV | 全区域/子矩形采样正确 | rug A/B 探针 | ✅运行 |
 | 光照方向 | max(0,N·L̂) 逐样例 | 源码审计（公式直查） | 审计（无数值单测） |
 | 衰减 | r≥1 无第一项 | 源码审计 | 审计 |
-| 射线相交 | 4 密封用例+边界+尖端双光高+near-H 两侧 | ctest 29 项 + autoquit proof | ✅自动（CPU 镜像） |
+| 射线相交 | 密封用例+边界+尖端双光高+near-H 两侧 | ctest light2d_math + autoquit proof | ✅自动（CPU 镜像） |
 | 颜色空间 | Path A/B 都写 RGBA16F 线性帧；纹理采样器解码；tint/常量按域解码；present 仅一次 LUT encode | 源码审计 + `light2d_environment`/`scene_submit` + integration slice | ✅运行 |
 | 合成目标 | 结果落统一线性 frame，不直写默认目标 | v15 修复 + 探针 + `glrender_test` 线性回读 | ✅运行 |
 | 平行光 | sun 一等环境光，`dir_z` 推影长；integration slice 实跑 | `zcsr_light2d_integration_slice` | ✅运行 |
@@ -235,10 +235,10 @@ camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。�
 
 不同验证手段证明的对象不同，不能互相替代：
 
-- **CPU 数学 ctest（29 项）**：只验证 tests/test_light2d_math.c 里
+- **CPU 数学 ctest**：只验证 tests/test_light2d_math.c 里
   seg_blocked 的 CPU 镜像实现符合公式与边界。它证明的是"数学关系
   本身正确"，**不证明 GLSL 里的 zcsr_ray_blocked 与之一致**。
-- **autoquit 4/4 proof**：testmain 启动时打印，走的是同一套 CPU
+- **autoquit proof**：testmain 启动时打印，走的是同一套 CPU
   seg_blocked 镜像；证明镜像算法 + 测试场景数值，不直接证明 GPU
   shader 的射线输出。
 - **像素截图探针（verify_light2d_shot.ps1）**：验证火苗颜色、rug
@@ -256,7 +256,7 @@ camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。�
 
 ## 8. 完成标准自查（对应补充令 §十二）
 
-1. 世界→屏幕：§1.2（现状三处重复实现，ctest 断言守一致；目标单源=.proj 生成
+1. 世界→屏幕：§1.2（现状多处重复实现，ctest 断言守一致；目标单源=.proj 生成
    C/GLSL，testmain 镜像为测试侧校验，见 PROJECTION_SOURCE_CONTRACT.md）。
 2. 几何→四附件：§2.2 生产者/消费者表。
 3. Normal 支持域：§2.3（朝上+轴对齐；斜面=PROPOSED 触发条件）。

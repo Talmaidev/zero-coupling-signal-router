@@ -121,15 +121,15 @@
   证据：`camera.c:37-39`（`set_zoom` clamp）；头文件 `camera.h:23`。
 - [FROZEN] 参数权威：`height_shear` k 由 `zcsr_camera` 持有，是唯一权威剪切参数，
   任何 shader 不许写第二份剪切常量。证据：`camera.h:8-9`；geo VS 从 uniform `u_k`
-  取（`glrender_l2d_geo.c:23,29`），无硬编码。公式实现的单源目标（现状三处手写
+  取（`glrender_l2d_geo.c:23,29`），无硬编码。公式实现的单源目标（现状多处手写
   重复）见 `docs/PROJECTION_SOURCE_CONTRACT.md`；本条冻结的是参数归属，不改公式
   实现口径。
-- [FROZEN] 投影公式现状三处手写一致（camera.c / geo VS / testmain 镜像），由 ctest
-  29 断言守着：`px = (x-cx)*ppu + W/2`；`py = (y-cy - k*z)*ppu + H/2`。三处重复
+- [FROZEN] 投影公式现状多处手写一致（camera.c / geo VS / testmain 镜像），由 ctest
+  断言守着：`px = (x-cx)*ppu + W/2`；`py = (y-cy - k*z)*ppu + H/2`。多处重复
   是 CURRENT 技术债；TARGET(CONTRACT) 为 `.proj` 单源生成 C/GLSL，见
   `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：`camera.c:55-59`；
   `glrender_l2d_geo.c:28-30`；`tests/test_light2d_math.c`。本条冻结的是公式形态与
-  当前一致性，不冻结三处重复这一实现方式。
+  当前一致性，不冻结多处重复这一实现方式。
 - [FROZEN] 屏幕坐标 y-down。证据：`camera.h:5`；VS 输出 `1.0 - sy/view_h*2.0`（`glrender_l2d_geo.c:30`）。
 - [FROZEN] 逆变换 `px_to_world` 恒为地面 z=0 反投影；灯高不来自鼠标，独立设置。
   证据：`camera.h:31-34`；`camera.c:63-74`。已知高度 z 的通用逆变换公式见 `LIGHT2D_MATH_MODEL.md` §1.3。
@@ -417,7 +417,7 @@
 
 - 局部 → 世界：宿主/适配层负责（pivot/scale/rotate 全在这一层做完），提交世界角点。证据：§3 FROZEN 条。
 - 世界 → 屏幕：参数权威 = `zcsr_camera` + `height_shear`；geo VS 经 u_k/u_ppu 同式。
-  公式实现现状三处重复，单源目标见 `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：§2。
+  公式实现现状多处重复，单源目标见 `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：§2。
 - UV ↔ 翻转/图集：图集 region 是归一化子矩形，uv 直接交给 FS；翻转靠宿主改 uv 角点顺序，引擎不做。
   证据：`gl_render_l2d_geo.c:415-416` 直接透传 uv_st。
 - 法线空间：当前只在世界空间；局部→世界法线变换、切线空间都没有。证据：§4。
@@ -461,21 +461,7 @@
 
 ## 12. 状态统计
 
-各领域状态计数（按本文实际条目逐条数，FROZEN / CURRENT-LIMITED / PROPOSED / UNSUPPORTED / UNKNOWN）：
-
-- §0 路径模型：3 / 1 / 0 / 0 / 0
-- §1 颜色空间与材质：8 / 1 / 1 / 2 / 0
-- §2 单位相机：10 / 2 / 0 / 1 / 0
-- §3 Pivot 变换：4 / 1 / 1 / 2 / 1
-- §4 几何法线：7 / 2 / 1 / 1 / 0
-- §5 顶点提交：8 / 1 / 0 / 1 / 0
-- §6 UV 图集：6 / 1 / 0 / 4 / 1
-- §7 纹理资源：9 / 0 / 1 / 1 / 0
-- §8 深度混合：12 / 1 / 0 / 2 / 0
-- §9 生命周期：11 / 2 / 1 / 0 / 0
-
-合计：FROZEN 78 / CURRENT-LIMITED 12 / PROPOSED 5 / UNSUPPORTED 14 / UNKNOWN 2。
-UNKNOWN 两项（负 scale 镜像、像素对齐）源码无证据，未猜。
+各节条目自带 `FROZEN` / `CURRENT-LIMITED` / `PROPOSED` / `UNSUPPORTED` / `UNKNOWN` 标注；状态以条目标注为准，不在本文汇总计数。
 
 ---
 
@@ -538,7 +524,7 @@ UNKNOWN 两项（负 scale 镜像、像素对齐）源码无证据，未猜。
    viewport 取 GL viewport。证据：§2。此条冻结的是 **默认 2.5D 渲染路径**；alternate
    space 必须作为 bundle 携带自己的 GPU carrier id（不携带 shader 文本）与
    `needs_depth / sort_policy / clip_policy`，宿主不满足时 fail-closed，不得复用本公式静默降级。
-   四类 space 的边界见 `docs/SPACE_CONTRACT.md`。
+   各 space 的边界见 `docs/SPACE_CONTRACT.md`。
 2. G-buffer 四附件布局：G0 RGBA16F 线性 albedo / G1 RGBA16F 世界XYZ /
    G2 RGBA8 编码法线 / G3 RGBA16F emissive + 清屏值。证据：§7。
 3. 帧序与 GL 状态配对：begin_geometry→geo→begin_lighting→add_light→end_lighting→HUD；

@@ -32,13 +32,13 @@
 
 - 参数唯一权威：`zcsr_camera`（include/zcsr/camera.h，modules/camera/camera.c）。
   字段 center_x/center_y/px_per_unit/view_w/view_h/height_shear。投影公式的
-  实现归属与单源目标见 `PROJECTION_SOURCE_CONTRACT.md`（现状三处重复，见下条）。
+  实现归属与单源目标见 `PROJECTION_SOURCE_CONTRACT.md`（现状多处重复，见下条）。
 - 投影（CURRENT，camera.c world_to_px + geo VS + testmain project 镜像）：
   ```
   px = (x − cx)·ppu + W/2
   py = (y − cy − k·z)·ppu + H/2
   ```
-  现状=三处手写同式重复（技术债）；TARGET(CONTRACT)：`.proj` 受限语法单源生成
+  现状=多处手写同式重复（技术债）；TARGET(CONTRACT)：`.proj` 受限语法单源生成
   C/GLSL，camera.c 符号名保留为生成产物入口，testmain `project()` 降为测试侧
   镜像，详见 `PROJECTION_SOURCE_CONTRACT.md`。
 - 消费方与 uniform 更新责任：
@@ -113,7 +113,7 @@ discard 的附件一致性：cutout 在 FS 最前，四附件同生同灭，无�
   dir_xyz+type（POINT/PARALLEL）、rgba（a=逐光强度）。
 - 证据分级：
   - 点光（含高度/强度/衰减）：**运行验证**（v15-v19 探针、gain A/B）。
-  - ray_shadows 点光：**运行验证**（proof 4/4 + 影子像素对算）。
+  - ray_shadows 点光：**运行验证**（autoquit proof + 影子像素对算）。
   - 平行光：**运行验证**（sun 一等环境光、`dir_z` 推导影长、LOW 档跳过）。
   - 2D 挤出掩码路径（shadows=on, ray=off）：执行不报错 [需运行时验证]。
 - 消费链：light FS 采样 G-buffer Position(5)/Normal(6)/Shadow(8)；
@@ -192,7 +192,7 @@ GL 状态契约表：见 LIGHT2D_INTEGRATION.md §6（逐行号），本表不�
   **不是正式游戏架构**；window.c 壳与模块注册是集成脚手架。
 - `tools/verify_light2d_shot.ps1` = 截图探针验收（预期 RGB 表在
   INTEGRATION §8）；`tests/test_light2d_math.c` = 纯 CPU 数学 ctest
-  （D3 交付，24 断言）；shadow proof 在 autoquit stdout（自动化断言）。
+  （D3 交付，数学断言）；shadow proof 在 autoquit stdout（自动化断言）。
 - 无真实 2D 宿主（2048/FPS 明确不改造）；接入步骤 = INTEGRATION §9。
 - 宿主集成限制：几何阶段专属调用、painter 排序责任、q 键限制——
   INTEGRATION §4/§7。
@@ -289,10 +289,10 @@ flowchart TD
 | R1 | **P1** | glrender_l2d_geo.c :126 门卫/:406 tex_face | 平色建成功+纹理建失败→ensure 早退 true→tex_face glUseProgram(0) 静默无渲染 | 契约：失败必须可见（false），u_ppu=0 同类教训 | 源码核对 | 纹理路径 | **已修**：门卫要求双 program+失败整组回滚+tex_face 守卫 | ✅ |
 | R2 | P2 | light2d.h ray_shadows 注释 vs 实现 | ray 路径忽略 factor/distance/reverse/self_shadow | G1 裁决=结论 3（文档已声明，非缺陷） | 源码走查+契约对照 | 阴影表现 | 保持文档；触发=宿主要求 | 登记 |
 | R3 | P2 | ext.c light FS 法线解码 | Normal.z 写而不读（D2） | 斜面 N·L 需 3D 解码 | 源码+窗格对照 | 斜面光照 | 能力说明（MATH_MODEL §4.3）；触发=斜面需求 | 登记 |
-| R4 | P2 | 测试覆盖 | light2d 视觉路径无自动断言（D3 部分缓解：数学 ctest 29 项检查；视觉仍靠探针） | 回归保护 | ctest 23 项 | 回归 | 已加 test_light2d_math；视觉探针流程固化 | ✅部分 |
+| R4 | P2 | 测试覆盖 | light2d 视觉路径无自动断言（D3 部分缓解：数学 ctest；视觉仍靠探针） | 回归保护 | ctest light2d_math | 回归 | 已加 test_light2d_math；视觉探针流程固化 | ✅部分 |
 | R5 | P2 | ext.c parallel 光分支 | 平行光从未有场景运行 [已声明未确认] | 证据分级要求 | 源码在/无运行证据 | 平行光用户 | 等真实需求+场景 | 登记 |
 | R6 | P2 | light2d.c LOW 档 | LOW=加法色斑/调试色块，非完整光照 | 契约注明"调试级" | 源码 | LOW 用户 | 维持；宿主用 HIGH | 登记 |
-| R7 | P3 | testmain project()（连同 camera.c CPU 版、geo VS，现状三处重复） | LOW 镜像投影与 camera.c 公式重复实现 | 公式单源原则（参数权威=zcsr_camera，见 §2） | test_light2d_math 断言两侧一致 | 维护成本 | 现状三处重复=技术债，维持待收敛；TARGET(CONTRACT)=`.proj` 单源生成 C/GLSL，testmain 降为测试侧镜像，见 `PROJECTION_SOURCE_CONTRACT.md` | 登记 |
+| R7 | P3 | testmain project()（连同 camera.c CPU 版、geo VS，现状多处重复） | LOW 镜像投影与 camera.c 公式重复实现 | 公式单源原则（参数权威=zcsr_camera，见 §2） | test_light2d_math 断言两侧一致 | 维护成本 | 现状多处重复=技术债，维持待收敛；TARGET(CONTRACT)=`.proj` 单源生成 C/GLSL，testmain 降为测试侧镜像，见 `PROJECTION_SOURCE_CONTRACT.md` | 登记 |
 | R8 | P3 | 排序 | 无深度附件，painter order 责任在宿主，q 键仅参考 | INTEGRATION §4 已注明 | 源码（FBO 无深度附件） | 复杂遮挡场景 | 等宿主需求 | 登记 |
 | R9 | P3 | light2d.c 2D 掩码路径 | mask 路径（含 5-tap/属性）运行过但无独立视觉验证记录 | 证据分级 | gain A/B 间接 | 默认路径用户 | 需要时补场景 | 登记 |
 

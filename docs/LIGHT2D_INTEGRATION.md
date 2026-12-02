@@ -3,7 +3,7 @@
 封版版本：Q5（2026-10-26）；加固增量 v1.1（2026-10-26，见 §7 R1 与 §8）。
 范围：平色 + 纹理几何进入 G-buffer、世界坐标契约、
 共享相机高度剪切投影、逐像素射线阴影、延迟合成。这里的投影仅指 Light2D 的
-2.5D height-shear 路径；四类 projection space 的边界见 `SPACE_CONTRACT.md`。
+2.5D height-shear 路径；各 projection space 的边界见 `SPACE_CONTRACT.md`。
 **这不是完整的游戏 Sprite/Tilemap 管线**—— sprite 管线集成、半透明混合、
 emissive 纹理等明确不支持（见"能力与限制"）。
 维护者文档：`LIGHT2D_PIPELINE_MAP.md`（结构/风险）；数学基准：
@@ -91,7 +91,7 @@ zcsr_gl_l2d_geo_tex_face(r, tex, corners_xyz, uv_st, tint_rgba,
   screen_x = view_w/2 + (x − cam.cx) · ppu
   screen_y = view_h/2 + ((y − cam.cy) − k·z) · ppu      k = height_shear
   ```
-  现状同式手写三处重复（camera.c CPU、geo VS、testmain 镜像），由 ctest
+  现状同式手写多处重复（camera.c CPU、geo VS、testmain 镜像），由 ctest
   `light2d_math` 断言守一致；TARGET(CONTRACT)=`.proj` 受限语法单源生成 C/GLSL。
   0 = 纯俯视；0.5 = 当前 2.5D 调试观感。这是**游戏剪切投影**，
   不是真实斜俯视相机（地面 y 无 cosθ 压缩）。
@@ -178,7 +178,7 @@ self（G1）；sprite/instance 管线直接进 G-buffer（单输出 shader，需
 # 1) 构建（零警告）；构建树位于共享输出根，源码树内不得出现 build-msvc
 $build = "C:\Users\chen\Documents\build\zcsr\zero-coupling-signal-router\win-msvc"
 cmd /c "call \"C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat\" && cmake --build `"$build`" -j"
-# 2) autoquit 冒烟（proof 4/4 PASS 打印在 stdout）
+# 2) autoquit 冒烟（autoquit proof PASS 打印在 stdout）
 & "$build\Release\zcsr_test.exe" autoquit
 # 3) 截图探针（启动 exe → 定窗 → 截帧 → 读指定像素 RGB）
 powershell -ExecutionPolicy Bypass -File tools\verify_light2d_shot.ps1
@@ -202,9 +202,9 @@ autoquit 会话（光钉在 (0,0)）截帧后输出指定像素 RGB。预期（t
 | (316,64) | Normal 窗格中心 | 128,128,255 | 朝上法线 |
 
 数字会随光照/gain 调整漂移；**判定标准是色相结构**（红主/黄主/中性地板/
-朝上蓝），不是逐字节相等。autoquit 的阴影数值证明（4 用例 + 尖端公式）
+朝上蓝），不是逐字节相等。autoquit 的阴影数值证明（密封用例 + 尖端公式）
 每次运行打印在 stdout，属自动化断言；上表为人工+脚本探针流程，**不是
-CTests**——CTest 全绿不覆盖纹理视觉路径。
+CTests**——CTest 本身不覆盖纹理视觉路径。
 
 ## 9. 真实 Sprite/Tilemap 宿主需要做什么
 
@@ -237,7 +237,7 @@ CTests**——CTest 全绿不覆盖纹理视觉路径。
 - R1 修复：geo 惰性初始化要求平色+纹理两 program 齐备，纹理侧创建失败
   整组回滚重试；`tex_face` 增加零程序守卫——杜绝"部分初始化后静默无渲染"
   （u_ppu=0 同类教训的第二个实例）。
-- D3 部分交付：`tests/test_light2d_math.c`（ctest `light2d_math`，实际运行 29 项检查：
+- D3 部分交付：`tests/test_light2d_math.c`（ctest `light2d_math`，覆盖：
   投影往返/已知高度往返/k-shift 定律/view_rect/zoom 钳位/排序键/射线 slab
   用例含边界与退化段）。视觉路径仍需 §8 探针流程，不被 ctest 覆盖。
 - 走查澄清：parallel+ray_shadows 组合正确（平行光走 2D 掩码并保留全部
@@ -257,7 +257,7 @@ CTests**——CTest 全绿不覆盖纹理视觉路径。
 - 环境光/曝光/AO/太阳（sun 一等环境光）接入合成与阴影
 - 点光源距离衰减公式
 - 逐像素射线阴影（两点间接证据，非同像素因果验证）
-- 29 项 CPU 数学断言 CTest 通过
+- CPU 数学断言 CTest 通过
 - 纹理截图探针（火苗/纹理/透明区域/G-buffer 窗格）
 
 **源码契约已确认（有代码审计，缺独立 GPU 验证）**

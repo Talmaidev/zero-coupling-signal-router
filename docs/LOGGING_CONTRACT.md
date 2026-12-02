@@ -7,7 +7,7 @@ This document owns one axis: what a caller may rely on when it logs. It does
 not describe implementation mechanics beyond what is needed to use the API
 correctly.
 
-## 1. One API, four compile-time tiers
+## 1. One API, compile-time tiers
 
 The API is identical in every tier. Only the backend translation unit changes.
 
