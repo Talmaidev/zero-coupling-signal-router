@@ -10,9 +10,14 @@
  */
 #import <Cocoa/Cocoa.h>
 #import <OpenGL/OpenGL.h>
+#include <dlfcn.h>
 
 #include "glrender_internal.h"
 #include "glrender_gl.h"
+
+static void* zcsr_gl_proc(const char* name) {
+    return dlsym(RTLD_DEFAULT, name);
+}
 
 static NSOpenGLContext* zcsr_gl_ctx(zcsr_gl_renderer* r) {
     return (r && r->ctx) ? (__bridge NSOpenGLContext*)r->ctx : nil;
@@ -38,7 +43,7 @@ bool zcsr_gl_platform_init(zcsr_gl_renderer* r, zcsr_surface* surface) {
     [ctx setView:view];
     [ctx makeCurrentContext];
 
-    if (!gladLoadGLLoader((GLADloadproc)NSOpenGLGetProcAddress)) {
+    if (!gladLoadGLLoader((GLADloadproc)zcsr_gl_proc)) {
         [ctx setView:nil];
         return false;
     }
