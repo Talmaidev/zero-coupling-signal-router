@@ -2,7 +2,8 @@
  * Uses core's texture table (zcsr_gl_find_tex) and platform hooks (make_current/swap/update_size).
  *
  * Tier axes (render_tier.h) are selected at compile/assembly time; the hot
- * path carries no per-frame bool argument (ruling 5).
+ * path carries no per-frame bool argument (ruling 5). Ruling labels are
+ * defined in docs/DECISIONS.md.
  */
 #include "glrender_internal.h"
 #include "glrender_gl.h"
@@ -84,14 +85,30 @@ static void zcsr_gl_bind_inst_attr(const zcsr_tier_attr* attr, GLsizei stride) {
  * Instanced shader / program
  * =========================================================================================== */
 
-/* Tier-gated fragment source (ruling 8). LINEAR_HDR assembles the HSV / OKLab /
+/* Tier-gated fragment source (color tier). LINEAR_HDR assembles the HSV / OKLab /
  * recolor segments owned by the color pipeline module; DIRECT_SRGB compiles
  * none of those stages and writes the modulation result straight out. The tier
- * is a compile-time macro — there is no per-frame stage switch. */
+ * is a compile-time macro — there is no per-frame stage switch.
+ *
+ * Returns NULL when the assembled source exceeds the fixed capacity. The caller
+ * must not pass NULL to the shader compiler. */
+#define ZCSR_GL_INST_FS_CAP 16384
 static const char* zcsr_gl_inst_fragment_source(void) {
-    static char fs[9216];
+    /* Single renderer / single GL thread (DEV-004). Do not share a renderer
+     * across threads; the static assembly buffer is intentionally process-local. */
+    static char fs[ZCSR_GL_INST_FS_CAP];
     size_t n = 0;
-#define ZFS_APPEND(...) do { n += snprintf(fs + n, sizeof(fs) - n, __VA_ARGS__); } while (0)
+    bool overflow = false;
+#define ZFS_APPEND(...) do { \
+        if (!overflow) { \
+            int written = snprintf(fs + n, sizeof(fs) - n, __VA_ARGS__); \
+            if (written < 0 || (size_t)written >= sizeof(fs) - n) { \
+                overflow = true; \
+            } else { \
+                n += (size_t)written; \
+            } \
+        } \
+    } while (0)
     ZFS_APPEND("%s", ZCSR_GL_GLSL_VERSION);
     ZFS_APPEND("%s", ZCSR_GL_GLSL_FRAGMENT_PRECISION);
     ZFS_APPEND(
@@ -162,7 +179,7 @@ static const char* zcsr_gl_inst_fragment_source(void) {
 "}\n");
 #endif
 #undef ZFS_APPEND
-    return fs;
+    return overflow ? NULL : fs;
 }
 
 static unsigned int zcsr_gl_make_inst_program(void) {
@@ -248,10 +265,13 @@ static unsigned int zcsr_gl_make_inst_program(void) {
         "}\n";
 #endif
     const char* fs = zcsr_gl_inst_fragment_source();
-    unsigned int v = zcsr_gl_compile(GL_VERTEX_SHADER, vs);
-    unsigned int f = zcsr_gl_compile(GL_FRAGMENT_SHADER, fs);
+    unsigned int v;
+    unsigned int f;
     unsigned int p;
     int ok = 0;
+    if (!fs) return 0;
+    v = zcsr_gl_compile(GL_VERTEX_SHADER, vs);
+    f = zcsr_gl_compile(GL_FRAGMENT_SHADER, fs);
     if (!v || !f) {
         if (v) glDeleteShader(v);
         if (f) glDeleteShader(f);
@@ -1456,8 +1476,8 @@ void zcsr_gl_set_color_ramp(zcsr_gl_renderer* r, zcsr_gl_texture texture, int ro
 }
 
 /* ===========================================================================================
- * Sort pipeline stage (ruling 7): 4 B key + 4 B index order, pure CPU, no heap.
- * The legacy public wrappers keep the original in-place contract so existing
+ * Sort pipeline stage: 4 B key + 4 B index order, pure CPU, no heap.
+ * The public wrappers keep the original in-place contract so existing
  * callers and contract tests are unaffected.
  * =========================================================================================== */
 
@@ -1473,7 +1493,7 @@ static uint32_t zcsr_key_z_desc(const zcsr_gl_instance* in) {
 }
 
 /* Run the sort stage over `items[0..n)` using `key_of`, then apply the resulting
- * stable permutation in place. `temp` is the legacy caller scratch of at least
+ * stable permutation in place. `temp` is the caller-provided scratch of at least
  * count*sizeof(instance) bytes; the stage uses only n*4 B order, n*4 B radix
  * scratch and n*4 B keys from its front (12 n*4 B total, well inside the
  * 168 B-per-instance contract). The permutation is written back by cycle
@@ -1627,7 +1647,7 @@ size_t zcsr_sort_state(zcsr_gl_instance* instances, size_t count, void* temp, si
         if (count - opaque > 0)
             zcsr_gl_stage_sort(instances + opaque, count - opaque, scratch, zcsr_key_z_desc);
 #else
-        /* Sort stage compiled out: the legacy scratch view stays unused here. */
+        /* Sort stage compiled out: the caller scratch view stays unused here. */
         (void)scratch;
 #endif
         if (out_opaque) *out_opaque = opaque;
