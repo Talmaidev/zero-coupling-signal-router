@@ -1,6 +1,13 @@
 /* file_service.c — ZCSR 统一文件服务实现
  *
  * VFS / Mount 管理，路径解析
+ *
+ * 安全边界（词法层，非完整沙箱）：
+ * - 本服务只做路径词法规范化、mount 根 containment 校验与 read-only 权限判断，
+ *   不解析文件系统对象本身。
+ * - symlink / junction / 硬链接在词法层不可见：指向 mount 根之外目标的链接仍可能
+ *   逃逸出本次定界，属于残余风险。本层不宣称实现了完整文件系统沙箱；需要强隔离
+ *   的场景必须在平台后端或宿主进程边界上另行处理。
  */
 #include "zcsr/file_service.h"
 #include "zcsr/diagnostics.h"
@@ -8,6 +15,40 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+
+/* Path containment compares mount roots and children. Windows paths are
+ * case-insensitive; POSIX paths are case-sensitive in principle, but the
+ * mount roots and segments this service compares are ASCII scheme/path names,
+ * so an ASCII-only case fold keeps this TU portable without pulling in either
+ * <strings.h> (POSIX) or <string.h> Win32 wrappers. Non-ASCII bytes compare
+ * byte-for-byte, matching the previous per-platform behavior for those names. */
+static int zcsr_path_ascii_lower(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ? (int)(c - 'A' + 'a') : (int)c;
+}
+
+static int zcsr_path_stricmp(const char* a, const char* b) {
+    size_t i = 0u;
+    for (;;) {
+        int ca = zcsr_path_ascii_lower((unsigned char)a[i]);
+        int cb = zcsr_path_ascii_lower((unsigned char)b[i]);
+        if (ca != cb) return ca - cb;
+        if (a[i] == '\0') break;
+        ++i;
+    }
+    return 0;
+}
+
+static int zcsr_path_strnicmp(const char* a, const char* b, size_t n) {
+    size_t i = 0u;
+    while (i < n) {
+        int ca = zcsr_path_ascii_lower((unsigned char)a[i]);
+        int cb = zcsr_path_ascii_lower((unsigned char)b[i]);
+        if (ca != cb) return ca - cb;
+        if (a[i] == '\0') break;
+        ++i;
+    }
+    return 0;
+}
 
 #define ZCSR_MAX_MOUNTS 16
 #define ZCSR_MAX_URI_LEN 512
@@ -30,7 +71,11 @@ struct zcsr_file_service {
 static struct zcsr_file_service g_file_services[ZCSR_FILE_SERVICE_POOL_CAPACITY];
 static bool g_file_service_used[ZCSR_FILE_SERVICE_POOL_CAPACITY];
 
-/* 内部：路径规范化 + 防止 .. 穿越
+/* 内部：路径规范化 + 防止 .. 穿越。
+ *
+ * 返回 true：规范化完成，结果完整写入 path（未截断）。
+ * 返回 false：入参非法、输入超出内部缓冲，或结果在调用方容量 cap 内放不下
+ * （截断）；此时 path 内容不确定，调用方必须按错误处理，不得继续使用该路径。
  *
  * 必须保留路径的根语义：
  *   C:\Users\x  -> C:/Users/x      （Windows 盘符，不能变成 /C:/...）
@@ -39,16 +84,19 @@ static bool g_file_service_used[ZCSR_FILE_SERVICE_POOL_CAPACITY];
  *   //srv/share -> //srv/share
  * 旧实现用 strtok 指针直接回写同一缓冲区，且无条件补前导 '/'，既破坏盘符也
  * 破坏相对路径；这里改为独立输出缓冲区逐段归一化。 */
-static void normalize_path(char* path, size_t cap) {
+static bool normalize_path(char* path, size_t cap) {
     char src[1024];
     char out[1024];
     size_t i = 0u, o = 0u, prefix = 0u;
+    bool truncated = false;
     /* out 的写入上界先把调用方容量钳制到内部缓冲能容纳的范围；
      * 最终写回调用方缓冲时再使用真实 cap，避免按固定 1024 无条件写回越界。 */
     size_t out_cap = cap;
     if (out_cap > sizeof(out)) out_cap = sizeof(out);
 
-    if (!path || cap == 0u || path[0] == '\0') return;
+    if (!path || cap == 0u) return false;
+    if (path[0] == '\0') return true;
+    if (strlen(path) >= sizeof(src)) return false; /* 输入即超内部缓冲：按截断失败处理 */
     snprintf(src, sizeof(src), "%s", path);
     for (char* p = src; *p; p++) {
         if (*p == '\\') *p = '/';
@@ -94,7 +142,7 @@ static void normalize_path(char* path, size_t cap) {
                 /* Relative paths must keep leading "..": build/../pvz is
                  * different from build/pvz. Absolute paths still clamp at /. */
                 if (o > 0u && out[o - 1u] != '/') out[o++] = '/';
-                if (o + 2u >= out_cap) break;
+                if (o + 2u >= out_cap) { truncated = true; break; }
                 out[o++] = '.';
                 out[o++] = '.';
             }
@@ -102,36 +150,73 @@ static void normalize_path(char* path, size_t cap) {
         }
 
         if (o > 0u && out[o - 1] != '/') out[o++] = '/';
-        if (o + len >= out_cap) break;
+        if (o + len >= out_cap) { truncated = true; break; }
         memcpy(out + o, src + start, len);
         o += len;
     }
 
+    if (truncated) return false;
     if (o == 0u) {
         path[0] = '\0';
-        return;
+        return true;
     }
     out[o] = '\0';
-    snprintf(path, cap, "%s", out);
+    {
+        int w = snprintf(path, cap, "%s", out);
+        if (w < 0 || (size_t)w >= cap) return false;
+    }
+    return true;
 }
 
-/* 内部：把 URI 解析成原生路径 */
-static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
-                                      const char* uri,
-                                      char* out_native,
-                                      size_t out_capacity) {
+/* 词法 containment：child（已规范化）必须等于 mount 根 root，或以 "root/" 开头。
+ * Windows 路径比较大小写不敏感；POSIX 保持大小写敏感。盘根（如 "C:"）与
+ * POSIX 根 "/" 走同一套“相等或根前缀 + 分隔符”规则，不会退化成永远通过或
+ * 永远失败。前缀比较必须落在段边界上："/roo" 不能命中 "/root"；root 自身已带
+ * 尾部分隔符时，边界由 root 提供。POSIX 根 "/" 特判：任意绝对路径（以 '/'
+ * 开头）都在其下。注意：这只是词法边界，symlink/junction 逃逸不在本函数覆盖范围内。 */
+static bool path_within_root(const char* root, const char* child) {
+    size_t rl, cl;
+    if (!root || !child) return false;
+    rl = strlen(root);
+    cl = strlen(child);
+    if (rl == 0u) return false;
+
+    /* POSIX root "/" contains every absolute child. */
+    if (rl == 1u && root[0] == '/') {
+        return child[0] == '/';
+    }
+
+    if (cl == rl) return zcsr_path_stricmp(root, child) == 0;
+    if (cl < rl) return false;
+
+    if (zcsr_path_strnicmp(root, child, rl) != 0) return false;
+    /* Segment boundary: either root already ends with a separator, or the
+     * next child character is one. This rejects "/roo" matching "/root". */
+    if (root[rl - 1u] == '/') return true;
+    return child[rl] == '/';
+}
+
+/* 内部：把 URI 解析成原生路径。
+ * 命中 mount 时做词法 containment 校验；out_mount 非空时回传命中的 mount 条目，
+ * 供写操作判断 read_only 权限。未命中 mount 的裸原生路径没有 mount 根可校验。 */
+static zcsr_file_result_t resolve_uri_ex(zcsr_file_service_t* fs,
+                                         const char* uri,
+                                         char* out_native,
+                                         size_t out_capacity,
+                                         const zcsr_mount_entry_t** out_mount) {
     if (!fs || !uri || !out_native || out_capacity < 2) {
         ZCSR_LOG_ERROR("file_service", "Invalid arguments to resolve_uri");
         return ZCSR_FILE_ERR_ARGUMENT;
     }
+    if (out_mount) *out_mount = NULL;
 
     /* 查找 :// 分隔符 */
     const char* sep = strstr(uri, "://");
     if (!sep) {
-        /* 不是 URI，直接当原生路径 */
-        strncpy(out_native, uri, out_capacity - 1);
-        out_native[out_capacity - 1] = '\0';
-        normalize_path(out_native, out_capacity);
+        /* 不是 URI，直接当原生路径（无 mount 根，不做 containment 校验）。 */
+        int w = snprintf(out_native, out_capacity, "%s", uri);
+        if (w < 0 || (size_t)w >= out_capacity) return ZCSR_FILE_ERR_ARGUMENT;
+        if (!normalize_path(out_native, out_capacity)) return ZCSR_FILE_ERR_ARGUMENT;
         ZCSR_LOG_DEBUG("file_service", "Resolved native path: %s", out_native);
         return ZCSR_FILE_OK;
     }
@@ -150,11 +235,23 @@ static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
     for (int i = 0; i < ZCSR_MAX_MOUNTS; i++) {
         if (!fs->mounts[i].used) continue;
         if (strcmp(fs->mounts[i].scheme, scheme) == 0) {
-            /* 拼接：mount_path + '/' + path_after_scheme */
+            /* 拼接：mount_path + '/' + path_after_scheme。根挂载（native_path
+             * 已带尾分隔符，如 "/"）不再重复拼斜杠，避免产生双斜杠 / 误判 UNC。 */
             const char* path_part = sep + 3; /* 跳过 :// */
-            snprintf(out_native, out_capacity, "%s/%s",
-                     fs->mounts[i].native_path, path_part);
-            normalize_path(out_native, out_capacity);
+            size_t nl = strlen(fs->mounts[i].native_path);
+            int w = (nl > 0u && fs->mounts[i].native_path[nl - 1u] == '/')
+                    ? snprintf(out_native, out_capacity, "%s%s",
+                               fs->mounts[i].native_path, path_part)
+                    : snprintf(out_native, out_capacity, "%s/%s",
+                               fs->mounts[i].native_path, path_part);
+            if (w < 0 || (size_t)w >= out_capacity) return ZCSR_FILE_ERR_ARGUMENT;
+            if (!normalize_path(out_native, out_capacity)) return ZCSR_FILE_ERR_ARGUMENT;
+            /* 词法 containment：结果必须落在 mount 根之内；越界直接拒绝。 */
+            if (!path_within_root(fs->mounts[i].native_path, out_native)) {
+                ZCSR_LOG_ERROR("file_service", "path escapes mount root: %s", uri);
+                return ZCSR_FILE_ERR_ACCESS;
+            }
+            if (out_mount) *out_mount = &fs->mounts[i];
             ZCSR_LOG_DEBUG("file_service", "Resolved %s -> %s", uri, out_native);
             return ZCSR_FILE_OK;
         }
@@ -162,6 +259,20 @@ static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
 
     ZCSR_LOG_WARN("file_service", "No mount found for scheme: %s", scheme);
     return ZCSR_FILE_ERR_NOT_FOUND;
+}
+
+static zcsr_file_result_t resolve_uri(zcsr_file_service_t* fs,
+                                      const char* uri,
+                                      char* out_native,
+                                      size_t out_capacity) {
+    return resolve_uri_ex(fs, uri, out_native, out_capacity, NULL);
+}
+
+/* 写操作权限判断：命中 read_only mount 一律拒绝。裸原生路径（未命中 mount）
+ * 没有 mount 级权限位，沿用平台后端自身的权限检查。 */
+static zcsr_file_result_t mount_write_check(const zcsr_mount_entry_t* mount) {
+    if (mount && mount->read_only) return ZCSR_FILE_ERR_ACCESS;
+    return ZCSR_FILE_OK;
 }
 
 zcsr_file_service_t* zcsr_file_service_create(void) {
@@ -195,6 +306,8 @@ zcsr_file_result_t zcsr_file_service_mount(zcsr_file_service_t* fs,
                                             const char* scheme,
                                             const char* native_path,
                                             bool read_only) {
+    char normalized[ZCSR_MAX_PATH_LEN];
+    int w;
     if (!fs || !scheme || !native_path) {
         ZCSR_LOG_ERROR("file_service", "Invalid arguments to mount");
         return ZCSR_FILE_ERR_ARGUMENT;
@@ -208,16 +321,30 @@ zcsr_file_result_t zcsr_file_service_mount(zcsr_file_service_t* fs,
         }
     }
 
+    /* 先规范化 mount 根；容量不够（截断）直接失败，不带着截断路径继续挂载。 */
+    w = snprintf(normalized, sizeof(normalized), "%s", native_path);
+    if (w < 0 || (size_t)w >= sizeof(normalized)) {
+        ZCSR_LOG_ERROR("file_service", "mount native_path too long for capacity %d",
+                       (int)sizeof(normalized));
+        return ZCSR_FILE_ERR_ARGUMENT;
+    }
+    if (!normalize_path(normalized, sizeof(normalized))) {
+        ZCSR_LOG_ERROR("file_service", "mount native_path normalization truncated: %s", native_path);
+        return ZCSR_FILE_ERR_ARGUMENT;
+    }
+    if (strlen(scheme) >= sizeof(fs->mounts[0].scheme)) {
+        ZCSR_LOG_ERROR("file_service", "mount scheme too long: %s", scheme);
+        return ZCSR_FILE_ERR_ARGUMENT;
+    }
+
     /* 查找空闲槽位 */
     for (int i = 0; i < ZCSR_MAX_MOUNTS; i++) {
         if (!fs->mounts[i].used) {
-            strncpy(fs->mounts[i].scheme, scheme, sizeof(fs->mounts[i].scheme) - 1);
-            fs->mounts[i].scheme[sizeof(fs->mounts[i].scheme) - 1] = '\0';
-            strncpy(fs->mounts[i].native_path, native_path, sizeof(fs->mounts[i].native_path) - 1);
-            fs->mounts[i].native_path[sizeof(fs->mounts[i].native_path) - 1] = '\0';
+            snprintf(fs->mounts[i].scheme, sizeof(fs->mounts[i].scheme), "%s", scheme);
+            snprintf(fs->mounts[i].native_path, sizeof(fs->mounts[i].native_path), "%s", normalized);
             fs->mounts[i].read_only = read_only;
             fs->mounts[i].used = true;
-            ZCSR_LOG_INFO("file_service", "Mounted %s -> %s", scheme, native_path);
+            ZCSR_LOG_INFO("file_service", "Mounted %s -> %s", scheme, normalized);
             return ZCSR_FILE_OK;
         }
     }
@@ -267,9 +394,22 @@ zcsr_file_result_t zcsr_file_exists(zcsr_file_service_t* fs,
                                      const char* uri,
                                      bool* out_exists) {
     zcsr_file_stat_t stat;
-    zcsr_file_result_t rc = zcsr_file_stat(fs, uri, &stat);
-    *out_exists = (rc == ZCSR_FILE_OK);
-    return ZCSR_FILE_OK;
+    zcsr_file_result_t rc;
+    if (!out_exists) return ZCSR_FILE_ERR_ARGUMENT;
+    rc = zcsr_file_stat(fs, uri, &stat);
+    if (rc == ZCSR_FILE_OK) {
+        *out_exists = true;
+        return ZCSR_FILE_OK;
+    }
+    /* A missing entry is the only "does not exist" answer; other stat failures
+     * (IO / access / internal) must propagate instead of being folded into a
+     * false + OK result. */
+    if (rc == ZCSR_FILE_ERR_NOT_FOUND) {
+        *out_exists = false;
+        return ZCSR_FILE_OK;
+    }
+    *out_exists = false;
+    return rc;
 }
 
 zcsr_file_result_t zcsr_dir_open(zcsr_file_service_t* fs,
@@ -288,12 +428,11 @@ zcsr_file_result_t zcsr_dir_next(zcsr_file_service_t* fs,
                                   zcsr_dir_t* dir,
                                   zcsr_dir_entry_t* out_entry) {
     (void)fs; /* Directory iteration is backend-global; fs is kept for API symmetry. */
-    /* 注意：这是现有 API 的设计缺陷，使用静态缓冲区
-     * 连续调用会覆盖上一次的结果，非线程安全
-     * 未来应该改 API 让调用者提供缓冲区 */
-    static char name_buf[256];
-    memset(name_buf, 0, sizeof(name_buf));
-    return zcsr_platform_file_ops.dir_next((void*)dir, out_entry, name_buf, sizeof(name_buf));
+    /* The entry-name buffer lives inside the backend directory handle (one per
+     * open dir), so interleaved iteration on two handles cannot overwrite each
+     * other. out_entry->name points into that handle-owned storage and stays
+     * valid until the next zcsr_dir_next on the same handle or zcsr_dir_close. */
+    return zcsr_platform_file_ops.dir_next((void*)dir, out_entry);
 }
 
 zcsr_file_result_t zcsr_dir_close(zcsr_file_service_t* fs,
@@ -305,47 +444,82 @@ zcsr_file_result_t zcsr_dir_close(zcsr_file_service_t* fs,
 zcsr_file_result_t zcsr_dir_create(zcsr_file_service_t* fs,
                                      const char* uri) {
     char native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, uri, native, sizeof(native));
+    const zcsr_mount_entry_t* mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, uri, native, sizeof(native), &mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(mount);
     if (rc != ZCSR_FILE_OK) return rc;
     return zcsr_platform_file_ops.mkdir(native);
 }
 
 zcsr_file_result_t zcsr_dir_create_recursive(zcsr_file_service_t* fs,
                                               const char* uri) {
-    /* 修复：实现递归创建目录 */
+    /* 实现递归创建目录 */
     char native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, uri, native, sizeof(native));
+    const zcsr_mount_entry_t* mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, uri, native, sizeof(native), &mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(mount);
     if (rc != ZCSR_FILE_OK) return rc;
 
-    /* 逐层创建 */
-    char tmp[ZCSR_MAX_URI_LEN];
-    strncpy(tmp, native, sizeof(tmp) - 1);
-    tmp[sizeof(tmp) - 1] = '\0';
+    if (native[0] == '\0') return ZCSR_FILE_ERR_ARGUMENT;
 
-    /* 跳过开头的斜杠 */
-    char* p = tmp;
-    while (*p == '/') p++;
+    /* Keep the root prefix intact and append segments one by one. The old
+     * implementation skipped leading separators, which dropped the Windows
+     * drive letter ("C:") and the POSIX "/" root; here the prefix is detected
+     * first: drive "C:/", UNC "//server/...", POSIX "/" or a relative base. */
+    char accum[ZCSR_MAX_URI_LEN];
+    size_t i = 0u;
 
-    while (*p) {
-        /* 找到下一个斜杠 */
-        char* next = strchr(p, '/');
-        if (next) {
-            *next = '\0';
+    if (native[1] == ':' &&
+        (native[2] == '/' || native[2] == '\0') &&
+        ((native[0] >= 'A' && native[0] <= 'Z') ||
+         (native[0] >= 'a' && native[0] <= 'z'))) {
+        /* Windows drive prefix: "C:/". */
+        accum[0] = native[0];
+        accum[1] = ':';
+        accum[2] = '/';
+        accum[3] = '\0';
+        i = 3u;
+    } else if (native[0] == '/' && native[1] == '/') {
+        /* UNC: keep the leading "//"; server/share are treated like the root. */
+        accum[0] = '/';
+        accum[1] = '/';
+        accum[2] = '\0';
+        i = 2u;
+    } else if (native[0] == '/') {
+        /* POSIX root "/". */
+        accum[0] = '/';
+        accum[1] = '\0';
+        i = 1u;
+    } else {
+        /* Relative base: no root prefix. */
+        accum[0] = '\0';
+        i = 0u;
+    }
+
+    /* 逐层创建：每段拼到当前累计路径后 mkdir；已存在不算错误。 */
+    while (native[i] != '\0') {
+        size_t start, len, alen;
+        while (native[i] == '/') i++;
+        if (native[i] == '\0') break;
+        start = i;
+        while (native[i] != '\0' && native[i] != '/') i++;
+        len = i - start;
+
+        alen = strlen(accum);
+        if (alen > 0u && accum[alen - 1u] != '/') {
+            if (alen + 1u >= sizeof(accum)) return ZCSR_FILE_ERR_ARGUMENT;
+            accum[alen++] = '/';
         }
+        if (alen + len >= sizeof(accum)) return ZCSR_FILE_ERR_ARGUMENT;
+        memcpy(accum + alen, native + start, len);
+        accum[alen + len] = '\0';
 
-        /* 创建这一级目录 */
-        zcsr_file_result_t mkdir_rc = zcsr_platform_file_ops.mkdir(tmp);
+        zcsr_file_result_t mkdir_rc = zcsr_platform_file_ops.mkdir(accum);
         /* 如果已经存在，不算错误 */
         if (mkdir_rc != ZCSR_FILE_OK && mkdir_rc != ZCSR_FILE_ERR_ALREADY_EXISTS) {
             return mkdir_rc;
-        }
-
-        if (next) {
-            *next = '/';  /* 恢复斜杠 */
-            p = next + 1;
-            while (*p == '/') p++;  /* 跳过多个斜杠 */
-        } else {
-            break;
         }
     }
 
@@ -368,7 +542,10 @@ zcsr_file_result_t zcsr_file_open_write(zcsr_file_service_t* fs,
                                            const char* uri,
                                            zcsr_file_t** out_file) {
     char native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, uri, native, sizeof(native));
+    const zcsr_mount_entry_t* mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, uri, native, sizeof(native), &mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(mount);
     if (rc != ZCSR_FILE_OK) return rc;
     void* file = NULL;
     rc = zcsr_platform_file_ops.open_write(native, &file);
@@ -412,7 +589,10 @@ zcsr_file_result_t zcsr_file_close(zcsr_file_service_t* fs,
 zcsr_file_result_t zcsr_file_delete(zcsr_file_service_t* fs,
                                      const char* uri) {
     char native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, uri, native, sizeof(native));
+    const zcsr_mount_entry_t* mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, uri, native, sizeof(native), &mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(mount);
     if (rc != ZCSR_FILE_OK) return rc;
     return zcsr_platform_file_ops.delete_file(native);
 }
@@ -420,7 +600,10 @@ zcsr_file_result_t zcsr_file_delete(zcsr_file_service_t* fs,
 zcsr_file_result_t zcsr_dir_delete(zcsr_file_service_t* fs,
                                    const char* uri) {
     char native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, uri, native, sizeof(native));
+    const zcsr_mount_entry_t* mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, uri, native, sizeof(native), &mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(mount);
     if (rc != ZCSR_FILE_OK) return rc;
     return zcsr_platform_file_ops.delete_dir(native);
 }
@@ -430,9 +613,16 @@ zcsr_file_result_t zcsr_file_rename(zcsr_file_service_t* fs,
                                       const char* to_uri) {
     char from_native[ZCSR_MAX_URI_LEN];
     char to_native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, from_uri, from_native, sizeof(from_native));
+    const zcsr_mount_entry_t* from_mount = NULL;
+    const zcsr_mount_entry_t* to_mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, from_uri, from_native, sizeof(from_native), &from_mount);
     if (rc != ZCSR_FILE_OK) return rc;
-    rc = resolve_uri(fs, to_uri, to_native, sizeof(to_native));
+    rc = resolve_uri_ex(fs, to_uri, to_native, sizeof(to_native), &to_mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    /* rename 两端都必须可写：源端删除、目标端创建。 */
+    rc = mount_write_check(from_mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    rc = mount_write_check(to_mount);
     if (rc != ZCSR_FILE_OK) return rc;
     return zcsr_platform_file_ops.rename(from_native, to_native);
 }
@@ -442,9 +632,13 @@ zcsr_file_result_t zcsr_file_copy(zcsr_file_service_t* fs,
                                     const char* to_uri) {
     char from_native[ZCSR_MAX_URI_LEN];
     char to_native[ZCSR_MAX_URI_LEN];
-    zcsr_file_result_t rc = resolve_uri(fs, from_uri, from_native, sizeof(from_native));
+    const zcsr_mount_entry_t* to_mount = NULL;
+    zcsr_file_result_t rc = resolve_uri_ex(fs, from_uri, from_native, sizeof(from_native), NULL);
     if (rc != ZCSR_FILE_OK) return rc;
-    rc = resolve_uri(fs, to_uri, to_native, sizeof(to_native));
+    rc = resolve_uri_ex(fs, to_uri, to_native, sizeof(to_native), &to_mount);
+    if (rc != ZCSR_FILE_OK) return rc;
+    /* copy 源端只读即可，目标端必须可写。 */
+    rc = mount_write_check(to_mount);
     if (rc != ZCSR_FILE_OK) return rc;
     return zcsr_platform_file_ops.copy(from_native, to_native);
 }

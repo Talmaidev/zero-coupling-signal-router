@@ -56,6 +56,7 @@ typedef struct {
     HANDLE hFind;
     WIN32_FIND_DATAW find_data;
     bool first;
+    char name_buf[256];
 } win32_dir_t;
 
 #define WIN32_DIR_POOL_CAPACITY 16
@@ -104,8 +105,7 @@ static zcsr_file_result_t win32_dir_open(const char* native_path, void** out_dir
     return ZCSR_FILE_OK;
 }
 
-static zcsr_file_result_t win32_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_entry,
-                                          char* name_buf, size_t name_cap) {
+static zcsr_file_result_t win32_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_entry) {
     win32_dir_t* dir = (win32_dir_t*)dir_ptr;
 
     if (dir->first) {
@@ -119,15 +119,15 @@ static zcsr_file_result_t win32_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
     /* 跳过 . 和 .. */
     if (wcscmp(dir->find_data.cFileName, L".") == 0 ||
         wcscmp(dir->find_data.cFileName, L"..") == 0) {
-        return win32_dir_next(dir_ptr, out_entry, name_buf, name_cap);
+        return win32_dir_next(dir_ptr, out_entry);
     }
 
     out_entry->kind = (dir->find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                       ? ZCSR_FILE_KIND_DIRECTORY : ZCSR_FILE_KIND_REGULAR;
     out_entry->size_bytes = ((uint64_t)dir->find_data.nFileSizeHigh << 32) | dir->find_data.nFileSizeLow;
 
-    wide_to_utf8(dir->find_data.cFileName, name_buf, (int)name_cap);
-    out_entry->name = name_buf;
+    wide_to_utf8(dir->find_data.cFileName, dir->name_buf, (int)sizeof(dir->name_buf));
+    out_entry->name = dir->name_buf;
 
     return ZCSR_FILE_OK;
 }

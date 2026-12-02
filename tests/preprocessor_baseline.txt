@@ -4,9 +4,10 @@
 # Paths are relative to the repository root with forward slashes.
 schema_version=1
 record: modules/assets/assets.c|os|4|9,17,60,99
+record: modules/audio/audio.c|os|2|5,17
 record: modules/audio/audio_posix.c|os|7|10,18,87,95,101,109,124
 record: modules/audio/audio_win32.c|os|2|6,96
-record: modules/audiomix/audiomix.c|os|6|47,515,656,753,800,835
+record: modules/audiomix/audiomix.c|os|8|19,38,70,546,709,806,853,888
 record: modules/audiomix/audiomix_android.c|os|1|8
 record: modules/audiomix/audiomix_apple.c|os|1|9
 record: modules/audiomix/audiomix_device_stub.c|os|1|9
@@ -50,7 +51,7 @@ record: modules/inputext/inputext_x11.c|os|2|7,113
 record: modules/instance_sort/instance_sort.c|os|1|11
 record: modules/music/drflac_impl.c|os|2|11,16
 record: modules/music/minimp3_impl.c|os|2|2,9
-record: modules/music/music.c|os|8|19,34,38,111,137,1310,1370,1392
+record: modules/music/music.c|os|8|19,34,38,111,137,1313,1373,1395
 record: modules/music/music_ffmpeg.c|mixed|3|18,23,37
 record: modules/music/vorbis_impl.c|os|2|2,7
 record: modules/platform/platform_android.c|os|1|2
