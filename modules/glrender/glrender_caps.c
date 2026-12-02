@@ -50,7 +50,7 @@
 #define GL_NUM_EXTENSIONS 0x821D
 #endif
 
-typedef const char* (*zcsr_pfn_get_stringi)(unsigned int, unsigned int);
+typedef const unsigned char* (*zcsr_pfn_get_stringi)(unsigned int, unsigned int);
 
 /* zcsr_gl_proc_address() is implemented by the active platform leaf (WGL / EGL /
  * GLX / Cocoa / headless); see glrender_internal.h. This TU only consumes it. */
