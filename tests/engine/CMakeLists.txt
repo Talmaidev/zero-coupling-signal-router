@@ -7,6 +7,7 @@
 
 set(ZCSR_ENGINE_TEST_LIBS
     zcsr_core
+    zcsr_thread
     zcsr_signal
     zcsr_hsm
     zcsr_platform
@@ -88,6 +89,7 @@ function(zcsr_add_engine_test name source)
 endfunction()
 
 zcsr_add_engine_test(atlas test_atlas.c)
+zcsr_add_engine_test(thread test_thread.c)
 zcsr_add_engine_test(audio test_audio.c)
 zcsr_add_engine_test(audiomix test_audiomix.c)
 zcsr_add_engine_test(comprehensive_regression test_comprehensive_regression.c)

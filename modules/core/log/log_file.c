@@ -9,8 +9,8 @@
 #define ZCSR_LOG_FILE_MAX_BACKUPS   16u
 #define ZCSR_LOG_FILE_PATH_MAX      511u
 
-static zcsr_log_once_state   g_file_once;
-static zcsr_log_mutex  g_file_lock;
+static zcsr_once_state   g_file_once;
+static zcsr_mutex  g_file_lock;
 
 static char            g_path[ZCSR_LOG_FILE_PATH_MAX + 1];
 static uint32_t        g_max_bytes;
@@ -21,12 +21,12 @@ static bool            g_active;
 
 static void file_primitives_init(void)
 {
-    zcsr_log_mutex_init(&g_file_lock);
+    zcsr_mutex_init(&g_file_lock);
 }
 
 static bool ensure_file_lock(void)
 {
-    zcsr_log_once(&g_file_once, file_primitives_init);
+    zcsr_once(&g_file_once, file_primitives_init);
     return true;
 }
 
@@ -75,22 +75,22 @@ static void file_write(void* user, const zcsr_log_record* record)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_file_lock);
+    zcsr_mutex_lock(&g_file_lock);
     if (g_file == ZCSR_LOG_OS_FILE_INVALID || !g_active) {
-        zcsr_log_mutex_unlock(&g_file_lock);
+        zcsr_mutex_unlock(&g_file_lock);
         return;
     }
 
     len = zcsr_log_format_line(line, sizeof(line), record);
     if (len == 0) {
-        zcsr_log_mutex_unlock(&g_file_lock);
+        zcsr_mutex_unlock(&g_file_lock);
         return;
     }
 
     if (g_max_bytes > 0 && g_bytes > 0 &&
         g_bytes + (uint64_t)len > (uint64_t)g_max_bytes) {
         if (!rotate_file()) {
-            zcsr_log_mutex_unlock(&g_file_lock);
+            zcsr_mutex_unlock(&g_file_lock);
             return;
         }
     }
@@ -103,7 +103,7 @@ static void file_write(void* user, const zcsr_log_record* record)
         g_file = ZCSR_LOG_OS_FILE_INVALID;
         g_active = false;
     }
-    zcsr_log_mutex_unlock(&g_file_lock);
+    zcsr_mutex_unlock(&g_file_lock);
 }
 
 static void file_flush(void* user)
@@ -112,11 +112,11 @@ static void file_flush(void* user)
     if (!ensure_file_lock()) {
         return;
     }
-    zcsr_log_mutex_lock(&g_file_lock);
+    zcsr_mutex_lock(&g_file_lock);
     if (g_file != ZCSR_LOG_OS_FILE_INVALID) {
         (void)zcsr_log_os_file_sync(g_file);
     }
-    zcsr_log_mutex_unlock(&g_file_lock);
+    zcsr_mutex_unlock(&g_file_lock);
 }
 
 bool zcsr_log_file_install(const char* path, uint32_t max_bytes,
@@ -165,7 +165,7 @@ bool zcsr_log_file_install(const char* path, uint32_t max_bytes,
         return false;
     }
 
-    zcsr_log_mutex_lock(&g_file_lock);
+    zcsr_mutex_lock(&g_file_lock);
     old_file = g_file;
     memcpy(g_path, path, path_len + 1);
     g_max_bytes = max_bytes;
@@ -173,7 +173,7 @@ bool zcsr_log_file_install(const char* path, uint32_t max_bytes,
     g_file = new_file;
     g_bytes = zcsr_log_os_file_size(new_file);
     g_active = true;
-    zcsr_log_mutex_unlock(&g_file_lock);
+    zcsr_mutex_unlock(&g_file_lock);
 
     if (old_file != ZCSR_LOG_OS_FILE_INVALID) {
         zcsr_log_os_file_close(old_file);
@@ -192,12 +192,12 @@ void zcsr_log_file_uninstall(void)
 
     (void)zcsr_log_sink_registry_remove("file");
 
-    zcsr_log_mutex_lock(&g_file_lock);
+    zcsr_mutex_lock(&g_file_lock);
     file = g_file;
     g_file = ZCSR_LOG_OS_FILE_INVALID;
     g_active = false;
     g_bytes = 0;
-    zcsr_log_mutex_unlock(&g_file_lock);
+    zcsr_mutex_unlock(&g_file_lock);
 
     if (file != ZCSR_LOG_OS_FILE_INVALID) {
         zcsr_log_os_file_close(file);

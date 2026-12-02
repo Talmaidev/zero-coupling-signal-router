@@ -20,11 +20,11 @@
 
 /* --------------------------------------------------------------- state */
 
-static zcsr_log_once_state  g_state_once;
-static zcsr_log_mutex g_state_lock;
-static zcsr_log_mutex g_lifecycle_lock;
+static zcsr_once_state  g_state_once;
+static zcsr_mutex g_state_lock;
+static zcsr_mutex g_lifecycle_lock;
 
-static zcsr_log_once_state  g_init_once;
+static zcsr_once_state  g_init_once;
 static ZCSR_LOG_ATOMIC(int) g_initialized;
 static bool           g_explicit_init;
 #if ZCSR_LOG_MODE >= 2
@@ -48,13 +48,13 @@ static uint32_t g_tag_version;
 
 static void state_init(void)
 {
-    zcsr_log_mutex_init(&g_state_lock);
-    zcsr_log_mutex_init(&g_lifecycle_lock);
+    zcsr_mutex_init(&g_state_lock);
+    zcsr_mutex_init(&g_lifecycle_lock);
 }
 
 static void ensure_state(void)
 {
-    zcsr_log_once(&g_state_once, state_init);
+    zcsr_once(&g_state_once, state_init);
 }
 
 /* Tag table readers use a seqlock in tiers 2/3: writers take the state lock
@@ -217,10 +217,10 @@ static bool restore_active_config(void)
         return false;
     }
 
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     g_level = (int)previous.level;
     g_initialized = 1;
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
     return true;
 }
 
@@ -229,18 +229,18 @@ static bool apply_config_locked(const zcsr_log_config* config,
 {
     bool restart;
 
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     if (g_initialized && g_explicit_init) {
-        zcsr_log_mutex_unlock(&g_state_lock);
+        zcsr_mutex_unlock(&g_state_lock);
         return true;
     }
     if (!explicit_init && !g_lazy_init_allowed) {
-        zcsr_log_mutex_unlock(&g_state_lock);
+        zcsr_mutex_unlock(&g_state_lock);
         return false;
     }
     restart = g_initialized != 0;
     g_initialized = 0;
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
 
     if (restart) {
         zcsr_log_backend_stop();
@@ -264,12 +264,12 @@ static bool apply_config_locked(const zcsr_log_config* config,
         goto failed;
     }
 
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     g_level = (int)config->level;
     g_explicit_init = explicit_init;
     g_lazy_init_allowed = true;
     g_initialized = 1;
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
     g_active_config = *config;
     g_active_config_valid = true;
 
@@ -288,9 +288,9 @@ static bool apply_config(const zcsr_log_config* config, bool explicit_init)
     bool result;
 
     ensure_state();
-    zcsr_log_mutex_lock(&g_lifecycle_lock);
+    zcsr_mutex_lock(&g_lifecycle_lock);
     result = apply_config_locked(config, explicit_init);
-    zcsr_log_mutex_unlock(&g_lifecycle_lock);
+    zcsr_mutex_unlock(&g_lifecycle_lock);
     return result;
 }
 
@@ -305,7 +305,7 @@ static void ensure_init(void)
 {
     if (!ZCSR_LOG_LOAD(&g_initialized) &&
         ZCSR_LOG_LOAD(&g_lazy_init_allowed)) {
-        zcsr_log_once(&g_init_once, lazy_init);
+        zcsr_once(&g_init_once, lazy_init);
     }
 }
 
@@ -332,28 +332,28 @@ void zcsr_log_shutdown(void)
     bool was_initialized;
 
     ensure_state();
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     in_callback = zcsr_log_sink_in_dispatch() ||
                   zcsr_log_backend_is_worker_thread();
     if (in_callback) {
         was_initialized = g_initialized != 0;
         g_lazy_init_allowed = false;
-        zcsr_log_mutex_unlock(&g_state_lock);
+        zcsr_mutex_unlock(&g_state_lock);
         if (was_initialized) {
             zcsr_log_backend_stop();
         }
         return;
     }
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
 
-    zcsr_log_mutex_lock(&g_lifecycle_lock);
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_lifecycle_lock);
+    zcsr_mutex_lock(&g_state_lock);
     was_initialized = g_initialized != 0;
     g_initialized = 0;
     g_explicit_init = false;
     g_lazy_init_allowed = false;
     g_active_config_valid = false;
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
 
     if (was_initialized) {
         zcsr_log_backend_stop();
@@ -361,7 +361,7 @@ void zcsr_log_shutdown(void)
     zcsr_log_file_uninstall();
     zcsr_log_crash_file_close();
     zcsr_log_sink_registry_shutdown();
-    zcsr_log_mutex_unlock(&g_lifecycle_lock);
+    zcsr_mutex_unlock(&g_lifecycle_lock);
 }
 
 /* --------------------------------------------------------------- control */
@@ -419,7 +419,7 @@ bool zcsr_log_set_tag_level(const char* tag, zcsr_log_level level)
 
     ensure_init();
     ensure_state();
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     tag_version_begin();
 
     for (i = 0; i < ZCSR_LOG_TAG_SLOTS; ++i) {
@@ -440,7 +440,7 @@ bool zcsr_log_set_tag_level(const char* tag, zcsr_log_level level)
     }
 
     tag_version_end();
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
     return ok;
 }
 
@@ -464,13 +464,13 @@ void zcsr_log_reset_tag_levels(void)
 {
     ensure_init();
     ensure_state();
-    zcsr_log_mutex_lock(&g_state_lock);
+    zcsr_mutex_lock(&g_state_lock);
     tag_version_begin();
     memset(g_tag_names, 0, sizeof(g_tag_names));
     memset(g_tag_levels, 0, sizeof(g_tag_levels));
     memset(g_tag_active, 0, sizeof(g_tag_active));
     tag_version_end();
-    zcsr_log_mutex_unlock(&g_state_lock);
+    zcsr_mutex_unlock(&g_state_lock);
 }
 
 bool zcsr_log_enabled(zcsr_log_level level, const char* tag)
@@ -620,9 +620,9 @@ void zcsr_log_flush(uint32_t timeout_ms)
         return;
     }
     ensure_state();
-    zcsr_log_mutex_lock(&g_lifecycle_lock);
+    zcsr_mutex_lock(&g_lifecycle_lock);
     zcsr_log_backend_flush(timeout_ms);
-    zcsr_log_mutex_unlock(&g_lifecycle_lock);
+    zcsr_mutex_unlock(&g_lifecycle_lock);
 }
 
 uint32_t zcsr_log_mode(void)

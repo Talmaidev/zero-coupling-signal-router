@@ -35,18 +35,18 @@ static volatile bool     g_crash_open;
 static volatile bool     g_ring_enabled = true;
 #endif
 
-static zcsr_log_once_state   g_crash_once;
-static zcsr_log_mutex  g_crash_lock;
+static zcsr_once_state   g_crash_once;
+static zcsr_mutex  g_crash_lock;
 static zcsr_log_os_file g_crash_file = ZCSR_LOG_OS_FILE_INVALID;
 
 static void crash_primitives_init(void)
 {
-    zcsr_log_mutex_init(&g_crash_lock);
+    zcsr_mutex_init(&g_crash_lock);
 }
 
 static bool ensure_crash_lock(void)
 {
-    zcsr_log_once(&g_crash_once, crash_primitives_init);
+    zcsr_once(&g_crash_once, crash_primitives_init);
     return true;
 }
 
@@ -366,7 +366,7 @@ bool zcsr_log_crash_file_open(const char* path)
         return false;
     }
 
-    zcsr_log_mutex_lock(&g_crash_lock);
+    zcsr_mutex_lock(&g_crash_lock);
     if (g_crash_file != ZCSR_LOG_OS_FILE_INVALID) {
         zcsr_log_os_file_close(g_crash_file);
     }
@@ -378,7 +378,7 @@ bool zcsr_log_crash_file_open(const char* path)
     }
     crash_store_bool(&g_ring_enabled, true);
     crash_store_bool(&g_crash_open, true);
-    zcsr_log_mutex_unlock(&g_crash_lock);
+    zcsr_mutex_unlock(&g_crash_lock);
     return true;
 }
 
@@ -390,11 +390,11 @@ void zcsr_log_crash_file_close(void)
         return;
     }
 
-    zcsr_log_mutex_lock(&g_crash_lock);
+    zcsr_mutex_lock(&g_crash_lock);
     crash_store_bool(&g_crash_open, false);
     file = g_crash_file;
     g_crash_file = ZCSR_LOG_OS_FILE_INVALID;
-    zcsr_log_mutex_unlock(&g_crash_lock);
+    zcsr_mutex_unlock(&g_crash_lock);
 
     if (file != ZCSR_LOG_OS_FILE_INVALID) {
         zcsr_log_os_file_close(file);

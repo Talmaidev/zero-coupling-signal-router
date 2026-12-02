@@ -588,7 +588,7 @@ function(zcsr_module name)
   # 扫描时，libzcsr_ui.a / libzcsr_file_service.a / libzcsr_viewport.a 里的
   # zcsr_log_write 全都解析不到（undefined reference）。在宏里统一声明，链接顺序
   # 与传递依赖一次性闭合。
-  if(NOT name STREQUAL "core")
+  if(NOT name STREQUAL "core" AND NOT name STREQUAL "thread")
     target_link_libraries(zcsr_${name} PUBLIC zcsr_core)
   endif()
   if(APPLE AND MSRC)
@@ -597,6 +597,12 @@ function(zcsr_module name)
 endfunction()
 
 zcsr_module(core)      # Core
+zcsr_module(thread)    # Thread/sync primitives; no log dependency
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  target_link_libraries(zcsr_thread PUBLIC Threads::Threads)
+endif()
+target_link_libraries(zcsr_core PUBLIC zcsr_thread)
 
 # Log implementation: one API header, one backend TU.  The subdirectory is
 # deliberately outside the non-recursive `modules/core/*.c` glob so the tier

@@ -4,13 +4,14 @@
 /*
  * Private interface between the log API, the tier backend and the platform
  * leaf.  Only the log source files in modules/core/log may include this
- * header.  No OS header is
- * included here; all platform types are opaque word arrays so that the
- * platform leaf is the only translation unit that sees <windows.h>,
- * <pthread.h>, <unistd.h>, <android/log.h> or <os/log.h>.
+ * header.  No OS header is included here; the log platform leaf is the only
+ * log translation unit that sees <windows.h>, <pthread.h>, <unistd.h>,
+ * <android/log.h> or <os/log.h>.  Thread and sync types come from
+ * zcsr/thread.h and are implemented by modules/thread's platform leaves.
  */
 
 #include "zcsr/log.h"
+#include "zcsr/thread.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -56,46 +57,8 @@ bool zcsr_log_os_file_remove(const char* path);
 
 /* -------------------------------------------------------------- threads */
 
-/* Word arrays are deliberately oversized: 8 words cover pthread_mutex_t /
- * pthread_cond_t / CRITICAL_SECTION / CONDITION_VARIABLE on the supported
- * 32- and 64-bit targets.  Static assertions in log_platform.c check the
- * assumption at compile time. */
-typedef void (*zcsr_log_thread_fn)(void* arg);
-
-typedef struct zcsr_log_mutex { uintptr_t opaque[8]; } zcsr_log_mutex;
-typedef struct zcsr_log_cond  { uintptr_t opaque[8]; } zcsr_log_cond;
-/* The entry/argument pair lives in the thread object, not on the starter's
- * stack: a newly created thread may run before the starter returns.  The
- * object must stay alive until join/detach. */
-typedef struct zcsr_log_thread {
-    uintptr_t opaque[2];
-    zcsr_log_thread_fn fn;
-    void* arg;
-} zcsr_log_thread;
-typedef struct zcsr_log_once_state { uintptr_t opaque[2]; } zcsr_log_once_state;
-void zcsr_log_mutex_init(zcsr_log_mutex* mutex);
-void zcsr_log_mutex_destroy(zcsr_log_mutex* mutex);
-void zcsr_log_mutex_lock(zcsr_log_mutex* mutex);
-void zcsr_log_mutex_unlock(zcsr_log_mutex* mutex);
-
-void zcsr_log_cond_init(zcsr_log_cond* cond);
-void zcsr_log_cond_destroy(zcsr_log_cond* cond);
-void zcsr_log_cond_wait(zcsr_log_cond* cond, zcsr_log_mutex* mutex);
-/* Returns true when signalled, false on timeout. */
-bool zcsr_log_cond_timedwait(zcsr_log_cond* cond,
-                             zcsr_log_mutex* mutex,
-                             uint32_t timeout_ms);
-void zcsr_log_cond_signal(zcsr_log_cond* cond);
-void zcsr_log_cond_broadcast(zcsr_log_cond* cond);
-
-bool zcsr_log_thread_start(zcsr_log_thread* thread,
-                           zcsr_log_thread_fn fn,
-                           void* arg);
-void zcsr_log_thread_join(zcsr_log_thread* thread);
-void zcsr_log_thread_detach(zcsr_log_thread* thread);
-bool zcsr_log_thread_is_current(const zcsr_log_thread* thread);
-
-void zcsr_log_once(zcsr_log_once_state* once, void (*fn)(void));
+/* Thread/sync primitives live in modules/thread; the log backend consumes the
+ * generic zcsr_* API from zcsr/thread.h. */
 
 /* -------------------------------------------------------------- backend */
 
