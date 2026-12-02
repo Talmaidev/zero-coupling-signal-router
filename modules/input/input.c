@@ -248,6 +248,9 @@ static void zcsr_input_platform_init(zcsr_input* input, zcsr_surface* window) {
 static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
     (void)input;
     (void)window;
+    /* The close-request queue is still part of the contract even when the
+     * platform pump is headless; keep the writer referenced. */
+    (void)zcsr_record_close;
 }
 #elif defined(__linux__) && defined(ZCSR_LINUX_BACKEND_WAYLAND)
 #include <time.h>
@@ -440,6 +443,7 @@ static void zcsr_input_platform_init(zcsr_input* input, zcsr_surface* window) {
 static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
     (void)input;
     (void)window;
+    (void)zcsr_record_close; /* headless: no platform close event; keep helper referenced */
 }
 #endif
 

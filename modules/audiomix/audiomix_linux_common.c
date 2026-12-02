@@ -11,7 +11,8 @@
  *
  * This TU compiles to an empty translation unit off Linux (kept non-empty below).
  */
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__) && !defined(__ANDROID__) \
+    && (defined(ZCSR_AUDIO_BACKEND_PIPEWIRE) || defined(ZCSR_AUDIO_BACKEND_ALSA))
 
 #include <errno.h>
 #include <fcntl.h>
