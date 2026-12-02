@@ -2,10 +2,28 @@
  * Includes ONLY shared contracts and the module's own private interface.
  * Thread/sync primitives and the playback backend live in audio_win32.c /
  * audio_posix.c; this TU is OS-neutral. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#  define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "audio_internal.h"
 
 #include <stdio.h>
 #include <string.h>
+
+/* 64-bit file offset / seek wrappers: chunk positions must not accumulate in a
+ * 32-bit long (Windows long is 32-bit; 32-bit POSIX off_t is 32-bit too).
+ * Windows uses _fseeki64/_ftelli64; POSIX uses fseeko/ftello with off_t. */
+#if defined(_WIN32)
+typedef int64_t zcsr_off64_t;
+#define zcsr_seek64(f, off, whence) _fseeki64((f), (off), (whence))
+#define zcsr_tell64(f)              _ftelli64((f))
+#else
+#include <sys/types.h>
+typedef off_t zcsr_off64_t;
+#define zcsr_seek64(f, off, whence) fseeko((f), (off), (whence))
+#define zcsr_tell64(f)              ftello((f))
+#endif
 
 static zcsr_audio g_audio_pool[ZCSR_AUDIO_POOL];
 static zcsr_audio* g_active_audio;
@@ -44,8 +62,8 @@ static bool zcsr_read_u32le(FILE* f, uint32_t* out) {
 
 static bool zcsr_skip_bytes(FILE* f, uint32_t n) {
     while (n > 0) {
-        long step = n > 0x7fffffffU ? 0x7fffffffL : (long)n;
-        if (fseek(f, step, SEEK_CUR) != 0) return false;
+        zcsr_off64_t step = n > 0x7fffffffU ? (zcsr_off64_t)0x7fffffffL : (zcsr_off64_t)n;
+        if (zcsr_seek64(f, step, SEEK_CUR) != 0) return false;
         n -= (uint32_t)step;
     }
     return true;
@@ -84,13 +102,13 @@ static bool zcsr_parse_wav(const char* path, zcsr_audio_sound* out) {
     for (;;) {
         unsigned char chunk[4];
         uint32_t chunk_size;
-        long payload_start;
+        zcsr_off64_t payload_start;
         if (!zcsr_read_exact(f, chunk, sizeof chunk)) break;
         if (!zcsr_read_u32le(f, &chunk_size)) {
             fclose(f);
             return false;
         }
-        payload_start = ftell(f);
+        payload_start = zcsr_tell64(f);
         if (payload_start < 0) {
             fclose(f);
             return false;
@@ -114,7 +132,7 @@ static bool zcsr_parse_wav(const char* path, zcsr_audio_sound* out) {
             saw_data = true;
         }
 
-        if (fseek(f, payload_start, SEEK_SET) != 0 ||
+        if (zcsr_seek64(f, payload_start, SEEK_SET) != 0 ||
             !zcsr_skip_bytes(f, chunk_size + (chunk_size & 1U))) {
             fclose(f);
             return false;

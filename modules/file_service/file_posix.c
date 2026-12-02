@@ -86,6 +86,7 @@ static zcsr_file_result_t posix_stat(const char* native_path, zcsr_file_stat_t* 
 typedef struct {
     DIR* dir;
     char path[1024];
+    char name_buf[256];
 } posix_dir_t;
 
 #define POSIX_DIR_POOL_CAPACITY 16
@@ -139,10 +140,9 @@ static zcsr_file_result_t posix_dir_open(const char* native_path, void** out_dir
     return ZCSR_FILE_OK;
 }
 
-static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_entry,
-                                         char* name_buf, size_t name_cap) {
+static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_entry) {
     posix_dir_t* dir = (posix_dir_t*)dir_ptr;
-    if (!dir || !dir->dir || !out_entry || !name_buf || name_cap == 0) {
+    if (!dir || !dir->dir || !out_entry) {
         return ZCSR_FILE_ERR_ARGUMENT;
     }
 
@@ -159,11 +159,11 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
         }
 
         size_t n = strlen(ent->d_name);
-        if (n >= name_cap) {
+        if (n >= sizeof(dir->name_buf)) {
             return ZCSR_FILE_ERR_ARGUMENT;
         }
-        memcpy(name_buf, ent->d_name, n + 1);
-        out_entry->name = name_buf;
+        memcpy(dir->name_buf, ent->d_name, n + 1);
+        out_entry->name = dir->name_buf;
 
         /* dirent::d_type is not portable across all supported POSIX SDKs
          * (macOS SDK variants differ).  Leave kind unknown here and let the
@@ -178,7 +178,7 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
             if (need <= sizeof(full)) {
                 memcpy(full, dir->path, pl);
                 full[pl] = '/';
-                memcpy(full + pl + 1, name_buf, n + 1);
+                memcpy(full + pl + 1, dir->name_buf, n + 1);
 
                 struct stat st;
                 if (stat(full, &st) == 0) {

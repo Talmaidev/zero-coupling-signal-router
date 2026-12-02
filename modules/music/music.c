@@ -786,6 +786,9 @@ zcsr_music* zcsr_music_load(const void* encoded, size_t len,
     uint8_t* enc_dst;
     size_t needed;
     if (!encoded || !len || !buffer) return NULL;
+    /* 2GiB 边界（残余风险）：本模块把整段编码数据复制进宿主提供的固定缓冲后
+     * 做内存解析，不做流式文件定位；编码长度超过 INT_MAX（2GiB-1）在此直接拒绝。
+     * wav_parse 段内用 size_t 并带越界保护，但 >2GiB 的文件到不了解析阶段。 */
     if (len > (size_t)INT_MAX) return NULL;
     if (!zcsr_music_format_supported(fmt)) return NULL;
     needed = zcsr_music_buffer_bytes_required(len);

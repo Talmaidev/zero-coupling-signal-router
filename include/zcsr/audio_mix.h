@@ -137,7 +137,7 @@ typedef enum {
 int         zcsr_mix_play(zcsr_mixer*, const char* id, float volume, bool loop);
 /* 带总线归属的播放；zcsr_mix_play 等价于 bus=ZCSR_MIX_BUS_SFX。 */
 int         zcsr_mix_play_ex(zcsr_mixer*, const char* id, float volume, bool loop, int bus);
-/* 0..1；非法入参返回 false，不改已有值。 */
+/* 0..1；非法入参（含 NaN / Inf 等非有限值）返回 false，不改已有值。 */
 bool        zcsr_mix_set_master_gain(zcsr_mixer*, float gain);
 bool        zcsr_mix_set_bus_gain(zcsr_mixer*, int bus, float gain);
 
@@ -158,8 +158,14 @@ int         zcsr_mix_list_output_devices(zcsr_mix_device_info* out, int max);
 bool        zcsr_mix_set_output_device(zcsr_mixer*, const char* endpoint_id);
 /* 当前请求的端点 id（空串=系统默认），用于设置页回显。 */
 const char* zcsr_mix_get_output_device(const zcsr_mixer*);
-/* Stop one channel by index; releases its stream reservation too. Main-loop thread. */
-void        zcsr_mix_stop_channel(zcsr_mixer*, int channel);
+/* Stop one channel by index: this only stops sounding (silences the channel
+ * and parks its state in FREE). It does NOT release a stream reservation: for
+ * a stream channel the is_stream flag and the stream ring read/write position
+ * are preserved, so the channel stays unavailable to zcsr_mix_attach_stream
+ * until zcsr_mix_stream_detach() releases it after the producer has joined.
+ * Returns false if the stop command could not be pushed onto the command ring;
+ * callers may ignore the result. Main-loop thread. */
+bool        zcsr_mix_stop_channel(zcsr_mixer*, int channel);
 
 /* Slots to connect to a zcsr/signal.h router (zcsr_slot_fn shape). payload = sound id.
  * Operate on the module-owned active mixer (like zcsr_audio_slot_*). They read that
@@ -201,8 +207,22 @@ uint64_t    zcsr_mix_stream_consumed_frames(const zcsr_mixer*, int channel);
  * or by the main-loop thread after the producer has been joined; never race it. */
 bool        zcsr_mix_stream_flush(zcsr_mixer*, int channel);
 
-/* Release a stream channel back to the free pool. Main-loop thread, and only
- * after the stream producer has stopped. */
+/* Release a stream channel back to the free pool. This is the ONLY release
+ * point for stream ownership (is_stream / reservation / ring position);
+ * zcsr_mix_stop_channel only silences and never releases.
+ *
+ * CALLER CONTRACT (this function does NOT verify or enforce it): before
+ * calling zcsr_mix_stream_detach the stream producer thread MUST have stopped
+ * and been joined. Detach trusts the caller's lifecycle; it does not wait for
+ * or detect a still-running producer.
+ *
+ * Consequence of violating this contract: detaching while the producer is
+ * still alive races the producer's feed/flush atomics and PCM-ring writes
+ * against the ownership reset performed here. That is a data race and
+ * undefined behavior — the producer may keep writing into a channel that has
+ * already been handed back to zcsr_mix_attach_stream. There is no in-function
+ * recovery for this; stop the producer, join it, and only then detach.
+ * Main-loop thread. */
 bool        zcsr_mix_stream_detach(zcsr_mixer*, int channel);
 
 #endif /* ZCSR_AUDIO_MIX_H */
