@@ -218,7 +218,16 @@ if(ZCSR_ENABLE_FORMAT_GATE)
                     -P ${_FG_DIR}/run_format_gate.cmake)
             set_tests_properties(format_gate PROPERTIES TIMEOUT 30)
         else()
-            message(STATUS "format_gate test skipped: clang-cl not found (MSVC)")
+            # Make the missing gate visible in `ctest -N` instead of silently
+            # removing the entry. Exit 0 is mapped to Skipped for this test.
+            add_test(NAME format_gate
+                COMMAND ${CMAKE_COMMAND} -E echo
+                    "format_gate skipped: clang-cl not found (MSVC)")
+            set_tests_properties(format_gate PROPERTIES
+                TIMEOUT 30
+                SKIP_RETURN_CODE 0
+                LABELS "guard;format;fast")
+            message(STATUS "format_gate registered as SKIP: clang-cl not found (MSVC)")
         endif()
     else()
         add_test(NAME format_gate
@@ -262,6 +271,18 @@ if(ZCSR_ENABLE_FORMAT_GATE)
         message(STATUS "clang_tidy_format skipped: clang-tidy not found")
     endif()
 endif()
+
+add_test(NAME version_pin
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tools/check_version_pin.cmake")
+set_tests_properties(version_pin PROPERTIES
+    TIMEOUT 30
+    LABELS "guard;release;fast")
+
+add_test(NAME doc_refs
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tools/check_doc_refs.cmake")
+set_tests_properties(doc_refs PROPERTIES
+    TIMEOUT 30
+    LABELS "guard;docs;fast")
 
 add_executable(input_keymap_test test_input_keymap.c)
 target_link_libraries(input_keymap_test PRIVATE zcsr_input zcsr_platform zcsr_core)
@@ -356,6 +377,17 @@ add_test(NAME repo_hygiene
 set_tests_properties(repo_hygiene PROPERTIES
     TIMEOUT 30
     LABELS "gate;hygiene")
+
+# --- glrender stdio guard (read-only, pure CMake script) ---------------------
+# The module must use ZCSR_LOG_*, not direct printf/fprintf. Shader formatting
+# via snprintf is not an output call and is not matched.
+add_test(NAME no_stdio_glrender
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -P ${PROJECT_SOURCE_DIR}/tools/check_no_stdio.cmake)
+set_tests_properties(no_stdio_glrender PROPERTIES
+    TIMEOUT 30
+    LABELS "guard;glrender;fast")
 
 # --- Preprocessor debt guard --------------------------------------------------
 # Audits modules/**/*.c and modules/**/*.h for conditional preprocessor

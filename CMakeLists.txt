@@ -93,6 +93,7 @@ else()
   # targets (macOS, Android NDK) keep the warn-only policy so this Linux gate
   # does not gate their toolchains.
   option(ZCSR_ENABLE_WERROR "Treat GCC/Clang warnings as errors on Linux" ON)
+  option(ZCSR_ENABLE_WCONVERSION "Enable -Wconversion on selected core modules (GCC/Clang)" ON)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ZCSR_ENABLE_WERROR)
     add_compile_options(-Werror)
   endif()
@@ -572,6 +573,15 @@ function(zcsr_module name)
   endif()
   add_library(zcsr_${name} STATIC ${SRC})
   target_link_libraries(zcsr_${name} PUBLIC zcsr_contracts)
+  # Conversion checks are enabled only for the two core modules that already
+  # carry the strict arithmetic/ABI surface; MSVC has no -Wconversion equivalent.
+  if(ZCSR_ENABLE_WCONVERSION AND NOT MSVC AND
+     (name STREQUAL "glrender" OR name STREQUAL "scene_io"))
+    # Report implicit conversions on the strict core modules. Keep the global
+    # -Werror for every other warning; conversion diagnostics stay non-fatal
+    # until the type audit for these two modules is complete.
+    target_compile_options(zcsr_${name} PRIVATE -Wconversion -Wno-error=conversion)
+  endif()
   set_property(GLOBAL APPEND PROPERTY ZCSR_INSTALL_TARGETS zcsr_${name})
   # 每个模块都可能通过 ZCSR_LOG_* / zcsr_log_write 打日志，而 log 实现在 core。
   # 之前没有声明这条依赖，Windows(link.exe) 靠重扫静态库掩盖了问题；GNU ld 单遍
@@ -1258,4 +1268,20 @@ if(ZCSR_BUILD_BENCHMARKS)
     ZCSR_BENCH_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
     ZCSR_BENCH_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
     ZCSR_BENCH_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}")
+
+  if(NOT ANDROID)
+    add_executable(zcsr_benchmark_gpu tools/benchmark/bench_gpu_stages.c)
+    set_target_properties(zcsr_benchmark_gpu PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/benchmark")
+    target_link_libraries(zcsr_benchmark_gpu PRIVATE
+      zcsr_glrender zcsr_platform zcsr_core zcsr_contracts)
+    target_compile_definitions(zcsr_benchmark_gpu PRIVATE
+      ZCSR_BENCH_COMMIT="${_zcsr_bench_commit}"
+      ZCSR_BENCH_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
+      ZCSR_BENCH_COMPILER_ID="${CMAKE_C_COMPILER_ID}"
+      ZCSR_BENCH_COMPILER_VERSION="${CMAKE_C_COMPILER_VERSION}")
+    if(UNIX AND NOT APPLE)
+      target_link_libraries(zcsr_benchmark_gpu PRIVATE m)
+    endif()
+  endif()
 endif()
