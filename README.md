@@ -379,6 +379,8 @@ zcsr_gl_draw_instances_plain(renderer, texture, records, 65535);
 
 ## Build
 
+构建树只要求位于源码树之外，**构建输出不属于仓库内容，也不会提交到 Git**；下面的路径只是共享 build root 的示例，不是项目强制布局。`repo_hygiene` 和根 CMake guard 只负责阻止误配置把 `CMakeCache.txt`/对象文件写进工作树。
+
 Windows：
 
 ```
@@ -390,9 +392,10 @@ ctest --test-dir ..\..\build\zcsr\zero-coupling-signal-router\win-msvc -C Releas
 Linux：
 
 ```
-cmake -S . -B /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc -DCMAKE_BUILD_TYPE=Release
-cmake --build /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc -j
-ctest --test-dir /home/chen/zcsr-builds/zero-coupling-signal-router/linux-gcc --output-on-failure
+BUILD_ROOT="${ZCSR_BUILD_ROOT:-../../build/zcsr/zero-coupling-signal-router}"
+cmake -S . -B "$BUILD_ROOT/linux-gcc" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$BUILD_ROOT/linux-gcc" -j
+ctest --test-dir "$BUILD_ROOT/linux-gcc" --output-on-failure
 ```
 
 Linux backend dependencies：X11/GLX 需要 `libx11-dev`、`libgl1-mesa-dev`，`libxrandr-dev` 可选；`inputext_x11` 需要 `libxtst-dev`；Wayland/EGL 需要 `wayland-client`、`wayland-scanner`、`wayland-protocols`、`libxkbcommon-dev`、`libegl1-mesa-dev`；audio 可选 `libpipewire-0.3-dev` + `libspa-0.2-dev` 或 `libasound2-dev`。
@@ -400,8 +403,9 @@ Linux backend dependencies：X11/GLX 需要 `libx11-dev`、`libgl1-mesa-dev`，`
 macOS 15+ / Xcode 16+：
 
 ```
-cmake -S . -B ../zcsr-build/macos -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
-cmake --build ../zcsr-build/macos -j
+BUILD_ROOT="${ZCSR_BUILD_ROOT:-../../build/zcsr/zero-coupling-signal-router}"
+cmake -S . -B "$BUILD_ROOT/macos" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+cmake --build "$BUILD_ROOT/macos" -j
 ./tools/verify_macos_linear.sh
 ```
 
@@ -412,19 +416,21 @@ macOS 构建与运行需要真实 GUI session，不能使用 headless CI。
 NativeActivity + NDK，不使用 Gradle：
 
 ```
-cmake -S android -B ../zcsr-build/android-arm64 -G "Unix Makefiles" \
+BUILD_ROOT="${ZCSR_BUILD_ROOT:-../../build/zcsr/zero-coupling-signal-router}"
+cmake -S android -B "$BUILD_ROOT/android-arm64" -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
   -DCMAKE_BUILD_TYPE=Release
-cmake --build ../zcsr-build/android-arm64 --parallel
+cmake --build "$BUILD_ROOT/android-arm64" --parallel
 
-ANDROID_SDK_ROOT=$SDK ZCSR_ANDROID_SO=../zcsr-build/android-arm64/libzcsr_phase0.so \
-ZCSR_ANDROID_APK=../zcsr-build/android-arm64/zcsr_phase0_1.0.0_arm64.apk \
+ANDROID_SDK_ROOT=$SDK ZCSR_ANDROID_SO="$BUILD_ROOT/android-arm64/libzcsr_phase0.so" \
+ZCSR_ANDROID_APK="$BUILD_ROOT/android-arm64/zcsr_phase0_1.0.0_arm64.apk" \
+ZCSR_ANDROID_BUILD_DIR="$BUILD_ROOT/android-stage" \
 ZCSR_DEBUG_KEYSTORE=$HOME/android/zcsr-debug.keystore ZCSR_DEBUG_STOREPASS=android \
 bash tools/android_pack.sh
 
-ANDROID_SDK_ROOT=$SDK ZCSR_ANDROID_APK=../zcsr-build/android-arm64/zcsr_phase0_1.0.0_arm64.apk \
-ZCSR_ANDROID_LOG_DIR=../zcsr-build/android-arm64/device-logs \
+ANDROID_SDK_ROOT=$SDK ZCSR_ANDROID_APK="$BUILD_ROOT/android-arm64/zcsr_phase0_1.0.0_arm64.apk" \
+ZCSR_ANDROID_LOG_DIR="$BUILD_ROOT/android-device-logs" \
 bash tools/test_all_android.sh
 ```
 
@@ -474,7 +480,7 @@ Probe 要求 header 与 lib 同时存在：FFmpeg 五个 lib（avcodec / avforma
 - Runtime 零 heap allocation；engine 不调用 `malloc/free`。state 位于 fixed pool 或 caller buffer。
 - 一个 process 一个 window；window、surface、input pump 属于 runtime host。
 - Module 只 include `<zcsr/...>` contract header；不 include 其他 module source 或 relative path。
-- Build tree 必须在 source tree 外；根 `CMakeLists.txt` 在 configure 期拒绝 in-tree build。
+- Build tree 必须在 source tree 外；build 输出不入库，根 `CMakeLists.txt` 在 configure 期拒绝 in-tree build，`repo_hygiene` 扫描已提交/未提交的构建残留。
 - 单一 render backend：OpenGL 3.3 Core / GLES 3.x。`ZCSR_RENDER_BACKEND_CPU` 为 reserved，`zcsr_render_backend_available(ZCSR_RENDER_BACKEND_CPU)` 返回 false；GPU 不可用时 create 失败，不退回 software。
 - `linear` 为独立 present 轴；`RGBA16F` color attachment 不可用时 renderer 创建失败，不静默降级。
 - 纯图配置可直接使用 `compact` layout + `direct` color + `sort none`，不依赖 linear 的附加条件。

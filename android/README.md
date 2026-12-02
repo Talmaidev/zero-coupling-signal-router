@@ -31,17 +31,20 @@
 ## Build and package
 
 ```bash
+# Run from the repository root. The build tree must stay outside the repo.
 SDK=/path/to/android-sdk
 NDK="$SDK/ndk/30.0.16248370"
+BUILD_ROOT="${ZCSR_BUILD_ROOT:-../../build/zcsr/zero-coupling-signal-router}"
 
-cmake -S android -B build/android-arm64 -G "Unix Makefiles" \
+cmake -S android -B "$BUILD_ROOT/android-arm64" -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
   -DCMAKE_BUILD_TYPE=Release
-cmake --build build/android-arm64 --parallel
+cmake --build "$BUILD_ROOT/android-arm64" --parallel
 
-ANDROID_SDK_ROOT="$SDK" ZCSR_ANDROID_SO="$PWD/build/android-arm64/libzcsr_phase0.so" \
-ZCSR_ANDROID_APK="$PWD/build/zcsr_phase0_1.0.0_arm64.apk" \
+ANDROID_SDK_ROOT="$SDK" ZCSR_ANDROID_SO="$BUILD_ROOT/android-arm64/libzcsr_phase0.so" \
+ZCSR_ANDROID_APK="$BUILD_ROOT/android-arm64/zcsr_phase0_1.0.0_arm64.apk" \
+ZCSR_ANDROID_BUILD_DIR="$BUILD_ROOT/android-stage" \
 ZCSR_DEBUG_KEYSTORE=/path/to/debug.keystore ZCSR_DEBUG_STOREPASS=android \
 bash tools/android_pack.sh
 ```
@@ -52,8 +55,11 @@ Use a debug keystore outside the repository; never commit a `.keystore` or
 ## Device test
 
 ```bash
-ANDROID_SDK_ROOT="$SDK" ZCSR_ANDROID_APK="$PWD/build/zcsr_phase0_1.0.0_arm64.apk" \
-ZCSR_ANDROID_LOG_DIR="$PWD/build/android-device-logs" \
+# Run from the repository root.
+SDK=/path/to/android-sdk
+BUILD_ROOT="${ZCSR_BUILD_ROOT:-../../build/zcsr/zero-coupling-signal-router}"
+ANDROID_SDK_ROOT="$SDK" ZCSR_ANDROID_APK="$BUILD_ROOT/android-arm64/zcsr_phase0_1.0.0_arm64.apk" \
+ZCSR_ANDROID_LOG_DIR="$BUILD_ROOT/android-device-logs" \
 bash tools/test_all_android.sh
 ```
 
