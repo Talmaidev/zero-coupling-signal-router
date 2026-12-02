@@ -2,6 +2,8 @@
 #define ZCSR_COLOR_SHADER_SEGMENTS_H
 /* color_shader_segments.h — GLSL stage segments owned by the color pipeline.
  *
+ * `Ruling N` labels in this header are defined in docs/DECISIONS.md.
+ *
  * Ruling 8: the instanced fragment shader's recolor / ramp / OKLab / chroma
  * bodies are assembled from these segments instead of being inlined in the
  * renderer module. Which segment set a build compiles in is decided by the
