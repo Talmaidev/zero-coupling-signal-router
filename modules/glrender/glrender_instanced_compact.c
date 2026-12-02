@@ -20,7 +20,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#if ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT
+#if ZCSR_LAYOUT_IS_COMPACT
 
 /* Module-private helpers implemented in glrender_instanced.c. These are shared
  * instanced-layer internals, not part of the public contract header; the
@@ -220,4 +220,4 @@ size_t zcsr_gl_draw_instances_compact(zcsr_gl_renderer* r, zcsr_gl_texture textu
     return submitted;
 }
 
-#endif /* ZCSR_INSTANCE_LAYOUT == ZCSR_LAYOUT_COMPACT */
+#endif /* ZCSR_LAYOUT_IS_COMPACT */

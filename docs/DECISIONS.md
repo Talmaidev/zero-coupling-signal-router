@@ -38,7 +38,10 @@ time. The hot path carries no per-frame bool argument for those axes.
 
 The layout tier is a closed compile-time choice: FULL, POS_UV or COMPACT.
 It fixes the per-instance stride and attribute table. POS_UV compiles only
-center, size and UV. COMPACT uses the 36-byte packed record.
+center, size and UV. COMPACT uses the 36-byte packed record. The axis is
+resolved once in `modules/glrender/glrender_layout.h`; VAO, upload, cull and
+draw code reads capability flags (`ZCSR_LAYOUT_HAS_PLAIN`, `..._HAS_GENERIC_ENTRY`,
+`..._USES_PACKED_ATTR`, `..._IS_POS_UV`), not the numeric tier value.
 
 ## Ruling 7 — Sort stage
 

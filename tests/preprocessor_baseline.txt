@@ -27,10 +27,11 @@ record: modules/glrender/glrender_caps.c|mixed|16|20,23,26,29,32,35,38,41,44,47,
 record: modules/glrender/glrender_core.c|tier|3|8,11,14
 record: modules/glrender/glrender_gl.h|mixed|6|23,26,29,32,37,47
 record: modules/glrender/glrender_gpu_timer.c|os|2|12,155
-record: modules/glrender/glrender_instanced.c|mixed|39|21,25,46,48,55,65,128,188,299,320,441,513,570,574,622,644,655,717,725,738,753,756,835,854,870,879,927,931,944,964,1000,1001,1131,1145,1158,1433,1569,1644,1658
+record: modules/glrender/glrender_instanced.c|mixed|35|21,25,49,59,122,182,293,314,435,507,564,568,616,638,649,711,719,732,821,840,856,865,913,917,930,950,986,987,1117,1131,1144,1419,1555,1630,1644
 record: modules/glrender/glrender_instanced_compact.c|tier|4|23,167,171,185
-record: modules/glrender/glrender_internal.h|mixed|17|34,48,52,53,61,66,75,78,92,306,321,457,462,463,470,476,480
+record: modules/glrender/glrender_internal.h|mixed|16|35,49,53,54,66,75,78,92,306,321,457,462,463,470,476,480
 record: modules/glrender/glrender_l2d_geo.c|tier|1|17
+record: modules/glrender/glrender_layout.h|tier|2|14,23
 record: modules/glrender/glrender_light2d_ext.c|tier|6|21,24,27,30,33,36
 record: modules/glrender/glrender_platform_egl.c|tier|3|20,23,26
 record: modules/glrender/glrender_platform_egl_wayland.c|tier|3|29,32,35
