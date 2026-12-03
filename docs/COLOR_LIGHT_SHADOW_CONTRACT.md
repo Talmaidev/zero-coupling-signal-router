@@ -1,6 +1,8 @@
 # ZCSR 颜色 / 光照 / 阴影冻结契约（R0）
 
 状态：已冻结。变更必须同时更新本文件、`docs/RENDER2D_CONTRACT.md` 和对应模块测试。
+线性空间的完整公式定义（四类投影 × 阴影/色板/光照）见
+`docs/LINEAR_SPACE_ARCHITECTURE.md`。
 
 ## 1. 三句话定义
 

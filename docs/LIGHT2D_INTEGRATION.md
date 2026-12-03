@@ -102,8 +102,8 @@ typedef struct {
 ## 6. 颜色
 
 - G-buffer G0/G1/G3 是线性 RGBA16F；G2 法线是 RGBA8。
-- display 纹理用 sRGB sampler 或 `_ex` 入口显式解码；display tint/albedo 在
-  提交边界解码一次。
+- display 纹理默认以 sRGB8 存储并由采样器解码；`_ex` 入口的 LINEAR 源纹理直通，
+  display tint/albedo 在提交边界由 CPU 解码一次。
 - 合成、光照累加、tonemap 都在线性域；`present/read_rgba` 只做一次 sRGB
   encode。`DIRECT_SRGB` 是编译期直写档，不是默认发布路径。
 

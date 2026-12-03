@@ -124,10 +124,11 @@ bool zcsr_gl_l2d_geo_tex_face(zcsr_gl_renderer* renderer,
 /* Extended textured face: explicit tint domain and an optional per-object
  * 3x3 color matrix (row-major, applied in linear light after tint). A NULL
  * matrix means identity. The albedo texture's color space comes from its
- * zcsr_texture_color_space metadata: SRGB is decoded by the sampler, LINEAR
- * is used as-is, and DISPLAY is decoded explicitly by the geometry shader.
- * Use ZCSR_L2D_TINT_LINEAR for a linear tint or ZCSR_L2D_TINT_DISPLAY for a
- * display-space tint. The legacy entry above is exactly
+ * zcsr_texture_color_space metadata: SRGB and DISPLAY are decoded by the
+ * sampler (DISPLAY is stored as GL_SRGB8_ALPHA8), LINEAR is used as-is.
+ * Tint is decoded on the CPU: ZCSR_L2D_TINT_LINEAR passes it through,
+ * ZCSR_L2D_TINT_DISPLAY decodes it through the renderer color pipeline.
+ * The legacy entry above is exactly
  * ZCSR_L2D_TINT_DISPLAY + identity and remains source-compatible. */
 bool zcsr_gl_l2d_geo_tex_face_ex(zcsr_gl_renderer* renderer,
                                  zcsr_gl_texture texture,

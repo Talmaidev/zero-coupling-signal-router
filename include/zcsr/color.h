@@ -6,13 +6,14 @@
  * selective hue remap, a material-masked chroma gradient map, chroma/value
  * conditioning, an alpha-rim layer, and an HDR emissive core.
  *
- * Path A's GPU shader now operates in linear light: DISPLAY textures are
- * decoded by the sRGB sampler, the display-domain tint is decoded by
- * `display_to_linear`, and `mode` is applied to those linear values before
- * writing the RGBA16F frame. `image_make_variant` stays DISPLAY-encoded and
- * quantizes to uint8 per pixel, so CPU/GPU results are not bit-exact.
- * Light2D's per-face tint is still a display-domain input decoded once at the
- * geometry boundary; its G-buffer/composite are linear.
+ * Path A's GPU shader operates in linear light: DISPLAY textures are decoded
+ * by the sRGB sampler, the display-domain tint is decoded on the CPU at
+ * submission through `zcsr_color_pipeline_to_linear`, and `mode` is applied to
+ * those linear values before writing the RGBA16F frame. The shader never
+ * selects gamma vs linear per object. `image_make_variant` stays
+ * DISPLAY-encoded and quantizes to uint8 per pixel, so CPU/GPU results are not
+ * bit-exact. Light2D's per-face tint is also decoded once on the CPU at the
+ * geometry submission boundary; its G-buffer/composite are linear.
  *
  * MULTIPLY is value 0 so a zero-initialized modulation reproduces the legacy
  * `texel * color` behavior — existing opaque sprites are unaffected. MIX/ADD
