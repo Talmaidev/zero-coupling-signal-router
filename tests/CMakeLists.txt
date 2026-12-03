@@ -93,6 +93,21 @@ set_tests_properties(light2d_math PROPERTIES
     TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;light2d;fast")
 
+# Closed linear render environments: four factories, each owning its
+# projection and its shadow/palette/light formulas. Pure CPU, no GL.
+add_executable(linear_env_test test_linear_env.c)
+target_link_libraries(linear_env_test PRIVATE
+    zcsr_linear_env_2d
+    zcsr_linear_env_2_5d
+    zcsr_linear_env_3d_ortho
+    zcsr_linear_env_3d_perspective)
+target_include_directories(linear_env_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME linear_env COMMAND linear_env_test)
+set_tests_properties(linear_env PROPERTIES
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+    LABELS "module;linear;fast")
+
+
 add_executable(scene_submit_test test_scene_submit.c)
 target_link_libraries(scene_submit_test PRIVATE zcsr_scene_submit)
 add_test(NAME scene_submit COMMAND scene_submit_test)
