@@ -187,7 +187,7 @@ int main(void) {
     }
 
     /* --- light: 2D radial, 2.5D N·L, 3O parallel, 3P inverse-square --- */
-    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
+    light = (zcsr_light_query){ZCSR_ENV_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
                                {0.0f, 0.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),
                                1.0f, 2.0f, 1.0f, 0.0f, 0.0f};
     surface = (zcsr_vec3){1.0f, 0.0f, 0.0f};
@@ -200,14 +200,14 @@ int main(void) {
     env25->light(env25, &light, &surface, &normal, &out);
     CHECK(approx(out.r, 0.0f), "2.5d perpendicular normal is dark");
 
-    light = (zcsr_light_query){ZCSR_LIGHT_PARALLEL, {0.0f, 0.0f, 0.0f},
+    light = (zcsr_light_query){ZCSR_ENV_LIGHT_PARALLEL, {0.0f, 0.0f, 0.0f},
                                {0.0f, 1.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),
                                1.0f, 0.0f, 1.0f, 0.0f, 0.0f};
     normal = (zcsr_vec3){0.0f, -1.0f, 0.0f};
     env3o->light(env3o, &light, &surface, &normal, &out);
     CHECK(approx(out.r, 1.0f), "3d ortho parallel light");
 
-    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
+    light = (zcsr_light_query){ZCSR_ENV_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
                                {0.0f, 0.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),
                                1.0f, 0.0f, 1.0f, 0.0f, 0.0f};
     normal = (zcsr_vec3){1.0f, 0.0f, 0.0f};

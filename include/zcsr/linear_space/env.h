@@ -148,14 +148,14 @@ typedef struct zcsr_palette_query {
     zcsr_linear_rgb grade_color;
 } zcsr_palette_query;
 
-typedef enum zcsr_light_kind {
-    ZCSR_LIGHT_POINT = 0,
-    ZCSR_LIGHT_PARALLEL,
-    ZCSR_LIGHT_SPOT
-} zcsr_light_kind;
+typedef enum zcsr_env_light_kind {
+    ZCSR_ENV_LIGHT_POINT = 0,
+    ZCSR_ENV_LIGHT_PARALLEL,
+    ZCSR_ENV_LIGHT_SPOT
+} zcsr_env_light_kind;
 
 typedef struct zcsr_light_query {
-    zcsr_light_kind kind;
+    zcsr_env_light_kind kind;
     zcsr_vec3 position;
     /* Direction the light travels (from the light toward the scene). */
     zcsr_vec3 direction;

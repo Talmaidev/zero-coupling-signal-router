@@ -87,7 +87,7 @@ static void env3o_light(const zcsr_linear_env* env,
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_LIGHT_PARALLEL) return;
+    if (query->kind != ZCSR_ENV_LIGHT_PARALLEL) return;
     dir_len = sqrtf(query->direction.x * query->direction.x +
                     query->direction.y * query->direction.y +
                     query->direction.z * query->direction.z);
