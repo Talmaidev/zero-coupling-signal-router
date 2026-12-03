@@ -173,7 +173,6 @@ static void env25_light(const zcsr_linear_env* env,
     float dy;
     float dz;
     float r;
-    float inv_r;
     float ndotl;
     float fade;
     float len;
@@ -201,7 +200,6 @@ static void env25_light(const zcsr_linear_env* env,
     out_linear->r = query->color.r * query->intensity * fade * ndotl;
     out_linear->g = query->color.g * query->intensity * fade * ndotl;
     out_linear->b = query->color.b * query->intensity * fade * ndotl;
-    (void)inv_r;
 }
 
 static const zcsr_linear_env g_env_2_5d = {
