@@ -101,6 +101,10 @@ void zcsr_gl_3d_mesh_destroy(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh);
 bool zcsr_gl_3d_begin(zcsr_gl_renderer* renderer, const zcsr_gl_3d_frame* frame);
 void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
                           const float model[16]);
+
+/* Same draw, with a linear RGB tint multiplied by the mesh base color. */
+void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
+                                 const float model[16], const float tint[3]);
 void zcsr_gl_3d_end(zcsr_gl_renderer* renderer);
 
 /* Shadow pass. Draw the same meshes with this pass active before the main

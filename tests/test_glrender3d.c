@@ -7,6 +7,7 @@
  */
 #include "zcsr/gl_render.h"
 #include "zcsr/gl_render3d.h"
+#include "zcsr/gl_render3d_scene.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -79,6 +80,77 @@ static void test_matrices(void) {
     expect_true(proj[0] == 0.5f && proj[5] == 0.5f, "ortho scale");
 }
 
+static void test_scene_cull(void) {
+    zcsr_gl_3d_perspective_camera camera;
+    float view[16];
+    float projection[16];
+    float view_projection[16];
+    float visible_min[3] = { -1.0f, -1.0f, -1.0f };
+    float visible_max[3] = { 1.0f, 1.0f, 1.0f };
+    float far_min[3] = { 100.0f, 100.0f, -1.0f };
+    float far_max[3] = { 102.0f, 102.0f, 1.0f };
+    float behind_min[3] = { -1.0f, -1.0f, 18.0f };
+    float behind_max[3] = { 1.0f, 1.0f, 20.0f };
+
+    memset(&camera, 0, sizeof camera);
+    camera.eye[0] = 0.0f; camera.eye[1] = 0.0f; camera.eye[2] = 4.0f;
+    camera.target[0] = 0.0f; camera.target[1] = 0.0f; camera.target[2] = 0.0f;
+    camera.up[1] = 1.0f;
+    camera.fov_y_radians = 0.9f;
+    camera.near_z = 0.1f;
+    camera.far_z = 50.0f;
+    camera.aspect = 1.0f;
+    expect_true(zcsr_gl_3d_make_perspective(&camera, view, projection),
+                "cull camera");
+    zcsr_gl_3d_mat4_multiply(view_projection, projection, view);
+    expect_true(zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                             visible_min, visible_max),
+                "origin box visible");
+    expect_true(!zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                              far_min, far_max),
+                "far box culled");
+    expect_true(!zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                              behind_min, behind_max),
+                "behind-camera box culled");
+}
+
+static void test_scene_add(void) {
+    zcsr_gl_3d_scene scene;
+    float model[16];
+    float tint[3] = { 1.0f, 1.0f, 1.0f };
+    uint32_t i;
+
+    zcsr_gl_3d_scene_init(&scene);
+    zcsr_gl_3d_mat4_identity(model);
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, model, tint, true) == 0,
+                "scene add first");
+    expect_true(scene.count == 1u, "scene count after first add");
+    expect_true(zcsr_gl_3d_scene_add(&scene, 0u, model, tint, true) == -1,
+                "scene rejects zero mesh");
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, NULL, tint, true) == -1,
+                "scene rejects null model");
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, model, NULL, true) == -1,
+                "scene rejects null tint");
+    model[0] = NAN;
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, model, tint, true) == -1,
+                "scene rejects non-finite model");
+    zcsr_gl_3d_mat4_identity(model);
+    tint[0] = NAN;
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, model, tint, true) == -1,
+                "scene rejects non-finite tint");
+    tint[0] = 1.0f;
+    for (i = 1u; i < ZCSR_GL_3D_MAX_SCENE_INSTANCES; ++i) {
+        if (zcsr_gl_3d_scene_add(&scene, 1u, model, tint, false) != (int)i) {
+            expect_true(false, "scene fills to capacity");
+            return;
+        }
+    }
+    expect_true(scene.count == ZCSR_GL_3D_MAX_SCENE_INSTANCES,
+                "scene capacity count");
+    expect_true(zcsr_gl_3d_scene_add(&scene, 1u, model, tint, false) == -1,
+                "scene rejects overflow");
+}
+
 static void cube_mesh(zcsr_gl_3d_vertex v[8], uint32_t idx[36]) {
     static const float p[8][3] = {
         { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 }, { -1, 1, -1 },
@@ -114,14 +186,18 @@ static int test_render(void) {
     zcsr_gl_3d_mesh_desc mesh_desc;
     zcsr_gl_3d_mesh mesh;
     zcsr_gl_3d_frame frame;
+    zcsr_gl_3d_scene scene;
     zcsr_gl_3d_perspective_camera camera;
     zcsr_gl_3d_ortho_camera light;
     float view[16], proj[16], light_view[16], light_proj[16];
     float identity[16];
+    float far_model[16];
+    float tint[3] = { 1.0f, 0.85f, 0.7f };
     zcsr_surface* surface;
     zcsr_gl_renderer* renderer;
     int out_w = 0, out_h = 0;
     size_t center;
+    size_t scene_drawn;
 
     surface = zcsr_surface_create("zcsr 3d baseline",
                                   (zcsr_rect){ 0, 0, W, H });
@@ -166,6 +242,19 @@ static int test_render(void) {
     mesh = zcsr_gl_3d_mesh_create(renderer, &mesh_desc);
     if (mesh == 0) {
         printf("FAIL: 3D mesh create failed\n");
+        zcsr_gl_destroy(renderer);
+        zcsr_surface_destroy(surface);
+        return 1;
+    }
+
+    zcsr_gl_3d_scene_init(&scene);
+    zcsr_gl_3d_mat4_identity(identity);
+    zcsr_gl_3d_mat4_identity(far_model);
+    far_model[12] = 20.0f;
+    if (zcsr_gl_3d_scene_add(&scene, mesh, identity, tint, true) != 0 ||
+        zcsr_gl_3d_scene_add(&scene, mesh, far_model, tint, true) != 1) {
+        printf("FAIL: 3D scene add failed\n");
+        zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
@@ -231,7 +320,6 @@ static int test_render(void) {
     frame.shadow_map_size = 512;
     frame.enable_shadows = true;
 
-    zcsr_gl_3d_mat4_identity(identity);
     if (!zcsr_gl_3d_begin_shadow(renderer, &frame)) {
         printf("FAIL: shadow pass begin failed\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
@@ -239,8 +327,15 @@ static int test_render(void) {
         zcsr_surface_destroy(surface);
         return 1;
     }
-    zcsr_gl_3d_draw_mesh(renderer, mesh, identity);
+    scene_drawn = zcsr_gl_3d_draw_scene_shadow(renderer, &scene, &frame);
     zcsr_gl_3d_end_shadow(renderer);
+    if (scene_drawn != 1u) {
+        printf("FAIL: shadow scene drew %zu instances, expected 1\n", scene_drawn);
+        zcsr_gl_3d_mesh_destroy(renderer, mesh);
+        zcsr_gl_destroy(renderer);
+        zcsr_surface_destroy(surface);
+        return 1;
+    }
 
     if (!zcsr_gl_3d_begin(renderer, &frame)) {
         printf("FAIL: main 3D pass begin failed\n");
@@ -249,8 +344,15 @@ static int test_render(void) {
         zcsr_surface_destroy(surface);
         return 1;
     }
-    zcsr_gl_3d_draw_mesh(renderer, mesh, identity);
+    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &frame);
     zcsr_gl_3d_end(renderer);
+    if (scene_drawn != 1u) {
+        printf("FAIL: main scene drew %zu instances, expected 1\n", scene_drawn);
+        zcsr_gl_3d_mesh_destroy(renderer, mesh);
+        zcsr_gl_destroy(renderer);
+        zcsr_surface_destroy(surface);
+        return 1;
+    }
 
     if (!zcsr_gl_read_rgba(renderer, pixels, sizeof pixels, &out_w, &out_h)) {
         printf("FAIL: 3D readback failed\n");
@@ -266,6 +368,33 @@ static int test_render(void) {
         ++failures;
     }
 
+    /* Black tint must make the same cube black; this exercises the per-instance
+     * u_tint path rather than only the default white-tint draw. */
+    scene.instances[0].tint[0] = 0.0f;
+    scene.instances[0].tint[1] = 0.0f;
+    scene.instances[0].tint[2] = 0.0f;
+    if (!zcsr_gl_3d_begin(renderer, &frame)) {
+        printf("FAIL: tinted 3D pass begin failed\n");
+        zcsr_gl_3d_mesh_destroy(renderer, mesh);
+        zcsr_gl_destroy(renderer);
+        zcsr_surface_destroy(surface);
+        return 1;
+    }
+    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &frame);
+    zcsr_gl_3d_end(renderer);
+    if (scene_drawn != 1u ||
+        !zcsr_gl_read_rgba(renderer, pixels, sizeof pixels, &out_w, &out_h)) {
+        printf("FAIL: tinted scene draw/readback failed\n");
+        zcsr_gl_3d_mesh_destroy(renderer, mesh);
+        zcsr_gl_destroy(renderer);
+        zcsr_surface_destroy(surface);
+        return 1;
+    }
+    if (pixels[center] != 0 || pixels[center + 1] != 0 || pixels[center + 2] != 0) {
+        printf("FAIL: black tint did not clear the instance color\n");
+        ++failures;
+    }
+
     zcsr_gl_3d_mesh_destroy(renderer, mesh);
     zcsr_gl_destroy(renderer);
     zcsr_surface_destroy(surface);
@@ -275,6 +404,8 @@ static int test_render(void) {
 int main(void) {
     int render_result;
     test_matrices();
+    test_scene_add();
+    test_scene_cull();
     if (failures) {
         printf("FAIL: %d matrix contract(s)\n", failures);
         return 1;

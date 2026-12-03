@@ -152,6 +152,8 @@ typedef struct {
     uint32_t index_count;
     zcsr_gl_texture texture;
     float base_color[3];
+    float bounds_min[3];
+    float bounds_max[3];
     bool in_use;
 } zcsr_gl_3d_mesh_slot;
 
@@ -283,6 +285,7 @@ struct zcsr_gl_renderer {
     int g3d_loc_light_color;
     int g3d_loc_ambient;
     int g3d_loc_albedo;
+    int g3d_loc_tint;
     int g3d_loc_has_tex;
     int g3d_loc_shadow_map;
     int g3d_loc_light_vp;
