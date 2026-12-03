@@ -530,6 +530,7 @@ Benchmark coverage：
 | `docs/RELEASE_POLICY.md` | internal test tree: no version bump, no tag, no release re-cut |
 | `docs/RENDER2D_CONTRACT.md` | 2D coordinate、color space、G-buffer contract；默认 2.5D space |
 | `docs/SPACE_CONTRACT.md` | 各 projection space、bundle 字段、实现状态与 fail-closed 规则 |
+| `docs/CAMERA_ARCHITECTURE.md` | 摄像机/投影 ownership map、四组公式、2.5D bridge、容量与投影的区别、Joy 对照 |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | 投影公式单源、`.proj` 受限语法、CPU↔GPU 误差判据、按产物门控 |
 | `docs/DETERMINISM.md` | 时间所有权、帧哈希域（linear/encoded、scene/UI）、headless 语料范围、跨平台比较分层 |
 | `docs/ADMISSION_CONTRACT.md` | `func_id` ABI、编译期注册表、外部实现编入、zero-heap policy boundary、L1/L2/L3 与工具归属 |

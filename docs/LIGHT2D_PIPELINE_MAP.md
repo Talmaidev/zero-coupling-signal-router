@@ -136,7 +136,7 @@ discard 的附件一致性：cutout 在 FS 最前，四附件同生同灭，无�
 ## 7. 管线 G：射线阴影与遮挡体
 
 - 数据路径：遮挡体（世界单位凸多边形+属性）存 ctx 调用方缓冲 →
-  draw_high 打包 footprint AABB+height 进 `u_Boxes[16]`（2 vec4/盒）→
+  draw_high 打包 footprint AABB+height 进 `u_Boxes[128]`（2 vec4/盒，64 个）→
   light FS `zcsr_ray_blocked` 逐片元 slab 测试（t∈(1e-4,1−1e-4)）。
 - CPU 掩码路径并存：`zcsr_l2d_emit_occluders`（light2d.c）按属性选择
   边/面，挤出进 R8 掩码（MAX 混合），光照 FS 5-tap 采样。ray 与 mask

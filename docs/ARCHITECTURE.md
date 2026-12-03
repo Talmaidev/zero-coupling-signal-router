@@ -38,8 +38,10 @@ invariant set id, and the pipeline requirements (`needs_depth`, `sort_policy`,
 `clip_policy`). The canonical definition and current status table are in
 `docs/SPACE_CONTRACT.md`.
 
-- `zcsr_camera` owns the 2D/2.5D height-shear math. `height_shear = 0` is the
-  2D orthographic degeneration; `height_shear != 0` is the 2.5D affine space.
+- `zcsr_camera` owns the 2D and 2.5D formulas. `height_shear = 0` is the 2D
+  orthographic case; `height_shear != 0` is the normalized 2.5D orthographic
+  height-shear case. They are two explicit formula cases in one module, not
+  two camera entities. See `docs/CAMERA_ARCHITECTURE.md`.
 - `zcsr_scene_camera` owns 3D orthographic camera math (yaw, pitch, roll,
   `ortho_size`). `scene_render` consumes it for projected quads and the editor
   uses it for authoring; neither adds a depth attachment, so this is not a
@@ -65,6 +67,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 | document | axis it owns | state |
 |---|---|---|
 | `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
+| `docs/CAMERA_ARCHITECTURE.md` | camera/projection ownership map, four formula families, 2.5D bridge, capacity vs projection, Joy comparison | CURRENT |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2.5D height-shear formula lives: single source, `.proj` restricted grammar, CPU↔GPU error criteria, per-artifact build gating | the same formula currently has multiple hand-written copies, listed below; `.proj`, parser, codegen and gating are TARGET / UNIMPLEMENTED |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |

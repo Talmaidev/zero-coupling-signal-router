@@ -442,7 +442,11 @@ bool zcsr_light2d_add_light(zcsr_light2d_ctx* ctx, const zcsr_light* light)
     if (ctx == NULL || ctx->phase != ZCSR_L2D_PHASE_LIGHTING) return false;
     if (!zcsr_l2d_validate_light(light)) return false;
     if (ctx->light_count >= ctx->active_limit ||
-        ctx->light_count >= ctx->storage_capacity) return false;
+        ctx->light_count >= ctx->storage_capacity) {
+        ZCSR_LOG_WARN("light2d", "light pool full (active limit %zu); add rejected",
+                      ctx->active_limit);
+        return false;
+    }
     ctx->lights[ctx->light_count] = *light;
     ++ctx->light_count;
     return true;
@@ -540,7 +544,11 @@ bool zcsr_light2d_add_occluder(zcsr_light2d_ctx* ctx, const zcsr_light2d_occlude
     if (ctx == NULL || occluder == NULL || occluder->xy == NULL) return false;
     if (ctx->phase != ZCSR_L2D_PHASE_IDLE && ctx->phase != ZCSR_L2D_PHASE_DONE) return false;
     if (occluder->count < 3u || occluder->count > (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS) return false;
-    if (ctx->occluder_count >= (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS) return false;
+    if (ctx->occluder_count >= (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS) {
+        ZCSR_LOG_WARN("light2d", "occluder pool full (%u); add rejected",
+                      (unsigned int)ZCSR_LIGHT2D_MAX_OCCLUDERS);
+        return false;
+    }
     for (i = 0u; i < occluder->count * 2u; ++i) {
         if (!isfinite(occluder->xy[i])) return false;
     }
@@ -760,7 +768,8 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
     if (ctx->options.ray_shadows && ctx->occluder_count > 0u) {
         size_t box_count = 0u;
         size_t v;
-        for (i = 0u; i < ctx->occluder_count && box_count < 8u; ++i) {
+        for (i = 0u; i < ctx->occluder_count &&
+                    box_count < (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS; ++i) {
             const float* poly = ctx->occluder_xy +
                 i * (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u;
             const unsigned int n = ctx->occluder_verts[i];

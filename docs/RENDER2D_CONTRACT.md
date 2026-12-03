@@ -30,12 +30,14 @@
   + `glrender_light2d_ext.c`。世界空间凸四边形进 MRT G-buffer，blend/depth 全关，
   painter's order。合成结果先写线性 composite（RGBA16F），再写同一个线性帧目标。
 
-- [FROZEN] **全引擎统一线性工作空间**：Path A 和 Path B 都写入
+- [FROZEN] **LINEAR_HDR 统一线性工作空间**：Path A 和 Path B 都写入
   `zcsr_gl_renderer.frame_tex`（RGBA16F 线性）；`zcsr_gl_present` / `zcsr_gl_read_rgba`
-  通过 `zcsr_color_pipeline` LUT 只编码一次到显示域。任何路径都不再直写默认
-  framebuffer，也不在合成 FS 里各自 encode。证据：`glrender_core.c`
-  `zcsr_gl_frame_bind/encode`、`glrender.c` `zcsr_gl_present/read_rgba`、
-  `glrender_light2d_ext.c` composite 输出 `vec4(mapped,1.0)`。
+  通过 `zcsr_color_pipeline` LUT 只编码一次到显示域。任何 LINEAR_HDR 路径都不再直写默认
+  framebuffer，也不在合成 FS 里各自 encode。`DIRECT_SRGB` 是独立的编译期直写装配档，
+  不满足本线性帧契约，不属于默认/发布路径，也不是第二套场景颜色公式。
+  证据：`glrender_core.c` `zcsr_gl_frame_bind/encode`、`glrender.c`
+  `zcsr_gl_present/read_rgba`、`glrender_light2d_ext.c` composite 输出
+  `vec4(mapped,1.0)`、`render_tier.h` 的 `DIRECT_SRGB`。
 - [CURRENT-LIMITED] 统一线性帧要求设备能创建 `RGBA16F` 颜色附件；不满足时
   `zcsr_gl_create` 直接失败，不退回显示域直写。1.0 的最低 GPU 契约因此包含
   float color buffer。
@@ -110,6 +112,81 @@
 - [FROZEN] 太阳是 scene environment 的一等平行光，不占光槽；HIGH/ULTRA 消费，
   LOW/MEDIUM 明确忽略。平行光影长由 `dir_z` 推导，`cast_shadow=false` 关闭其掩码。
   证据：`include/zcsr/light2d.h`、`light2d.c` `zcsr_l2d_draw_high`。
+
+### 1.1 颜色域与传输公式
+
+颜色域是**数据契约**，不是 shader 的运行时分支。每个入口在提交时已经确定域；
+shader 不读取 `ZCSR_COLOR_SPACE_*`，也不按对象切换 γ/线性算法。
+
+sRGB 解码（显示域 → 线性域，逐通道）：
+
+\[
+D(c)=
+\begin{cases}
+\dfrac{c}{12.92}, & c \le 0.04045 \\[4pt]
+\left(\dfrac{c+0.055}{1.055}\right)^{2.4}, & c > 0.04045
+\end{cases}
+\]
+
+sRGB 编码（线性域 → 显示域，逐通道）：
+
+\[
+E(l)=
+\begin{cases}
+12.92\,l, & l \le 0.0031308 \\[4pt]
+1.055\,l^{1/2.4}-0.055, & l > 0.0031308
+\end{cases}
+\]
+
+`zcsr_color_pipeline` 的 1D LUT 按 `LUT[i] = E(i/(N-1))` 生成（`N = 1024`），
+采样时在相邻表项间线性插值；它是最终显示编码，不参与场景光照计算。
+
+线性域合成：
+
+\[
+C_{lin} = A_{lin} \odot \left(E_{lin} + \sum L_{lin} + A_{ambient}\,o_{ao}\right)
+\]
+
+\[
+C_{exp} = e\,C_{lin}
+\]
+
+\[
+C_{mapped} = \frac{C_{exp}}{1 + C_{exp}}
+\]
+
+\[
+C_{display} = E(C_{mapped})
+\]
+
+`A_lin`、`E_lin`、`L_lin`、`A_ambient` 都是线性域；`e` 是 exposure，`o_ao` 是
+环境光遮蔽。乘法、加法、tonemap 都在线性域完成；只有最后的 `E` 在 present/readback
+执行一次。
+
+| 数据 | 域 | 转换点 |
+|---|---|---|
+| `ZCSR_COLOR_SPACE_DISPLAY` / `SRGB` 纹理 | 显示域存储 | 采样器硬件解码到线性 |
+| `ZCSR_COLOR_SPACE_LINEAR` 纹理 | 线性 | 直通，不得再解码 |
+| Path A instance/sprite/quad 的 `r,g,b` | 显示域乘子 | shader 固定 `D` 解码一次；`a` 不参与颜色解码 |
+| Light2D `geo_tex_face` 的 tint | 显示域乘子 | geometry shader 固定 `D` 解码一次 |
+| Light2D `geo_tex_face_ex` + `ZCSR_L2D_TINT_LINEAR` | 线性 | 直通，不再解码 |
+| Light2D flat albedo | 显示域常量 | CPU 在提交边界 `D` 解码，clamp 到 1.0 |
+| `zcsr_light.rgb` | 线性光色 | 直通；`a` 是强度，不是颜色 |
+| G0/G1/G2/G3、光累积缓冲 | 线性 | 不 encode |
+| `frame_tex` | 线性 | present/readback 时 LUT `E` 一次 |
+
+边界规则：
+
+- shader 里允许出现的只有**固定域的固定转换**：DISPLAY tint 的 `D`、最终 LUT 的
+  `E`；不允许出现 `if (is_srgb)`、按对象选择 γ/线性的分支。
+- 新增 tint/常量入口必须声明域；线性入口走 `_linear`/`ZCSR_L2D_TINT_LINEAR`，
+  不得让调用方猜测。
+- `ZCSR_COLOR_TIER_DIRECT_SRGB` 是编译期直写默认帧的装配档，不是运行时域分支，
+  也不是第二套颜色公式；生产默认是 `LINEAR_HDR`。任何档位都不得在场景着色阶段
+  对已解码的线性值再 encode。
+- 这条契约消除此前的歧义：`zcsr_gl_instance.r,g,b` 的注释只写“modulation color
+  0..1”，没有写域；本表明确它是显示域乘子，由 shader 解码一次。若要传线性乘子，
+  必须使用带线性语义的入口，不能复用同一字段。
 
 ---
 
@@ -484,9 +561,8 @@
   z slab 范围是 `[0, hgt]`（地面到遮挡顶，不是 `[L.z, L.z+H]`，`:295-301`）；
   某轴 |d|<1e-6 时判 L 是否落在该轴 slab 内，不在则 `continue` 跳过该盒（`:280,288,296`）；
   相交判据 `t0 < t1`（`:303`）。t 初值窗口 `(1e-4, 1-1e-4)`（`:277-278`）。
-- [FROZEN] **ray 路径遮挡盒硬上限 = 8**：`u_Boxes[16]`（2 vec4/盒），FS 循环 `i<u_BoxCount` 但数组只够 8 盒
-  （`:273-275`）。虽然 `zcsr_light2d_add_occluder` 注册容量是 64（light2d.h:170），
-  ray 路径上传时超过 8 盒的部分被截断——这是 §9 遮挡体条目的隐藏限制，ray 模式下宿主最多注册 8 个。
+- [FROZEN] ray 路径遮挡盒容量 = 64：`u_Boxes[128]`（2 vec4/盒），FS 循环 `i<64`，
+  上传循环受 `ZCSR_LIGHT2D_MAX_OCCLUDERS` 约束；每个已注册遮挡体都参与射线测试，不截断。
 - [FROZEN] 2D 掩码 5-tap：`bias = vec2(1.5,1.5) / shadow_res`，中心 + 4 个对角偏移 ±bias 取 MAX
   （`:345-350`）。不是 5-tap 网格，是中心+四角。
 - [FROZEN] 阴影可见性怎么进光：`o_light = u_color * (u_gain * atten * nl * (1.0 - shadow))`（`:353`）。
@@ -542,7 +618,7 @@
 - 阴影/质量：shadows/normals/gain/light_scale_pct/bloom/ray_shadows。证据：`light2d.h:139-146`。
 - 纹理：`zcsr_gl_texture_filter` 切 NEAREST/LINEAR。证据：`gl_render.h:38`。
 - tint：`geo_tex_face` 的 tint_rgba（显示域乘）。证据：`gl_render_l2d_geo.h:75-78`。
-- 遮挡体：add/clear_occluder，容量 64×16 顶点；ray 模式下实际生效上限 8。证据：§13。
+- 遮挡体：add/clear_occluder，容量 64×16 顶点；ray 模式同样覆盖全部 64 个。证据：§13。
 - 注意：上述旋钮里 PARALLEL、ray 阴影、2D 掩码、resize 都有未验证标记（§11），
   游戏可调但不构成完整运行保证。
 

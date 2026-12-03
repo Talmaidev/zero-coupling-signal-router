@@ -93,8 +93,9 @@ zcsr_gl_l2d_geo_tex_face(r, tex, corners_xyz, uv_st, tint_rgba,
   ```
   现状同式手写多处重复（camera.c CPU、geo VS、testmain 镜像），由 ctest
   `light2d_math` 断言守一致；TARGET(CONTRACT)=`.proj` 受限语法单源生成 C/GLSL。
-  0 = 纯俯视；0.5 = 当前 2.5D 调试观感。这是**游戏剪切投影**，
-  不是真实斜俯视相机（地面 y 无 cosθ 压缩）。
+  0 = 纯俯视；0.5 = 当前 2.5D 观感。这是**归一化地面度量的虚拟正交
+  height-shear**，不是完整 3D 正交相机：地面 y 不乘 `sin(theta)`，只有离地
+  `z` 乘 `cot(theta)`。完整四组公式见 `docs/CAMERA_ARCHITECTURE.md`。
 - 面角点：`corners_xyz[12]` 边界顺序 4 点，拆 (0,1,2)+(0,2,3) 两个三角形；
   v1 只承诺简单凸平面四边形。`normal_xyz` 为世界轴法线。
 - **Normal 编码与实际支持范围**：FS 写 `n*0.5+0.5`；光照 shader 解码只读

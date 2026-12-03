@@ -34,8 +34,12 @@ s_y = H/2 + ((y − c_y) − k · z) · p
 - `(x, y, z)` — world point; ground plane `z = 0`; X east, Y south, Z up.
 - `(c_x, c_y)` — world coordinates at the viewport center (camera center).
 - `p` — PPU, pixels per world unit (`px_per_unit`).
-- `k` — height-shear ratio (`height_shear`); `k = 0` degenerates the map to
-  the 2D orthographic similarity.
+- `k` — height-shear ratio (`height_shear`); `k = 0` selects the 2D
+  orthographic similarity case. `k != 0` selects the 2.5D affine case.
+- `k = cot(theta)` for the virtual 2.5D pitch `theta`, `theta in [20, 90]`. This
+  is a normalized-ground-metric height-shear, not a full 3D orthographic
+  camera: the ground keeps an isotropic PPU and is not compressed by
+  `sin(theta)`. The full family map is `docs/CAMERA_ARCHITECTURE.md`.
 - `W, H` — viewport size in pixels, taken from the live `GL_VIEWPORT` at
   submission time.
 

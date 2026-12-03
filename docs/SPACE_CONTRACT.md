@@ -10,21 +10,24 @@ rasterizer for the 3D classes.
 
 | id | algebra | what it preserves | CPU math / camera | GPU carrier | implementation status |
 |---|---|---|---|---|---|
-| `2d_ortho` | similarity (uniform scale + translation) | angles, length ratios | `zcsr_camera`, `height_shear = 0`; `world_to_px`, `px_to_world`, `world_to_px_size` | path A screen-space quad; `zcsr_sprite_draw` maps on CPU; no camera uniform | shipped as the `k=0` degeneration of the 2.5D camera math |
-| `2_5d_shear` | affine; similarity on ground `z=0`, linear lift off-plane | parallelism, ground metric | `zcsr_camera`, `height_shear != 0`; same three entries | Light2D geometry shader with `u_k`; sprite path also maps on CPU | shipped; used by the 2.5D path |
+| `2d_ortho` | similarity (uniform scale + translation) | angles, length ratios | `zcsr_camera`, explicit `height_shear = 0` case; `world_to_px`, `px_to_world`, `world_to_px_size` | path A screen-space quad; `zcsr_sprite_draw` maps on CPU; no camera uniform | shipped; 2D formula case |
+| `2_5d_shear` | affine; similarity on ground `z=0`, linear lift off-plane | parallelism, ground metric | `zcsr_camera`, explicit `height_shear != 0` case; same three entries | Light2D geometry shader with `u_k`; sprite path also maps on CPU | shipped; 2.5D formula case |
 | `3d_ortho` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_scene_camera`; `world_to_px`, `px_to_world` (ground/plane), `world_to_px_size` | path A projected screen quad; path B converts to the Light2D shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader | math + `scene_render` projected-quad path + editor authoring; no depth-correct rasterizer |
 | `perspective` | central projection (finite eye) | cross-ratio, not length ratios | `zcsr_camera3d`; `world_to_px`, `px_to_world` (ground), `billboard` size; forward depth available | no scene shader; CPU point/billboard feeds path A screen quads | CPU point/billboard projection only; no depth-correct rasterizer |
 
-These classes are not values of one formula. `zcsr_camera` covers the
-first two because `height_shear = 0` degenerates the shear to a similarity; that
-is a deliberate parameter degeneracy, not a claim that 2D and 2.5D are separate
-modules. `zcsr_scene_camera` and `zcsr_camera3d` are separate modules with
-different algebras.
+These classes are not values of one formula. `zcsr_camera` implements the first
+two as **two explicit formula cases**: a similarity for 2D and an affine
+height-shear for 2.5D. They share the module and the parameter block, not a
+formula and not a GPU carrier; `k = 0` is the exact boundary between the cases,
+not the definition of the 2D case. `zcsr_scene_camera` and `zcsr_camera3d` are
+separate modules with different algebras.
 
-**2D and 2.5D share CPU camera math, not a GPU carrier.** 2D sprites are mapped
-by the CPU and submitted as screen-space path A quads; the 2D shader has no
-camera uniform. 2.5D Light2D geometry uses the shared shader with `u_k`. Do not
-infer the same render path from the same `zcsr_camera` module.
+**2D and 2.5D are independent linear-space computations with independent
+carriers.** 2D sprites are mapped by the CPU and submitted as screen-space path
+A quads; the 2D shader has no camera uniform. 2.5D Light2D geometry uses the
+geometry shader with `u_k`. Do not infer the same render path from the same
+`zcsr_camera` module. The full formulas and ownership map are in
+`docs/CAMERA_ARCHITECTURE.md`.
 
 ## 2. Space vs camera vs renderer
 

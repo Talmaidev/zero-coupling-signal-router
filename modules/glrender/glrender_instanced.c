@@ -1240,18 +1240,21 @@ void zcsr_instance_run(const zcsr_gl_instance* sorted, size_t count, size_t run_
  * exist in the COMPACT tier. No symbols are produced for them there. */
 size_t zcsr_gl_submit_instance_batch(zcsr_gl_renderer* r, zcsr_gl_instance* instances,
                                      size_t count, void* temp, size_t temp_bytes) {
-    size_t runs, i, submitted = 0;
+    size_t i, submitted = 0;
     if (!r || !instances || !temp || count == 0) return 0;
     if (!zcsr_scratch_ok(count, temp_bytes)) return 0;
-    runs = zcsr_sort_instances(instances, count, temp, temp_bytes);
+    zcsr_sort_instances(instances, count, temp, temp_bytes);
 
-    /* Shared GL state once for all texture runs (O2: state hoisting). */
+    /* Shared GL state once for all texture runs (O2: state hoisting). Walk the
+     * already sorted array once: zcsr_instance_run is a random-access query
+     * (O(n) per call), so calling it per run would make this O(runs*count). */
     if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
-    for (i = 0; i < runs; ++i) {
-        zcsr_gl_texture tex;
-        size_t start, len;
-        zcsr_instance_run(instances, count, i, &tex, &start, &len);
-        submitted += zcsr_gl_draw_run_batched(r, tex, instances + start, len);
+    i = 0;
+    while (i < count) {
+        zcsr_gl_texture tex = instances[i].tex;
+        size_t start = i;
+        while (i < count && instances[i].tex == tex) ++i;
+        submitted += zcsr_gl_draw_run_batched(r, tex, instances + start, i - start);
     }
     zcsr_gl_instanced_end_state(r);
     return submitted;

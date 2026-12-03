@@ -2,17 +2,20 @@
 #define ZCSR_CAMERA_H
 /* Canonical 2D/2.5D camera: world units -> screen pixels (height-shear family).
  * Pan + zoom + the single height-shear constant. No rotation, no perspective,
- * no matrices. height_shear = 0 is the 2D orthographic similarity degeneration;
- * height_shear != 0 is the 2.5D affine height-shear space.
+ * no matrices. The module has two explicit formula cases:
+ *   height_shear = 0  -> 2D orthographic similarity
+ *   height_shear != 0 -> 2.5D affine height-shear
+ * They share the module and parameter block, not a formula and not a GPU carrier.
  * This is not a 3D scene camera: zcsr_scene_camera owns yaw/pitch/roll + ortho,
  * and zcsr_camera3d owns point/billboard perspective. Do not treat height_shear
- * as a full 3D projection. The four projection-space classes and their renderer
- * status are defined in docs/SPACE_CONTRACT.md.
+ * as a full 3D projection. The four projection-space classes, formulas and
+ * renderer carriers are in docs/CAMERA_ARCHITECTURE.md; classification is in
+ * docs/SPACE_CONTRACT.md.
  * Pure float math, zero heap. Screen space is y-down:
  *   px = (wx - center_x) * px_per_unit + view_w * 0.5
  *   py = (wy - center_y - height_shear * wz) * px_per_unit + view_h * 0.5
  * height_shear is the ONLY authoritative k: 0 = pure top-down, 0.5 = the
- * 2.5D debug look. Nothing else may define a second shear constant.
+ * 2.5D view. Nothing else may define a second shear constant.
  * world_to_px below takes wz as the height argument (z=0 ground for the
  * classic 2D call). */
 typedef struct {
