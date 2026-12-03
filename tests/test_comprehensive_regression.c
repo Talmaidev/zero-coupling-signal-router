@@ -137,7 +137,7 @@ static void test_file_service_contracts(void)
     /* Recursive mkdir under an absolute drive path: the Windows drive prefix
      * ("C:/") must be preserved instead of being stripped. */
     if (cwd[0] != '\0') {
-        char abs_base[1024];
+        char abs_base[2048];
         snprintf(abs_base, sizeof(abs_base), "%s/zcsr_comp_regression", cwd);
         rc = zcsr_file_service_mount(fs, "wd", abs_base, false);
         CHECK(rc == ZCSR_FILE_OK, "mount writable absolute drive root");
