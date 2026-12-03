@@ -11,15 +11,22 @@
  * another struct without a heap allocation, matching the engine's zero-heap
  * hot-path contract.
  *
- * Zero-initialize the whole object before first use. A started thread object
- * must stay alive until the owning thread's zcsr_thread_join() returns; start
- * rejects a second launch until the first one is joined. Joining from the
- * worker itself is a no-op, not a completed join.
+ * zcsr_thread and zcsr_once_state require zero-initialization before first
+ * use. zcsr_mutex and zcsr_cond also start from zero storage, but that is only
+ * a precondition: call zcsr_mutex_init()/zcsr_cond_init() before locking or
+ * waiting. Zeroed mutex/cond storage is not an initialized object.
+ *
+ * A started thread object must stay alive until the owning thread's
+ * zcsr_thread_join() returns; start rejects a second launch until the first
+ * one is joined. Joining from the worker itself is a no-op, not a completed
+ * join.
  *
  * zcsr_once: for a given state every caller must pass the same function. The
  * first caller wins; later calls (including calls with a different function)
  * do not run. Recursive use of the same state from inside its own callback is
- * not supported and will deadlock. */
+ * not supported and will deadlock. The callback must be short and must not
+ * wait, directly or indirectly, for another thread that is calling the same
+ * state; POSIX waiters spin with sched_yield() until the winner returns. */
 
 typedef void (*zcsr_thread_fn)(void* arg);
 

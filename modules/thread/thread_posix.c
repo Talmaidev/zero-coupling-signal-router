@@ -172,7 +172,8 @@ void zcsr_thread_join(zcsr_thread* thread)
     memcpy(&handle, thread->opaque, sizeof(handle));
     if (pthread_join(handle, NULL) != 0) {
         /* Do not discard a joinable handle on EDEADLK/ESRCH. The public API is
-         * void, so the caller keeps the object and can diagnose the failure. */
+         * void, so this is not a reported join; the object stays started and
+         * the caller may retry zcsr_thread_join(). */
         return;
     }
     thread->opaque[0] = 0;
