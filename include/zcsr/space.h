@@ -36,7 +36,8 @@ typedef enum zcsr_space_id {
 
 /* status 说的是"渲染路径能拿它做什么"，与 cpu_map 是否接线是两个轴：
  *   SHIPPED   = 已被某条出货渲染路径使用（2D / 2.5D）；
- *   MATH_ONLY = 只有 CPU 数学，没有 depth-correct 光栅，只能走 CPU 投影/公告板；
+ *   MATH_ONLY = 只有 CPU 数学，没有由本 space 注册的 depth-correct 光栅，
+ *               只能走 CPU 投影/公告板；独立的 gl_render3d baseline 不在此注册；
  *   DECLARED  = 只有名字，实现不存在，不得 attach。 */
 typedef enum zcsr_space_status {
     ZCSR_SPACE_SHIPPED = 0,
