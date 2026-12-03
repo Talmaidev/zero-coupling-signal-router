@@ -590,3 +590,20 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 这样四组代码的边界是“四个完整环境”，不是可拼装的控制格。2D 的拟合公式
 和 3D 的真算公式不会在同一个公共分支里，也不会出现调用方拿 2D 的 shadow 配
 3D 的 light 的接口。
+
+## 11. 实现对照（当前代码）
+
+四个环境各自一个源文件，公式槽是 `static`，只通过工厂返回的 descriptor 暴露：
+
+| 环境 | 工厂 | 投影 | 阴影 | 色板 | 光照 |
+|---|---|---|---|---|---|
+| `2D` | `zcsr_linear_env_2d()` | 相似变换，忽略 z | AABB 掩码 + height 衰减 | ramp / tint | 径向衰减，无 `N·L` |
+| `2.5D` | `zcsr_linear_env_2_5d()` | 高度剪切，排序键 `k(y-c_y)+z` | 线段 vs 高度棱柱 slab | ramp + 高度 tint | 三维距离 + `N·L` |
+| `3D 正交` | `zcsr_linear_env_3d_ortho()` | `view*projection`，`w=1` | 3D PCF | albedo*tint | 平行光 |
+| `3D 透视` | `zcsr_linear_env_3d_perspective()` | 透视除法 `w` | 3D PCF | albedo*tint + 距离 grade | 点光/聚光平方反比 |
+
+公共层只保留：`zcsr_linear_compose`（外部合成）、`zcsr_shadow_pcf`（仅 3D 用）、
+`zcsr_mat4_*`（列主序变换）、`zcsr_env_config_*`（tagged config 构造）。
+`tests/test_linear_env.c` 覆盖四个工厂、四套投影、错 config 拒绝、2D mask、
+2.5D slab、3D 明暗 shadow map、色板/高度 tint/距离 grade、四套光照与共享合成；
+`ctest` 中 `linear_env` 与 `header_cxx_smoke` 独立通过，全量 84 项测试通过。
