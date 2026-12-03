@@ -60,7 +60,7 @@ const char* zcsr_gl_inst_general_fragment_source(void) {
     ZFS_APPEND(
 "void main(){\n"
 "  vec4 texel = texture(u_tex, v_uv);\n"
-"  vec4 tint = vec4(display_to_linear(v_color.rgb), v_color.a);\n"
+"  vec4 tint = vec4(v_color.rgb, v_color.a);\n"
 "  float amount = clamp(v_mod.y, 0.0, 1.0);\n"
 "  if (v_mod.x < 0.5) o_color = texel * tint;\n"
 "  else if (v_mod.x < 1.5) o_color = mix(texel, tint, amount);\n"
@@ -276,15 +276,9 @@ const char* zcsr_gl_inst_mul_fragment_source(void) {
         "in vec4 v_color;\n"
         "uniform sampler2D u_tex;\n"
         "out vec4 o_color;\n"
-        "vec3 display_to_linear(vec3 c){\n"
-        "  c = clamp(c, 0.0, 1.0);\n"
-        "  vec3 lo = c / 12.92;\n"
-        "  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));\n"
-        "  return mix(lo, hi, step(vec3(0.04045), c));\n"
-        "}\n"
         "void main(){\n"
         "  vec4 texel = texture(u_tex, v_uv);\n"
-        "  vec4 tint = vec4(display_to_linear(v_color.rgb), v_color.a);\n"
+        "  vec4 tint = vec4(v_color.rgb, v_color.a);\n"
         "  o_color = texel * tint;\n"
         "}\n";
     return fs;
@@ -318,8 +312,8 @@ const char* zcsr_gl_inst_plain_vertex_source(void) {
 
 const char* zcsr_gl_inst_plain_fragment_source(void) {
 #if ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_LINEAR_HDR
-    /* LINEAR_HDR: decode the (white) tint rgb through the same display->linear
-     * transfer the general program uses; alpha passes through untouched. */
+    /* LINEAR_HDR: tint RGB is already linear (CPU boundary); the plain entry
+     * only carries white RGB + alpha, so the multiply stays a straight product. */
     static const char* fs =
         ZCSR_GL_GLSL_VERSION
         ZCSR_GL_GLSL_FRAGMENT_PRECISION
@@ -327,15 +321,9 @@ const char* zcsr_gl_inst_plain_fragment_source(void) {
         "in vec4 v_color;\n"
         "uniform sampler2D u_tex;\n"
         "out vec4 o_color;\n"
-        "vec3 display_to_linear(vec3 c){\n"
-        "  c = clamp(c, 0.0, 1.0);\n"
-        "  vec3 lo = c / 12.92;\n"
-        "  vec3 hi = pow((c + 0.055) / 1.055, vec3(2.4));\n"
-        "  return mix(lo, hi, step(vec3(0.04045), c));\n"
-        "}\n"
         "void main(){\n"
         "  vec4 texel = texture(u_tex, v_uv);\n"
-        "  vec4 tint = vec4(display_to_linear(v_color.rgb), v_color.a);\n"
+        "  vec4 tint = vec4(v_color.rgb, v_color.a);\n"
         "  o_color = texel * tint;\n"
         "}\n";
 #else

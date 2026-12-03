@@ -3,6 +3,7 @@
  * affine height-shear (height_shear != 0). Zero heap, no GL, no platform
  * calls: a plain coordinate-space helper. */
 #include "zcsr/camera.h"
+#include "zcsr_projection_height_shear.h"
 
 #include <stddef.h> /* NULL */
 #include <math.h>
@@ -53,27 +54,34 @@ void zcsr_camera_world_to_px(const zcsr_camera* c,
                              float wx, float wy, float wz,
                              float* px, float* py)
 {
+    float sx = 0.0f;
+    float sy = 0.0f;
     if (c == NULL) return;
-    if (px != NULL) {
-        *px = (wx - c->center_x) * c->px_per_unit + (float)c->view_w * 0.5f;
+    if (c->height_shear == 0.0f) {
+        zcsr_projection_height_shear_forward_2d(
+            wx, wy, c->center_x, c->center_y, c->px_per_unit,
+            (float)c->view_w, (float)c->view_h, &sx, &sy);
+    } else {
+        zcsr_projection_height_shear_forward_height_shear(
+            wx, wy, wz, c->center_x, c->center_y, c->px_per_unit,
+            c->height_shear, (float)c->view_w, (float)c->view_h, &sx, &sy);
     }
-    if (py != NULL) {
-        *py = (wy - c->center_y - c->height_shear * wz) * c->px_per_unit
-              + (float)c->view_h * 0.5f;
-    }
+    if (px != NULL) *px = sx;
+    if (py != NULL) *py = sy;
 }
 
 void zcsr_camera_px_to_world(const zcsr_camera* c,
                              float px, float py, float* wx, float* wy)
 {
     const float ppu = (c != NULL) ? zcsr_cam_safe_ppu(c) : 1.0f;
+    float gx = 0.0f;
+    float gy = 0.0f;
     if (c == NULL) return;
-    if (wx != NULL) {
-        *wx = (px - (float)c->view_w * 0.5f) / ppu + c->center_x;
-    }
-    if (wy != NULL) {
-        *wy = (py - (float)c->view_h * 0.5f) / ppu + c->center_y;
-    }
+    zcsr_projection_height_shear_inverse_ground(
+        px, py, c->center_x, c->center_y, ppu,
+        (float)c->view_w, (float)c->view_h, &gx, &gy);
+    if (wx != NULL) *wx = gx;
+    if (wy != NULL) *wy = gy;
 }
 
 void zcsr_camera_view_rect(const zcsr_camera* c,

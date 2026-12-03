@@ -8,6 +8,8 @@
 #include "zcsr/gl_render_l2d_geo.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/diagnostics.h"
+#include "zcsr_projection_height_shear.h"
+#include "zcsr/color_pipeline.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -22,19 +24,6 @@
  * so convert at the submission boundary through the shared color pipeline
  * instead of duplicating a second sRGB transfer curve here. */
 
-/* The same sRGB transfer is needed by both textured shaders; keep one GLSL
- * source fragment so the two programs cannot drift. */
-#define ZCSR_L2D_GLSL_SRGB_FUNCS \
-    "float srgb_to_linear_component(float c){\n" \
-    "  c = clamp(c, 0.0, 1.0);\n" \
-    "  return (c <= 0.04045) ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);\n" \
-    "}\n" \
-    "vec3 srgb_to_linear(vec3 c){\n" \
-    "  return vec3(srgb_to_linear_component(c.r),\n" \
-    "              srgb_to_linear_component(c.g),\n" \
-    "              srgb_to_linear_component(c.b));\n" \
-    "}\n"
-
 /* VS applies the shared game-shear projection; the ORIGINAL world position
  * and normal pass through as varyings — the G-buffer stores world data, the
  * projection decides screen placement only. k comes from the camera argument
@@ -47,12 +36,12 @@ static const char* geo_vs =
     "uniform float u_ppu;\n"
     "uniform float u_k;\n"
     "uniform vec2 u_view;\n"
+    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
     "out vec3 v_world;\n"
     "out vec3 v_norm;\n"
     "void main(){\n"
-    "  float sx = (a_pos.x - u_cam.x) * u_ppu + u_view.x * 0.5;\n"
-    "  float sy = (a_pos.y - u_cam.y - u_k * a_pos.z) * u_ppu + u_view.y * 0.5;\n"
-    "  gl_Position = vec4(sx / u_view.x * 2.0 - 1.0, 1.0 - sy / u_view.y * 2.0, 0.0, 1.0);\n"
+    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
+    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
     "  v_world = a_pos;\n"
     "  v_norm = a_norm;\n"
     "}\n";
@@ -91,13 +80,13 @@ static const char* geo_tex_vs =
     "uniform float u_ppu;\n"
     "uniform float u_k;\n"
     "uniform vec2 u_view;\n"
+    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
     "out vec3 v_world;\n"
     "out vec3 v_norm;\n"
     "out vec2 v_uv;\n"
     "void main(){\n"
-    "  float sx = (a_pos.x - u_cam.x) * u_ppu + u_view.x * 0.5;\n"
-    "  float sy = (a_pos.y - u_cam.y - u_k * a_pos.z) * u_ppu + u_view.y * 0.5;\n"
-    "  gl_Position = vec4(sx / u_view.x * 2.0 - 1.0, 1.0 - sy / u_view.y * 2.0, 0.0, 1.0);\n"
+    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
+    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
     "  v_world = a_pos;\n"
     "  v_norm = a_norm;\n"
     "  v_uv = a_uv;\n"
@@ -109,9 +98,7 @@ static const char* geo_tex_fs =
     "in vec3 v_norm;\n"
     "in vec2 v_uv;\n"
     "uniform sampler2D u_tex;   /* unit 0, host-owned handle */\n"
-    "uniform vec4 u_tint;\n"
-    "uniform int u_tex_display;\n"
-    "uniform int u_tint_display;\n"
+    "uniform vec4 u_tint;       /* linear RGB + linear alpha; CPU decoded display tints */\n"
     "uniform vec3 u_color_matrix0;\n"
     "uniform vec3 u_color_matrix1;\n"
     "uniform vec3 u_color_matrix2;\n"
@@ -120,20 +107,9 @@ static const char* geo_tex_fs =
     "layout(location=1) out vec4 o_position;\n"
     "layout(location=2) out vec4 o_normal;\n"
     "layout(location=3) out vec4 o_emissive;\n"
-    ZCSR_L2D_GLSL_SRGB_FUNCS
     "void main(){\n"
     "  vec4 texel = texture(u_tex, v_uv);\n"
-    "  vec3 texel_rgb = texel.rgb;\n"
-    "  vec3 tint_rgb = u_tint.rgb;\n"
-    "  vec3 base;\n"
-    "  if (u_tex_display != 0 && u_tint_display != 0) {\n"
-    "    /* Legacy path: display texel * display tint, then one decode. */\n"
-    "    base = srgb_to_linear(texel_rgb * tint_rgb);\n"
-    "  } else {\n"
-    "    if (u_tex_display != 0) texel_rgb = srgb_to_linear(texel_rgb);\n"
-    "    if (u_tint_display != 0) tint_rgb = srgb_to_linear(tint_rgb);\n"
-    "    base = texel_rgb * tint_rgb;\n"
-    "  }\n"
+    "  vec3 base = texel.rgb * u_tint.rgb;\n"
     "  vec3 rgb = vec3(dot(u_color_matrix0, base),\n"
     "                  dot(u_color_matrix1, base),\n"
     "                  dot(u_color_matrix2, base));\n"
@@ -159,14 +135,14 @@ static const char* geo_nmap_vs =
     "uniform float u_ppu;\n"
     "uniform float u_k;\n"
     "uniform vec2 u_view;\n"
+    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
     "out vec3 v_world;\n"
     "out vec3 v_norm;\n"
     "out vec3 v_tan;\n"
     "out vec2 v_uv;\n"
     "void main(){\n"
-    "  float sx = (a_pos.x - u_cam.x) * u_ppu + u_view.x * 0.5;\n"
-    "  float sy = (a_pos.y - u_cam.y - u_k * a_pos.z) * u_ppu + u_view.y * 0.5;\n"
-    "  gl_Position = vec4(sx / u_view.x * 2.0 - 1.0, 1.0 - sy / u_view.y * 2.0, 0.0, 1.0);\n"
+    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
+    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
     "  v_world = a_pos;\n"
     "  v_norm = a_norm;\n"
     "  v_tan = a_tan;\n"
@@ -181,27 +157,15 @@ static const char* geo_nmap_fs =
     "in vec2 v_uv;\n"
     "uniform sampler2D u_tex;    /* unit 0, albedo */\n"
     "uniform sampler2D u_nmap;   /* unit 1, tangent-space normal */\n"
-    "uniform vec4 u_tint;\n"
-    "uniform int u_tex_display;\n"
-    "uniform int u_tint_display;\n"
+    "uniform vec4 u_tint;        /* linear RGB + linear alpha */\n"
     "uniform vec4 u_emissive;\n"
     "layout(location=0) out vec4 o_albedo;\n"
     "layout(location=1) out vec4 o_position;\n"
     "layout(location=2) out vec4 o_normal;\n"
     "layout(location=3) out vec4 o_emissive;\n"
-    ZCSR_L2D_GLSL_SRGB_FUNCS
     "void main(){\n"
     "  vec4 texel = texture(u_tex, v_uv);\n"
-    "  vec3 texel_rgb = texel.rgb;\n"
-    "  vec3 tint_rgb = u_tint.rgb;\n"
-    "  vec3 base;\n"
-    "  if (u_tex_display != 0 && u_tint_display != 0) {\n"
-    "    base = srgb_to_linear(texel_rgb * tint_rgb);\n"
-    "  } else {\n"
-    "    if (u_tex_display != 0) texel_rgb = srgb_to_linear(texel_rgb);\n"
-    "    if (u_tint_display != 0) tint_rgb = srgb_to_linear(tint_rgb);\n"
-    "    base = texel_rgb * tint_rgb;\n"
-    "  }\n"
+    "  vec3 base = texel.rgb * u_tint.rgb;\n"
     "  vec4 rgba = vec4(base, texel.a * u_tint.a);\n"
     "  if (rgba.a < 0.5) discard;\n"
     "  vec3 n = normalize(v_norm);\n"
@@ -620,6 +584,21 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
     return true;
 }
 
+/* The G-buffer stores linear albedo. A display tint is decoded here, on the
+ * CPU, so the fragment shader always multiplies linear texel by linear tint and
+ * contains no gamma/linear branch. */
+static void geo_linearize_tint(zcsr_gl_renderer* renderer,
+                               const float tint_rgba[4],
+                               bool display,
+                               float out[4]) {
+    const zcsr_color_pipeline_desc* p = renderer->color_pipeline != NULL
+        ? renderer->color_pipeline : zcsr_color_pipeline_default();
+    out[0] = display ? zcsr_color_pipeline_to_linear(p, tint_rgba[0]) : tint_rgba[0];
+    out[1] = display ? zcsr_color_pipeline_to_linear(p, tint_rgba[1]) : tint_rgba[1];
+    out[2] = display ? zcsr_color_pipeline_to_linear(p, tint_rgba[2]) : tint_rgba[2];
+    out[3] = tint_rgba[3];
+}
+
 static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
                               zcsr_gl_texture texture,
                               const float corners_xyz[12],
@@ -630,6 +609,7 @@ static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
                               const float normal_xyz[3],
                               const float emissive_rgba[4]) {
     float verts[6 * 8];
+    float tint_linear[4];
     int i;
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
     zcsr_gl_tex_entry* e;
@@ -654,6 +634,8 @@ static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
     for (i = 0; i < 3; ++i) {
         if (!isfinite(normal_xyz[i])) return false;
     }
+    geo_linearize_tint(renderer, tint_rgba,
+                       tint_space == ZCSR_L2D_TINT_DISPLAY, tint_linear);
     for (i = 0; i < 6; ++i) {
         const int c = idx[i];
         verts[i * 8 + 0] = corners_xyz[c * 3 + 0];
@@ -668,16 +650,7 @@ static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
     glUseProgram(renderer->l2d_geo_tex_prog);
     if (renderer->l2d_geo_tex_loc_tint >= 0) {
         glUniform4f(renderer->l2d_geo_tex_loc_tint,
-                    tint_rgba[0], tint_rgba[1], tint_rgba[2], tint_rgba[3]);
-    }
-    if (renderer->l2d_geo_tex_loc_tex_display >= 0) {
-        /* DISPLAY/SRGB textures are stored in sRGB8 and decoded by the sampler.
-         * LINEAR stays raw. The shader must not decode a second time. */
-        glUniform1i(renderer->l2d_geo_tex_loc_tex_display, 0);
-    }
-    if (renderer->l2d_geo_tex_loc_tint_display >= 0) {
-        glUniform1i(renderer->l2d_geo_tex_loc_tint_display,
-                    tint_space == ZCSR_L2D_TINT_DISPLAY ? 1 : 0);
+                    tint_linear[0], tint_linear[1], tint_linear[2], tint_linear[3]);
     }
     if (renderer->l2d_geo_tex_loc_emissive >= 0) {
         glUniform4f(renderer->l2d_geo_tex_loc_emissive,
@@ -743,6 +716,7 @@ bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
                                const float emissive_rgba[4]) {
     /* 6 vertices x 11 floats: pos3 + normal3 + tangent3 + uv2. */
     float verts[6 * 11];
+    float tint_linear[4];
     int i;
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
     zcsr_gl_tex_entry* ae;
@@ -764,6 +738,7 @@ bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
         if (!isfinite(tint_rgba[i]) || !isfinite(emissive_rgba[i])) return false;
     for (i = 0; i < 3; ++i)
         if (!isfinite(normal_xyz[i]) || !isfinite(tangent_xyz[i])) return false;
+    geo_linearize_tint(renderer, tint_rgba, true, tint_linear);
 
     for (i = 0; i < 6; ++i) {
         const int c = idx[i];
@@ -784,13 +759,7 @@ bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
     glUseProgram(renderer->l2d_geo_nmap_prog);
     if (renderer->l2d_geo_nmap_loc_tint >= 0)
         glUniform4f(renderer->l2d_geo_nmap_loc_tint,
-                    tint_rgba[0], tint_rgba[1], tint_rgba[2], tint_rgba[3]);
-    if (renderer->l2d_geo_nmap_loc_tex_display >= 0)
-        glUniform1i(renderer->l2d_geo_nmap_loc_tex_display, 0);
-    if (renderer->l2d_geo_nmap_loc_tint_display >= 0)
-        /* The legacy nmap entry has no tint_space parameter; its tint is
-         * display-domain by contract. */
-        glUniform1i(renderer->l2d_geo_nmap_loc_tint_display, 1);
+                    tint_linear[0], tint_linear[1], tint_linear[2], tint_linear[3]);
     if (renderer->l2d_geo_nmap_loc_emissive >= 0)
         glUniform4f(renderer->l2d_geo_nmap_loc_emissive,
                     emissive_rgba[0], emissive_rgba[1],

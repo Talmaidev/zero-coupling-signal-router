@@ -349,7 +349,8 @@ typedef struct {
     float cx, cy;          /* center position (pixels) */
     float w, h;            /* size (pixels) */
     float u0, v0, u1, v1;  /* atlas UV sub-rectangle (use 0,0,1,1 for a full texture) */
-    float r, g, b, a;      /* modulation color 0..1; RGB is display-domain sRGB, A is linear */
+    float r, g, b, a;      /* modulation color 0..1; RGB is display-domain sRGB unless
+                            * zcsr_gl_set_path_a_tint_linear(true); A is linear */
     float rotation;        /* radians, about the center */
     float amount;          /* blend strength for MIX/ADD */
     float mode;            /* zcsr_color_mode as float */
@@ -367,6 +368,16 @@ typedef struct {
 /* Canonical concept name for the same data. Use this when the point is the
  * rectangle shape, not a sprite; zcsr_gl_instance remains the legacy name. */
 typedef zcsr_gl_instance zcsr_gl_rectangle_instance;
+
+/* Path A tint domain (renderer-wide, valid before any draw):
+ *   false (default): r,g,b on sprites/quads/instances are display-domain sRGB;
+ *                    the CPU upload decodes them to linear once.
+ *   true:            r,g,b are already linear; the CPU copies them verbatim.
+ * The GPU fragment stage always computes in linear; it has no runtime
+ * display/linear branch. DIRECT_SRGB is a compile-time direct-write tier and
+ * uses the raw values in both modes, because that tier has no linear frame. */
+void zcsr_gl_set_path_a_tint_linear(zcsr_gl_renderer* renderer, bool linear);
+bool zcsr_gl_get_path_a_tint_linear(const zcsr_gl_renderer* renderer);
 
 /* Draw `count` instances sharing one bound texture. Instances are drawn in
  * submission order (no sorting); the implementation splits requests larger than

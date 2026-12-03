@@ -274,21 +274,23 @@ orthographic camera remains `zcsr_scene_camera`; the 2.5D formula remains
 
 ## 5. Capacity Is Not Projection
 
-The Light2D path has two independent capacities:
+Light2D capacity is caller-owned and orthogonal to the projection formula:
 
-- `ZCSR_LIGHT2D_MAX_OCCLUDERS = 64` is the fixed caller-buffer pool for
-  occluder polygons. Each polygon has at most 16 vertices. It is an engine
-  memory/layout choice for a zero-heap context, not a GL limit and not a
-  projection rule.
-- `HIGH`/`ULTRA` light quality uses 64 light slots; `LOW`/`MEDIUM` use 16/32.
-  These are quality tiers, not a statement that only 64 lights can exist in a
-  scene.
-
-Every registered occluder participates in the mask path and in the ray path.
-The ray shader stores 64 boxes as `u_Boxes[128]` (two `vec4` per box) and loops
-over the uploaded count; there is no hidden eight-box truncation. If a caller
-needs more than 64 occluders, the correct extension is a larger caller buffer
-or a partitioned pass, not silent dropping.
+- `zcsr_light2d_limits` carries `max_lights`, `max_occluders` and
+  `max_occluder_verts`. All three size the caller buffer; none is derived from a
+  quality tier.
+- `zcsr_light2d_limits_default(preset)` is an example only:
+  LOW=16 / MEDIUM=32 / HIGH=64 / ULTRA=64 light records, 64 occluders × 16
+  vertices. A game/backend may pass any valid limits to
+  `zcsr_light2d_create_ex`.
+- Quality selects the forward/deferred algorithm and default light/shadow
+  buffer resolution; it does not cap how many lights or occluders a caller may
+  store.
+- Every registered occluder participates in the mask path and in the ray path.
+  Ray boxes live in a renderer-owned RGBA32F texture whose width is
+  `max_occluders * 2`; upload fails loudly when the capacity exceeds
+  `GL_MAX_TEXTURE_SIZE`, and the shader loops to `u_BoxCount`. No engine-chosen
+  cap and no hidden truncation.
 
 ## 6. Relationship to Joy
 

@@ -68,7 +68,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 |---|---|---|
 | `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
 | `docs/CAMERA_ARCHITECTURE.md` | camera/projection ownership map, four formula families, 2.5D bridge, capacity vs projection, Joy comparison | CURRENT |
-| `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2.5D height-shear formula lives: single source, `.proj` restricted grammar, CPU↔GPU error criteria, per-artifact build gating | the same formula currently has multiple hand-written copies, listed below; `.proj`, parser, codegen and gating are TARGET / UNIMPLEMENTED |
+| `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2D/2.5D projection formula lives: single `.proj` source, restricted grammar, C/GLSL codegen, consumers and build gate | CURRENT; codegen runs at configure and feeds `camera.c` + `glrender_l2d_geo.c` + `integration/testmain.c` |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |
 | `docs/LOGGING_CONTRACT.md` | logging API revision, compile-time tiers, frozen limits, status/filter semantics, ordering and flush, sink lifetime and reentrancy, crash path, fork rule | CURRENT; C type is `include/zcsr/log.h`, implementation is `modules/core/log/` |

@@ -1,4 +1,4 @@
-# LIGHT2D_PIPELINE_MAP.md — 管线结构、文件职责与风险矩阵
+# LIGHT2D_PIPELINE_MAP.md — 管线结构、文件职责与当前边界
 
 面向维护者（接入者读 `LIGHT2D_INTEGRATION.md`，数学约定读
 `LIGHT2D_MATH_MODEL.md`）。所有行号对应当前工作树，
@@ -20,7 +20,7 @@
   五个 program、缓存 uniform、建 fsq VAO/VBO），任一失败按逆序回滚。
 - geo 资源**不在** create 时初始化：`geo_begin` 首次调用时 `geo_ensure`
   惰性创建两个 program+VAO/VBO（glrender_l2d_geo.c:125-241），任一失败
-  整组回滚重试（v1.1 修复，见风险矩阵 R1）。
+  整组回滚重试。
 - 失败路径真实性：shader 编译/链接失败 → stderr 日志 + 返回 false →
   create 返回 NULL（有报告路径）；**但调用方若忽略返回值继续画，
   GL 不会崩溃而是静默无渲染**——`u_ppu=0` 事故（Q4）即此类。
@@ -31,16 +31,15 @@
 ## 2. 管线 B：相机与坐标投影
 
 - 参数唯一权威：`zcsr_camera`（include/zcsr/camera.h，modules/camera/camera.c）。
-  字段 center_x/center_y/px_per_unit/view_w/view_h/height_shear。投影公式的
-  实现归属与单源目标见 `PROJECTION_SOURCE_CONTRACT.md`（现状多处重复，见下条）。
-- 投影（CURRENT，camera.c world_to_px + geo VS + testmain project 镜像）：
+  字段 center_x/center_y/px_per_unit/view_w/view_h/height_shear。投影公式由
+  `projection/height_shear.proj` 单源生成，见 `PROJECTION_SOURCE_CONTRACT.md`。
+- 投影（camera.c / geo VS / testmain 共用生成物）：
   ```
-  px = (x − cx)·ppu + W/2
-  py = (y − cy − k·z)·ppu + H/2
+  sx = (x − cx)·ppu + W/2
+  sy = H/2 + (y − cy)·ppu          (k = 0, 2D)
+  sy = H/2 + (y − cy − k·z)·ppu    (2.5D height shear)
   ```
-  现状=多处手写同式重复（技术债）；TARGET(CONTRACT)：`.proj` 受限语法单源生成
-  C/GLSL，camera.c 符号名保留为生成产物入口，testmain `project()` 降为测试侧
-  镜像，详见 `PROJECTION_SOURCE_CONTRACT.md`。
+  C 与 GLSL 均来自 `.proj`，没有第二份手写实现。
 - 消费方与 uniform 更新责任：
   - geo 两个 program：`geo_begin` 每帧重设 u_cam/u_ppu/u_k/u_view
     （视口取实时 GL_VIEWPORT）——**begin 时相机快照生效一帧**，
@@ -50,10 +49,8 @@
     相机状态。
   - sprite.c 用 world_to_px（wz=0）——普通精灵在地面，与 geo 共享同一
     公式与同一相机实例；**精灵不带高度**（带高度精灵是未来需求）。
-- 逆变换：`px_to_world` 恒为地面 z=0 反投影（鼠标语义，Math Model §3.3）。
-- 重复实现点（CURRENT 技术债）：testmain 的 `project()` 是 LOW 调试路径的宿主镜像，
-  与 camera.c 公式逐项一致（test_light2d_math 断言覆盖）；目标降级为测试侧镜像，
-  由生成表驱动比对，见 `PROJECTION_SOURCE_CONTRACT.md` 与风险矩阵 R7。
+- 逆变换：`px_to_world` 恒为地面 z=0 反投影（鼠标语义，Math Model §3.3），
+  由同一 `.proj` 的 `inverse_ground` 生成。
 
 ## 3. 管线 C：平色几何输入
 
@@ -71,17 +68,15 @@
 ## 4. 管线 D：纹理几何输入
 
 - 契约：`zcsr_gl_l2d_geo_tex_face`（同头文件；UV v0=图像顶、cutout<0.5、
-  DISPLAY 纹理由 sRGB8 采样器解码，显示域 tint 在 shader 解码一次后写线性 G0，
-  emissive 不走纹理——细节见 INTEGRATION §5 与 MATH_MODEL §3.2）。
-- 实现：第二个 program（共享剪切 VS+uv attribute；FS 按纹理色彩空间选择
-  解码路径，:92 `if (rgba.a < 0.5) discard;`），独立 VAO/VBO（8-float 顶点），
-  纹理绑 unit 0（begin 存 GL_ACTIVE_TEXTURE+unit0 绑定，end 成对恢复
-  :431-433）。
-- 句柄解析：`zcsr_gl_find_tex`（glrender_core.c:220）→ entry->id；无效
-  句柄在**任何 GL 调用前**返回 false（:388）。
-- 两个 program 相机/视口 uniform 由 geo_begin 同步设置（:285-312，
-  Q4 修复点）；v1.1 起 geo_ensure 要求两 program 齐备，否则整组回滚
-  （R1 修复）。
+  DISPLAY 纹理由 sRGB8 采样器解码，display tint 在 CPU 提交边界解码一次后
+  FS 只做线性 `texel*tint`，emissive 不走纹理——细节见 INTEGRATION §5 与
+  MATH_MODEL §3.2）。
+- 实现：第二个 program（共享剪切 VS+uv attribute；FS 不做纹理/线性域分支，
+  `if (rgba.a < 0.5) discard;`），独立 VAO/VBO（8-float 顶点），
+  纹理绑 unit 0（begin 存 GL_ACTIVE_TEXTURE+unit0 绑定，end 成对恢复）。
+- 句柄解析：`zcsr_gl_find_tex` → entry->id；无效句柄在任何 GL 调用前返回 false。
+- 两个 program 相机/视口 uniform 由 geo_begin 同步设置；`geo_ensure` 要求
+  平色与纹理两 program 齐备，否则整组回滚，下次 begin 重试。
 - discard 与四附件一致性：被丢片元对所有 attachment 都不写，下层表面
   （painter 先序）数据完整——双 rug 探针证明。
 
@@ -112,7 +107,7 @@ discard 的附件一致性：cutout 在 FS 最前，四附件同生同灭，无�
 - 契约：`zcsr_light`（light2d.h）——x/y/height（世界）、radius/decay、
   dir_xyz+type（POINT/PARALLEL）、rgba（a=逐光强度）。
 - 证据分级：
-  - 点光（含高度/强度/衰减）：**运行验证**（v15-v19 探针、gain A/B）。
+  - 点光（含高度/强度/衰减）：**运行验证**（探针、gain A/B）。
   - ray_shadows 点光：**运行验证**（autoquit proof + 影子像素对算）。
   - 平行光：**运行验证**（sun 一等环境光、`dir_z` 推导影长、LOW 档跳过）。
   - 2D 挤出掩码路径（shadows=on, ray=off）：执行不报错 [需运行时验证]。
@@ -136,26 +131,16 @@ discard 的附件一致性：cutout 在 FS 最前，四附件同生同灭，无�
 ## 7. 管线 G：射线阴影与遮挡体
 
 - 数据路径：遮挡体（世界单位凸多边形+属性）存 ctx 调用方缓冲 →
-  draw_high 打包 footprint AABB+height 进 `u_Boxes[128]`（2 vec4/盒，64 个）→
-  light FS `zcsr_ray_blocked` 逐片元 slab 测试（t∈(1e-4,1−1e-4)）。
+  draw_high 把所有已注册遮挡体打包为 footprint AABB+height，上传到
+  renderer 的 RGBA32F 纹理（每盒 2 texel，容量 = `max_occluders`）→
+  light FS 用 `u_BoxCount` 逐片元 slab 测试（t∈(1e-4,1−1e-4)）。
 - CPU 掩码路径并存：`zcsr_l2d_emit_occluders`（light2d.c）按属性选择
   边/面，挤出进 R8 掩码（MAX 混合），光照 FS 5-tap 采样。ray 与 mask
-  的选择：点光+ray_shadows → FS 射线；平行光（无论 ray 开关）→ 掩码
-  （light2d.c:727-729 掩码分支内 `use_shadow=1`，源码核对确认该组合
-  正确，"parallel+ray 丢阴影"假设不成立）。
-- **G1 逐参数裁决**（结论类型见执行令 §六）：
-  - `factor`：结论 3。2D 掩码路径支持（逐遮挡体浓度）；ray 路径硬 1.0。
-    light2d.h ray_shadows 注释已声明"2D extrusion mask is bypassed"，
-    INTEGRATION 限制清单列出——文档不误导。
-  - `distance`：结论 3。同上（2D=有限挤出带；ray=无限楔形，AABB 无
-    拖尾语义）。
-  - `reverse`：结论 3。同上。
-  - `self_shadow`：结论 3。同上（ray 路径多边形本身不进掩码）。
-  - 无一项属于结论 2（已承诺但缺陷）——契约文字与实现一致。
-  - 未来若宿主需要 ray 路径支持这些属性：factor=乘进 FS 遮挡返回值；
-    distance/reverse/self 需要把 2D 掩码与射线混合或改遮挡表示——
-    属新设计，等待需求。
-- alpha 与遮挡分离：纹理 alpha 永不生成遮挡体（两文档一致声明）。
+  的选择：点光 + ray_shadows → FS 射线；平行光（无论 ray 开关）→ 掩码。
+- ray 路径使用遮挡体 footprint AABB + height，不使用 `factor/distance/reverse/
+  self_shadow`；这些逐遮挡体属性只作用于 2D 挤出掩码。两条路径的语义差异
+  在 `LIGHT2D_INTEGRATION.md` 的限制清单中声明。
+- alpha 与遮挡分离：纹理 alpha 永不生成遮挡体。
 
 ## 8. 管线 H：合成、后处理与窗口显示
 
@@ -177,7 +162,7 @@ bloom：合成变体（9-tap 亮度门控），options.bloom 切换，运行验�
 | renderer 本体 | 宿主 buffer | 宿主 | zcsr_gl_destroy | — |
 | G-buffer MRT | light2d create | ctx | ctx destroy / resize(事务) | resize 失败保留旧目标 |
 | 光/影累积缓冲 | ext ensure_* | renderer | renderer destroy | 自动重建 |
-| geo program/VAO/VBO×2 | geo_ensure 惰性 | renderer | core_destroy→cleanup | v1.1：部分失败整组回滚重试 |
+| geo program/VAO/VBO×2 | geo_ensure 惰性 | renderer | core_destroy→cleanup | 部分失败整组回滚重试 |
 | 宿主纹理 | 宿主 create | **宿主** | 宿主 destroy | tex_face 拒绝并 false |
 | 遮挡体数据 | 宿主调 add_occluder | ctx 调用方缓冲 | clear/ctx destroy | — |
 | 相机 | 宿主栈/成员 | **宿主**（活指针） | 宿主 | 生命周期须覆盖 ctx 使用期 |
@@ -282,18 +267,13 @@ flowchart TD
 - 测试程序不得成为模块依赖：camera/sprite 直编进 exe 的现状是历史
   决定（Q3 令），若未来建 lib 需单独立项。
 
-## 14. 风险矩阵
+## 14. 当前边界
 
-| ID | 等级 | 位置 | 实际行为 | 预期/依据 | 证据 | 影响 | 处理 | 状态 |
-|---|---|---|---|---|---|---|---|---|
-| R1 | **P1** | glrender_l2d_geo.c :126 门卫/:406 tex_face | 平色建成功+纹理建失败→ensure 早退 true→tex_face glUseProgram(0) 静默无渲染 | 契约：失败必须可见（false），u_ppu=0 同类教训 | 源码核对 | 纹理路径 | **已修**：门卫要求双 program+失败整组回滚+tex_face 守卫 | ✅ |
-| R2 | P2 | light2d.h ray_shadows 注释 vs 实现 | ray 路径忽略 factor/distance/reverse/self_shadow | G1 裁决=结论 3（文档已声明，非缺陷） | 源码走查+契约对照 | 阴影表现 | 保持文档；触发=宿主要求 | 登记 |
-| R3 | P2 | ext.c light FS 法线解码 | Normal.z 写而不读（D2） | 斜面 N·L 需 3D 解码 | 源码+窗格对照 | 斜面光照 | 能力说明（MATH_MODEL §4.3）；触发=斜面需求 | 登记 |
-| R4 | P2 | 测试覆盖 | light2d 视觉路径无自动断言（D3 部分缓解：数学 ctest；视觉仍靠探针） | 回归保护 | ctest light2d_math | 回归 | 已加 test_light2d_math；视觉探针流程固化 | ✅部分 |
-| R5 | P2 | ext.c parallel 光分支 | 平行光从未有场景运行 [已声明未确认] | 证据分级要求 | 源码在/无运行证据 | 平行光用户 | 等真实需求+场景 | 登记 |
-| R6 | P2 | light2d.c LOW 档 | LOW=加法色斑/调试色块，非完整光照 | 契约注明"调试级" | 源码 | LOW 用户 | 维持；宿主用 HIGH | 登记 |
-| R7 | P3 | testmain project()（连同 camera.c CPU 版、geo VS，现状多处重复） | LOW 镜像投影与 camera.c 公式重复实现 | 公式单源原则（参数权威=zcsr_camera，见 §2） | test_light2d_math 断言两侧一致 | 维护成本 | 现状多处重复=技术债，维持待收敛；TARGET(CONTRACT)=`.proj` 单源生成 C/GLSL，testmain 降为测试侧镜像，见 `PROJECTION_SOURCE_CONTRACT.md` | 登记 |
-| R8 | P3 | 排序 | 无深度附件，painter order 责任在宿主，q 键仅参考 | INTEGRATION §4 已注明 | 源码（FBO 无深度附件） | 复杂遮挡场景 | 等宿主需求 | 登记 |
-| R9 | P3 | light2d.c 2D 掩码路径 | mask 路径（含 5-tap/属性）运行过但无独立视觉验证记录 | 证据分级 | gain A/B 间接 | 默认路径用户 | 需要时补场景 | 登记 |
-
-P0：无（当前未发现数据损坏/崩溃/生命周期错误级问题）。
+- ray 路径使用遮挡体 footprint AABB + height，不消费 `factor/distance/reverse/
+  self_shadow`；这些属性只作用于 2D 挤出掩码。
+- G2 法线当前只支持朝上、轴对齐表面；斜面/曲面的 N·L 不在保证范围。
+- `LOW` 是加法色斑/调试色块，不是完整光照；需要材质光照用 `HIGH/ULTRA`。
+- 场景无深度附件，遮挡次序由宿主的 painter order 决定，`q` 只是参考键。
+- 2D 掩码路径没有独立视觉断言；数学与生成公式有 ctest，GPU ray 纹理路径
+  需要真实场景像素探针才能证明落影结果。
+- `testmain` 的投影走公共 `zcsr_camera_world_to_px`，不保存第二份公式。

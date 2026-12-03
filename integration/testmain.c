@@ -239,9 +239,10 @@ static unsigned int link_program(const char* tag, const char* vs, const char* fs
 static void project(const light_state* s, int cw, int ch,
                     float wx, float wy, float wz, float* sx, float* sy)
 {
-    *sx = (wx - s->cam.center_x) * s->cam.px_per_unit + (float)cw * 0.5f;
-    *sy = (wy - s->cam.center_y) * s->cam.px_per_unit + (float)ch * 0.5f
-          - wz * s->cam.height_shear * s->cam.px_per_unit;
+    zcsr_camera camera = s->cam;
+    camera.view_w = cw;
+    camera.view_h = ch;
+    zcsr_camera_world_to_px(&camera, wx, wy, wz, sx, sy);
 }
 
 /* One world-space quad. HIGH: submitted through the PUBLIC l2d_geo API

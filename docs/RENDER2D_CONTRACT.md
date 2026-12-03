@@ -24,7 +24,9 @@
 
 - 路径 A — 立即精灵/UI 路径：`modules/glrender/glrender_core.c` + `glrender_sprite.c` + `glrender_instanced.c`。
   屏幕像素空间，左上原点 dst rect（`include/zcsr/gl_render.h`）。纹理在采样器
-  解码到线性，tint/常量在 shader 解码，按 painter order 写入 **RGBA16F 线性帧目标**，
+  解码到线性；主 tint 在 CPU 提交边界按域解码（`zcsr_gl_set_path_a_tint_linear`
+  声明调用方已给线性值），可选 recolor/glow/emissive 按各自固定域在 shader 解码；
+  shader 没有按对象选择 γ/线性的分支。按 painter order 写入 **RGBA16F 线性帧目标**，
   再按 straight-alpha 在线性域混合。**不进 Light2D G-buffer，不受光照。**
 - 路径 B — Light2D 延迟光照路径：`modules/glrender/glrender_l2d_geo.c` + `modules/light2d/light2d.c`
   + `glrender_light2d_ext.c`。世界空间凸四边形进 MRT G-buffer，blend/depth 全关，
@@ -66,22 +68,23 @@
 - [CURRENT] 渲染器固定纹理池为 256 个槽（`ZCSR_GL_MAX_TEXTURES`），纹理 handle→槽索引
   是 512 槽开放寻址表。池满时 `zcsr_gl_texture_create_ex` 返回 0；调用方必须显式处理上传失败。
   证据：`glrender_internal.h`、`glrender_core.c`。
-- [FROZEN] Light2D 路径 B 的 Albedo 线性化点 = 几何提交边界：flat 常量由 CPU
-  在提交边界显式 sRGB 解码；DISPLAY/SRGB 纹理由采样器硬件解码；LINEAR 数据不解码；
-  DISPLAY tint 由 geometry shader 显式 sRGB 解码；G0 是 `GL_RGBA16F` 线性附件，
-  合成 FS 采样时不再有隐式解码。
-  证据：`light2d.c` 的 `zcsr_l2d_gbuffer_formats`；`glrender_l2d_geo.c` 的
-  `geo_fs` / `geo_tex_fs` / `geo_nmap_fs`。
+- [FROZEN] Light2D 路径 B 的 Albedo 线性化点 = 几何提交边界：flat/tex 的
+  display tint 由 CPU 在提交边界解码成线性；DISPLAY/SRGB 纹理由采样器硬件解码；
+  LINEAR 数据不解码；`geo_tex_face_ex(..., ZCSR_L2D_TINT_LINEAR, ...)` 表示调用方
+  已给线性 tint，CPU 原样上传；G0 是 `GL_RGBA16F` 线性附件，FS 只做线性
+  `texel * tint`，没有 `u_tint_display` 分支。
+  证据：`glrender_l2d_geo.c` 的 `geo_linearize_tint` / `geo_fs` / `geo_tex_fs`。
 - [FROZEN] 全帧输出编码 = `zcsr_gl_present/read_rgba` 采样
   `zcsr_color_pipeline` 生成的 LUT，一次写显示域 RGBA8；采样 LUT 前先对 RGBA16F 做一次
   HDR tonemap（`m<=1` 时不改，`m>1` 时按最大通道归一压缩），再 encode。Light2D composite FS
   只输出线性结果 `vec4(mapped,1.0)`，不再自己 encode。
   证据：`glrender_core.c` `zcsr_gl_frame_encode`、`glrender_light2d_ext.c`
   `zcsr_l2d_make_deferred_program` / `zcsr_l2d_make_bloom_program`。
-- [FROZEN] 路径 B 的 tint 默认仍是显示域乘子（`zcsr_gl_l2d_geo_tex_face`），
-  shader 显式解码到线性后写入 G0；要线性 tint 用
+- [FROZEN] 路径 B 的 tint 默认是显示域乘子（`zcsr_gl_l2d_geo_tex_face`），CPU
+  在提交边界解码后上传；线性 tint 用
   `zcsr_gl_l2d_geo_tex_face_ex(..., ZCSR_L2D_TINT_LINEAR, ...)` 配 LINEAR 源纹理。
-  新增的可选 per-object 3x3 矩阵也在该 extended 入口，按行主序传入，shader 内在线性域应用。
+  两种入口在 FS 里都是 `texel * tint`，没有显示/线性 uniform 分支。
+  新增的可选 per-object 3x3 矩阵也在该 extended 入口，按行主序传入，在线性域应用。
   证据：`glrender_l2d_geo.c` `geo_tex_fs` / `geo_tex_face_impl`。
 - [FROZEN] flat albedo 仍按显示域常量接收，由 CPU 在提交边界解码；G0 支持 >1，
   但显示域输入解码后被 clamp 到 1.0。3x3 矩阵输出可超过 1 并由 RGBA16F 保留。
@@ -167,9 +170,9 @@ C_{display} = E(C_{mapped})
 |---|---|---|
 | `ZCSR_COLOR_SPACE_DISPLAY` / `SRGB` 纹理 | 显示域存储 | 采样器硬件解码到线性 |
 | `ZCSR_COLOR_SPACE_LINEAR` 纹理 | 线性 | 直通，不得再解码 |
-| Path A instance/sprite/quad 的 `r,g,b` | 显示域乘子 | shader 固定 `D` 解码一次；`a` 不参与颜色解码 |
-| Light2D `geo_tex_face` 的 tint | 显示域乘子 | geometry shader 固定 `D` 解码一次 |
-| Light2D `geo_tex_face_ex` + `ZCSR_L2D_TINT_LINEAR` | 线性 | 直通，不再解码 |
+| Path A instance/sprite/quad 的 `r,g,b` | 默认显示域乘子 | CPU 上传时固定 `D` 解码一次；`zcsr_gl_set_path_a_tint_linear(true)` 表示已是线性，直通；`a` 不参与颜色解码 |
+| Light2D `geo_tex_face` 的 tint | 显示域乘子 | CPU 提交时固定 `D` 解码，FS 只乘线性 tint |
+| Light2D `geo_tex_face_ex` + `ZCSR_L2D_TINT_LINEAR` | 线性 | CPU 直通，FS 不再解码 |
 | Light2D flat albedo | 显示域常量 | CPU 在提交边界 `D` 解码，clamp 到 1.0 |
 | `zcsr_light.rgb` | 线性光色 | 直通；`a` 是强度，不是颜色 |
 | G0/G1/G2/G3、光累积缓冲 | 线性 | 不 encode |
@@ -177,8 +180,9 @@ C_{display} = E(C_{mapped})
 
 边界规则：
 
-- shader 里允许出现的只有**固定域的固定转换**：DISPLAY tint 的 `D`、最终 LUT 的
-  `E`；不允许出现 `if (is_srgb)`、按对象选择 γ/线性的分支。
+- shader 里允许出现的只有**固定域的固定转换**：可选效果（recolor/glow/emissive/rim）
+  的 `D`、最终 LUT 的 `E`；tint 的显示/线性转换统一在 CPU 提交边界完成，不允许
+  `if (is_srgb)`、`u_tint_display`、按对象选择 γ/线性的分支。
 - 新增 tint/常量入口必须声明域；线性入口走 `_linear`/`ZCSR_L2D_TINT_LINEAR`，
   不得让调用方猜测。
 - `ZCSR_COLOR_TIER_DIRECT_SRGB` 是编译期直写默认帧的装配档，不是运行时域分支，
@@ -197,16 +201,14 @@ C_{display} = E(C_{mapped})
 - [FROZEN] PPU = `px_per_unit`（像素/世界单位），zoom 钳位 [8, 1024]。
   证据：`camera.c:37-39`（`set_zoom` clamp）；头文件 `camera.h:23`。
 - [FROZEN] 参数权威：`height_shear` k 由 `zcsr_camera` 持有，是唯一权威剪切参数，
-  任何 shader 不许写第二份剪切常量。证据：`camera.h:8-9`；geo VS 从 uniform `u_k`
-  取（`glrender_l2d_geo.c:23,29`），无硬编码。公式实现的单源目标（现状多处手写
-  重复）见 `docs/PROJECTION_SOURCE_CONTRACT.md`；本条冻结的是参数归属，不改公式
-  实现口径。
-- [FROZEN] 投影公式现状多处手写一致（camera.c / geo VS / testmain 镜像），由 ctest
-  断言守着：`px = (x-cx)*ppu + W/2`；`py = (y-cy - k*z)*ppu + H/2`。多处重复
-  是 CURRENT 技术债；TARGET(CONTRACT) 为 `.proj` 单源生成 C/GLSL，见
-  `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：`camera.c:55-59`；
-  `glrender_l2d_geo.c:28-30`；`tests/test_light2d_math.c`。本条冻结的是公式形态与
-  当前一致性，不冻结多处重复这一实现方式。
+  任何 shader 不许写第二份剪切常量。geo VS 从 uniform `u_k` 取，无硬编码。
+  公式实现由 `projection/height_shear.proj` 生成，camera.c 与 geo VS 共用，
+  见 `docs/PROJECTION_SOURCE_CONTRACT.md`。
+- [FROZEN] 投影公式：
+  `sx = W/2 + (x−cx)·ppu`；2D 分支 `sy = H/2 + (y−cy)·ppu`，2.5D 分支
+  `sy = H/2 + (y−cy−k·z)·ppu`。公式文本只在 `.proj` 中维护，生成 C/GLSL 后由
+  camera、geo VS 和 testmain 共同消费；`test_light2d_math` 只断言往返与 k-shift，
+  不保存第二份实现。
 - [FROZEN] 屏幕坐标 y-down。证据：`camera.h:5`；VS 输出 `1.0 - sy/view_h*2.0`（`glrender_l2d_geo.c:30`）。
 - [FROZEN] 逆变换 `px_to_world` 恒为地面 z=0 反投影；灯高不来自鼠标，独立设置。
   证据：`camera.h:31-34`；`camera.c:63-74`。已知高度 z 的通用逆变换公式见 `LIGHT2D_MATH_MODEL.md` §1.3。
@@ -277,7 +279,7 @@ C_{display} = E(C_{mapped})
   不从渲染面/纹理 alpha 自动生成。证据：`light2d.h:151-183`；`gl_render_l2d_geo.h:89-90`。
 - [CURRENT-LIMITED] ray 阴影路径消费 footprint+height（棱柱高度真实参与影子长度）；
   factor/distance/reverse/self_shadow 只被 2D 掩码路径消费，ray 路径硬 1.0。
-  证据：`light2d.h:135-138` 注释；`LIGHT2D_PIPELINE_MAP.md` §7 G1 裁决。
+  证据：`light2d.h` ray_shadows 注释；`LIGHT2D_PIPELINE_MAP.md` §7。
 
 ---
 
@@ -460,13 +462,12 @@ C_{display} = E(C_{mapped})
   证据：`gl_render.h:31-46`。
 - [FROZEN] G-buffer MRT 由 light2d ctx 拥有，resize 必须事务式：失败保留旧目标可用。
   证据：`light2d.h:103-107`；`gl_render_light2d_ext.h:47-48`。
-- [CURRENT-LIMITED] resize/FBO 重建失败回退 = 接口承诺事务式，但**没有真实场景运行证据**，已登记为 v1.1 未验证项。
-  依据：`LIGHT2D_INTEGRATION.md` v1.1 冻结节"未验证"。
+- [CURRENT-LIMITED] resize/FBO 重建失败回退 = 接口承诺事务式，但没有真实场景运行证据。
 - [FROZEN] geo program/VAO/VBO×2 是 renderer 内部资源，首次 `geo_begin` 惰性创建，
   `zcsr_gl_core_destroy` 统一释放，宿主不创建不销毁。
   证据：`glrender_l2d_geo.c:124-129`（ensure 门卫）、`:250-265`（cleanup）；`LIGHT2D_INTEGRATION.md` §3。
-- [FROZEN] v1.1 R1：惰性初始化要求平色+纹理两 program 同时成功，任一失败整组 cleanup 回滚、下次 begin 重试，
-  杜绝"部分初始化后 tex_face 静默无渲染"。证据：`glrender_l2d_geo.c:130-132`、`:190`、`:197`、`:215`。
+- [FROZEN] 惰性初始化要求平色+纹理两 program 同时成功，任一失败整组 cleanup 回滚、
+  下次 begin 重试，杜绝"部分初始化后 tex_face 静默无渲染"。证据：`glrender_l2d_geo.c`。
 - [FROZEN] GL 状态保存/恢复精确配对：begin 存 program/VAO/ARRAY_BUFFER/blend/depth/cull/ACTIVE_TEXTURE/unit0 绑定，
   end 逐项还原。证据：保存 `glrender_l2d_geo.c:280-289`；恢复 `:440-448`。
 - [FROZEN] geo begin/end 不碰 FBO、不改 draw-buffer、不写 viewport（只读 viewport 喂 uniform）。
@@ -479,12 +480,14 @@ C_{display} = E(C_{mapped})
 - [FROZEN] 相机所有权：宿主栈/成员变量持有，活指针，生命周期须覆盖 ctx 使用期。
   证据：`light2d.h:60-62`。
 - [FROZEN] 遮挡体数据：宿主调用方缓冲持有，`add_occluder` 期间拷贝进 ctx 列表，
-  `clear_occluders`/ctx destroy 释放。容量上限 64 个多边形 × 16 顶点。
-  证据：`light2d.h:167-183`。
-- [FROZEN] 质量档位：只实现 LOW/HIGH，MEDIUM/ULTRA 在 set_quality 时返回 false 不动当前档。
-  证据：`light2d.h:83-87,109-112`。
-- [FROZEN] 光数量无上限（数组上限已移除），多光 ADD 交换律无排序问题。
-  证据：`LIGHT2D_PIPELINE_MAP.md` §6。
+  `clear_occluders`/ctx destroy 释放。容量由 `zcsr_light2d_limits::max_occluders`
+  与 `max_occluder_verts` 指定；没有引擎固定 64×16 上限。
+  证据：`light2d.h` 的 limits / create_ex。
+- [FROZEN] 质量档位：LOW/MEDIUM 走 forward 叠加，HIGH/ULTRA 走 G-buffer deferred；
+  档位只选算法路径和默认光/影缓冲分辨率，不改变调用方容量。
+  证据：`light2d.c` 的 `zcsr_l2d_quality_implemented` 与 `set_quality`。
+- [FROZEN] 光容量由 `zcsr_light2d_limits::max_lights` 指定；多光 ADD 交换律无排序问题。
+  证据：`light2d.h` 的 limits / create_ex。
 - [PROPOSED] Sprite/Tilemap 与 Light2D 的桥接应放在显式适配层（宿主或独立模块），
   不改写 geo/light2d 核心契约；触发条件是首款游戏出现需要被光照的 Sprite/Tilemap。
 
@@ -493,8 +496,9 @@ C_{display} = E(C_{mapped})
 ## 10. 跨模块交界（谁负责哪层换算，不许重复）
 
 - 局部 → 世界：宿主/适配层负责（pivot/scale/rotate 全在这一层做完），提交世界角点。证据：§3 FROZEN 条。
-- 世界 → 屏幕：参数权威 = `zcsr_camera` + `height_shear`；geo VS 经 u_k/u_ppu 同式。
-  公式实现现状多处重复，单源目标见 `docs/PROJECTION_SOURCE_CONTRACT.md`。证据：§2。
+- 世界 → 屏幕：参数权威 = `zcsr_camera` + `height_shear`；公式由
+  `projection/height_shear.proj` 生成，camera.c 与 geo VS 共用；不再有手写副本。
+  证据：`docs/PROJECTION_SOURCE_CONTRACT.md`。
 - UV ↔ 翻转/图集：图集 region 是归一化子矩形，uv 直接交给 FS；翻转靠宿主改 uv 角点顺序，引擎不做。
   证据：`gl_render_l2d_geo.c:415-416` 直接透传 uv_st。
 - 法线空间：当前只在世界空间；局部→世界法线变换、切线空间都没有。证据：§4。
@@ -508,7 +512,7 @@ C_{display} = E(C_{mapped})
 
 ---
 
-## 11. 首款游戏最小支持基线（v1.1 冻结口径）
+## 11. 首款游戏最小支持基线
 
 首款 2D 游戏**只允许依赖**下面这些已落地项：
 
@@ -522,7 +526,7 @@ C_{display} = E(C_{mapped})
 7. HUD/屏幕 UI/透明精灵走路径 A（straight alpha，屏幕像素），写入同一线性帧，
    不要求光照；最终与 Path B 一起 encode。
 
-**不要依赖**（v1.1 明确未验证或不支持，详见各节标签）：
+**不要依赖**（当前未验证或不支持，详见各节标签）：
 
 - 平行光完整场景运行；2D 掩码阴影独立视觉验收。
 - 任意半透明混合进入 Light2D G-buffer。
@@ -561,8 +565,10 @@ C_{display} = E(C_{mapped})
   z slab 范围是 `[0, hgt]`（地面到遮挡顶，不是 `[L.z, L.z+H]`，`:295-301`）；
   某轴 |d|<1e-6 时判 L 是否落在该轴 slab 内，不在则 `continue` 跳过该盒（`:280,288,296`）；
   相交判据 `t0 < t1`（`:303`）。t 初值窗口 `(1e-4, 1-1e-4)`（`:277-278`）。
-- [FROZEN] ray 路径遮挡盒容量 = 64：`u_Boxes[128]`（2 vec4/盒），FS 循环 `i<64`，
-  上传循环受 `ZCSR_LIGHT2D_MAX_OCCLUDERS` 约束；每个已注册遮挡体都参与射线测试，不截断。
+- [FROZEN] ray 路径遮挡盒容量由调用方 `zcsr_light2d_limits::max_occluders` 决定：
+  renderer 持有 RGBA32F 纹理，每盒 2 texel，shader 用 `u_BoxCount` 控制循环；
+  上传时检查 `GL_MAX_TEXTURE_SIZE`，超限返回 false；shader 循环只受已上传
+  `u_BoxCount` 限制，没有隐藏截断。
 - [FROZEN] 2D 掩码 5-tap：`bias = vec2(1.5,1.5) / shadow_res`，中心 + 4 个对角偏移 ±bias 取 MAX
   （`:345-350`）。不是 5-tap 网格，是中心+四角。
 - [FROZEN] 阴影可见性怎么进光：`o_light = u_color * (u_gain * atten * nl * (1.0 - shadow))`（`:353`）。
@@ -583,9 +589,9 @@ C_{display} = E(C_{mapped})
 
 ---
 
-## 14. 渲染三层模型与 Sprite→G-buffer 适配接口（v1.3）
+## 14. 渲染三层模型与 Sprite→G-buffer 适配接口
 
-本节是给游戏开发者看的接入层。§1-§13 是引擎内部审计，本节把它们按"游戏能改什么 /
+本节是给游戏开发者看的接入层。§1-§13 是引擎内部细节，本节把它们按"游戏能改什么 /
 游戏不能改什么 / 游戏自己要做什么"重新分三层。原条款不删，只分层。
 
 ### 14.1 三层定义
@@ -607,9 +613,9 @@ C_{display} = E(C_{mapped})
    geo begin/end 精确保存恢复。证据：§9。
 4. 路径 A/B 边界：Path A 屏幕像素 straight-alpha 不受光，Path B 世界几何进 G-buffer 受光；
    两者都写同一个 RGBA16F 线性帧，但提交模型不互通。证据：§0、§8。
-5. 全帧颜色语义：Path A/B 都只写线性值；纹理采样器解码，tint/常量按域解码；
-   `present/read_rgba` 通过 `zcsr_color_pipeline` 的 LUT 一次 encode。
-   Light2D composite FS 不再单独 encode。证据：§1。
+5. 全帧颜色语义：Path A/B 都只写线性值；纹理采样器解码，tint/常量在 CPU 提交边界
+   按域解码（线性入口直通）；`present/read_rgba` 通过 `zcsr_color_pipeline` 的 LUT
+   一次 encode。Light2D composite FS 不再单独 encode。证据：§1。
 
 ### 14.3 MODULE-CFG 现有旋钮（游戏可调，值来自现有 API）
 
@@ -617,8 +623,12 @@ C_{display} = E(C_{mapped})
 - 光：x/y/height/radius/decay/r/g/b/a、type(POINT/PARALLEL)、dir_xyz。证据：`light2d.h:44-56`。
 - 阴影/质量：shadows/normals/gain/light_scale_pct/bloom/ray_shadows。证据：`light2d.h:139-146`。
 - 纹理：`zcsr_gl_texture_filter` 切 NEAREST/LINEAR。证据：`gl_render.h:38`。
-- tint：`geo_tex_face` 的 tint_rgba（显示域乘）。证据：`gl_render_l2d_geo.h:75-78`。
-- 遮挡体：add/clear_occluder，容量 64×16 顶点；ray 模式同样覆盖全部 64 个。证据：§13。
+- tint：`geo_tex_face` 的 tint_rgba（显示域乘，CPU 解码）；`_ex` 的
+  `ZCSR_L2D_TINT_LINEAR` 表示线性直通。证据：`gl_render_l2d_geo.h`。
+- Path A tint 域：`zcsr_gl_set_path_a_tint_linear(r, bool)`，默认 false（display
+  sRGB，CPU 解码），true 表示调用方已给线性值。证据：`gl_render.h`。
+- 遮挡体：add/clear_occluder；容量由调用方 limits 指定；ray 模式覆盖全部已注册
+  遮挡体，上传/纹理容量由 `set_ray_boxes` 报告。证据：§13。
 - 注意：上述旋钮里 PARALLEL、ray 阴影、2D 掩码、resize 都有未验证标记（§11），
   游戏可调但不构成完整运行保证。
 

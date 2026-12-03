@@ -16,6 +16,7 @@
 #include "zcsr/diagnostics.h"
 
 #include <stdio.h>
+#include <limits.h>
 
 /* Glad headers for this project don't expose these 3.3+ enums; define locally. */
 #ifndef GL_SRGB8_ALPHA8
@@ -316,22 +317,21 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "uniform vec2 u_viewpos;\n"
         "uniform vec2 u_shadowres;\n"  /* mask size, for the bias tap step */
         "uniform int u_ray_shadows;\n" /* 1: per-pixel ray test vs u_Boxes */
-        "uniform vec4 u_Boxes[128];\n"  /* 2 per box, up to 64 occluders */
+        "uniform sampler2D u_Boxes;   /* unit 10, RGBA32F texel pairs per box */\n"
         "uniform int u_BoxCount;\n"
         "uniform sampler2D u_Position; /* unit 5, world 3D, air = far */\n"
         "uniform sampler2D u_Normal;  /* unit 6, G-buffer */\n"
         "uniform sampler2D u_Shadow;  /* unit 8, this light's mask */\n"
         "out vec4 o_light;\n"
-        "/* Geometry Proof v1 slab test: P is shadowed iff the segment L->P\n"
+        "/* Segment-vs-prism slab test: P is shadowed iff the segment L->P\n"
         "     crosses any prism footprint x [0,H]; t-interval intersection\n"
         "     with (eps, 1-eps) so endpoints never self-occlude. */\n"
         "bool zcsr_ray_blocked(vec3 P){\n"
         "  vec3 L = vec3(u_light, u_light_z);\n"
         "  vec3 d = P - L;\n"
-        "  for (int i = 0; i < 64; ++i) {\n"
-        "    if (i >= u_BoxCount) break;\n"
-        "    vec4 b = u_Boxes[i * 2];\n"
-        "    float hgt = u_Boxes[i * 2 + 1].x;\n"
+        "  for (int i = 0; i < u_BoxCount; ++i) {\n"
+        "    vec4 b = texelFetch(u_Boxes, ivec2(i * 2, 0), 0);\n"
+        "    float hgt = texelFetch(u_Boxes, ivec2(i * 2 + 1, 0), 0).x;\n"
         "    float t0 = 1e-4;\n"
         "    float t1 = 1.0 - 1e-4;\n"
         "    /* x slab */\n"
@@ -724,6 +724,8 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     r->l2d_light_loc_inner = glGetUniformLocation(r->l2d_prog_light, "u_inner");
     r->l2d_light_loc_outer = glGetUniformLocation(r->l2d_prog_light, "u_outer");
     r->l2d_light_loc_dir3 = glGetUniformLocation(r->l2d_prog_light, "u_dir3");
+    r->l2d_light_loc_boxes_count = glGetUniformLocation(r->l2d_prog_light, "u_BoxCount");
+    r->l2d_light_loc_boxes_tex = glGetUniformLocation(r->l2d_prog_light, "u_Boxes");
 
     glGenVertexArrays(1, &r->fsq_vao);
     glGenBuffers(1, &r->fsq_vbo);
@@ -741,9 +743,10 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     glBindVertexArray(0);
 
     /* Wire the deferred samplers once at create: G-buffer block on units 4..7, the
-     * accumulated light buffer on unit 8 (light2d.c re-states 4..8 with the same
-     * values). The light program samples the G-buffer normal (6) and the per-light
-     * shadow mask (8, rebound by shadow_end after each light). */
+     * accumulated light buffer on unit 8, the composite on unit 9, and ray boxes
+     * on unit 10 (light2d.c re-states 4..10 with the same values). The light
+     * program samples the G-buffer normal (6), shadow mask (8), and ray boxes
+     * (10, rebound before each light). */
     glUseProgram(r->l2d_prog_deferred);
     if (r->l2d_deferred_loc_albedo >= 0) glUniform1i(r->l2d_deferred_loc_albedo, 4);
     if (r->l2d_deferred_loc_emissive >= 0) glUniform1i(r->l2d_deferred_loc_emissive, 7);
@@ -758,6 +761,7 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     if (r->l2d_light_loc_normal >= 0) glUniform1i(r->l2d_light_loc_normal, 6);
     if (r->l2d_light_loc_shadow >= 0) glUniform1i(r->l2d_light_loc_shadow, 8);
     if (r->l2d_light_loc_position >= 0) glUniform1i(r->l2d_light_loc_position, 5);
+    if (r->l2d_light_loc_boxes_tex >= 0) glUniform1i(r->l2d_light_loc_boxes_tex, 10);
     glUseProgram(0);
 
     return true;
@@ -783,6 +787,7 @@ void zcsr_gl_l2d_destroy(zcsr_gl_renderer* r) {
     if (r->l2d_prog_bloom) glDeleteProgram(r->l2d_prog_bloom);
     if (r->l2d_prog_shadow) glDeleteProgram(r->l2d_prog_shadow);
     if (r->l2d_prog_light) glDeleteProgram(r->l2d_prog_light);
+    if (r->l2d_ray_tex) glDeleteTextures(1, &r->l2d_ray_tex);
     if (r->l2d_blit_prog) glDeleteProgram(r->l2d_blit_prog);
     if (r->l2d_msaa_fbo) glDeleteFramebuffers(1, &r->l2d_msaa_fbo);
     if (r->l2d_msaa_rb && glDeleteRenderbuffers) glDeleteRenderbuffers(1, &r->l2d_msaa_rb);
@@ -828,7 +833,7 @@ bool zcsr_gl_l2d_state_push(zcsr_gl_renderer* renderer) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &value);
         s->textures[i] = (unsigned int)value;
     }
-    glActiveTexture((GLenum)s->active_texture); /* querying units 4..8 moved it */
+    glActiveTexture((GLenum)s->active_texture); /* querying units 4..10 moved it */
 
     ++renderer->l2d_state_depth;
     return true;
@@ -1205,6 +1210,64 @@ bool zcsr_gl_l2d_uniform_vec4_array(zcsr_gl_renderer* renderer,
     if (location >= 0 && vec4_count > 0u) {
         glUniform4fv(location, (GLsizei)vec4_count, values);
     }
+    return true;
+}
+
+bool zcsr_gl_l2d_set_ray_boxes(zcsr_gl_renderer* renderer,
+                               const float* boxes,
+                               size_t box_count,
+                               size_t capacity) {
+    int max_texture_size = 0;
+    size_t width;
+
+    if (renderer == NULL || !zcsr_gl_make_current(renderer)) return false;
+    if (capacity == 0u || box_count > capacity) return false;
+    if (box_count > 0u && boxes == NULL) return false;
+    if (capacity > (size_t)INT_MAX / 2u) return false;
+    width = capacity * 2u;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
+    if (max_texture_size <= 0 || width > (size_t)max_texture_size) {
+        ZCSR_LOG_WARN("glrender", "ray-box capacity %zu exceeds GL_MAX_TEXTURE_SIZE %d",
+                      capacity, max_texture_size);
+        return false;
+    }
+
+    if (renderer->l2d_ray_tex == 0u || capacity > renderer->l2d_ray_capacity) {
+        unsigned int tex = 0u;
+        while (glGetError() != GL_NO_ERROR) { /* clear stale errors before our allocation */ }
+        glGenTextures(1, &tex);
+        if (tex == 0u) return false;
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, (GLint)0x8814 /* GL_RGBA32F */, (GLsizei)width, 1, 0,
+                     GL_RGBA, GL_FLOAT, NULL);
+        if (glGetError() != GL_NO_ERROR) {
+            glBindTexture(GL_TEXTURE_2D, 0u);
+            glDeleteTextures(1, &tex);
+            return false;
+        }
+        if (renderer->l2d_ray_tex != 0u) {
+            glDeleteTextures(1, &renderer->l2d_ray_tex);
+        }
+        renderer->l2d_ray_tex = tex;
+        renderer->l2d_ray_capacity = capacity;
+    }
+
+    if (box_count > 0u) {
+        while (glGetError() != GL_NO_ERROR) { /* clear stale errors before upload */ }
+        glBindTexture(GL_TEXTURE_2D, renderer->l2d_ray_tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0,
+                        (GLsizei)(box_count * 2u), 1,
+                        GL_RGBA, GL_FLOAT, boxes);
+        if (glGetError() != GL_NO_ERROR) {
+            renderer->l2d_ray_box_count = 0u;
+            return false;
+        }
+    }
+    renderer->l2d_ray_box_count = box_count;
     return true;
 }
 
@@ -1777,6 +1840,11 @@ bool zcsr_gl_l2d_light_emit(zcsr_gl_renderer* renderer,
     glBindFramebuffer(GL_FRAMEBUFFER, renderer->l2d_light_fbo);
     glViewport(0, 0, renderer->l2d_light_w, renderer->l2d_light_h);
     glUseProgram(renderer->l2d_prog_light);
+    glActiveTexture(GL_TEXTURE0 + 10);
+    glBindTexture(GL_TEXTURE_2D, renderer->l2d_ray_tex);
+    if (renderer->l2d_light_loc_boxes_count >= 0) {
+        glUniform1i(renderer->l2d_light_loc_boxes_count, (int)renderer->l2d_ray_box_count);
+    }
 
     /* point: u_light/height/radius are WORLD units (shader math runs in world
      * space); the quad geometry is pixel-space: caller-projected center +

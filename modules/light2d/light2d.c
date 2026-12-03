@@ -8,9 +8,6 @@
 #include <stddef.h>
 #include <limits.h>
 
-#define ZCSR_L2D_MAX_LIGHTS 64u
-#define ZCSR_L2D_MEDIUM_LIGHTS 32u
-#define ZCSR_L2D_LOW_LIGHTS 16u
 #define ZCSR_L2D_FIRST_TEXTURE_UNIT 4
 
 /* MSVC's C mode does not define max_align_t in <stddef.h> under strict /std:c11; derive the
@@ -61,9 +58,8 @@ struct zcsr_light2d_ctx {
     int height;
     zcsr_gl_l2d_target gbuffer;
     zcsr_light* lights;
-    float* uniform_staging; /* [0, capacity*4): LightData; next half: LightColor */
-    size_t storage_capacity;
-    size_t active_limit;
+    float* uniform_staging; /* [0, max_lights*4): LightData; next half: LightColor */
+    size_t max_lights;
     size_t light_count;
     zcsr_light2d_phase phase;
     bool state_saved;
@@ -71,9 +67,13 @@ struct zcsr_light2d_ctx {
     zcsr_light2d_environment environment;
     const zcsr_camera* camera; /* caller's LIVE camera; NULL = built-in default */
     size_t occluder_count;
-    uint8_t* occluder_verts; /* [ZCSR_LIGHT2D_MAX_OCCLUDERS]: vertex counts */
-    float* occluder_xy;      /* flat [ZCSR_LIGHT2D_MAX_OCCLUDERS][..][2] */
+    size_t max_occluders;
+    size_t max_occluder_verts;
+    uint8_t* occluder_verts; /* [max_occluders]: vertex counts */
+    float* occluder_xy;      /* flat [max_occluders][max_occluder_verts][2] */
     zcsr_l2d_occluder_attr* occluder_attrs;
+    float* mask_px;          /* [max_occluder_verts*2] scratch for one polygon */
+    float* box_staging;      /* [max_occluders*8] ray-shadow AABB + height upload */
 };
 
 /* Built-in camera for callers that never call set_camera: origin centered,
@@ -92,24 +92,47 @@ static bool zcsr_l2d_valid_quality(zcsr_light_quality q)
     return q >= ZCSR_LIGHT_QUALITY_LOW && q <= ZCSR_LIGHT_QUALITY_ULTRA;
 }
 
-static size_t zcsr_l2d_capacity_for_quality(zcsr_light_quality q)
+/* Example preset only; these numbers are not engine ceilings. */
+#define ZCSR_L2D_EXAMPLE_OCCLUDERS 64u
+#define ZCSR_L2D_EXAMPLE_OCCLUDER_VERTS 16u
+
+static size_t zcsr_l2d_preset_lights(zcsr_light_quality q)
 {
     switch (q) {
-    case ZCSR_LIGHT_QUALITY_LOW: return ZCSR_L2D_LOW_LIGHTS;
-    case ZCSR_LIGHT_QUALITY_MEDIUM: return ZCSR_L2D_MEDIUM_LIGHTS;
-    case ZCSR_LIGHT_QUALITY_HIGH: return ZCSR_L2D_MAX_LIGHTS;
-    case ZCSR_LIGHT_QUALITY_ULTRA: return ZCSR_L2D_MAX_LIGHTS;
+    case ZCSR_LIGHT_QUALITY_LOW: return 16u;
+    case ZCSR_LIGHT_QUALITY_MEDIUM: return 32u;
+    case ZCSR_LIGHT_QUALITY_HIGH: return 64u;
+    case ZCSR_LIGHT_QUALITY_ULTRA: return 64u;
     default: return 0u;
     }
 }
 
+void zcsr_light2d_limits_default(zcsr_light_quality preset,
+                                 zcsr_light2d_limits* out)
+{
+    if (out == NULL) return;
+    out->max_lights = zcsr_l2d_preset_lights(preset);
+    out->max_occluders = ZCSR_L2D_EXAMPLE_OCCLUDERS;
+    out->max_occluder_verts = ZCSR_L2D_EXAMPLE_OCCLUDER_VERTS;
+}
+
+static bool zcsr_l2d_limits_valid(const zcsr_light2d_limits* limits)
+{
+    if (limits == NULL || limits->max_lights == 0u) return false;
+    if (limits->max_occluders == 0u) return true;
+    if (limits->max_occluder_verts < 3u) return false;
+    /* occluder vertex counts are stored in uint8_t */
+    if (limits->max_occluder_verts > 255u) return false;
+    return true;
+}
+
 static bool zcsr_l2d_quality_implemented(zcsr_light_quality q)
 {
-    /* 四档全部可切换，映射到两条真实管线：
-     *   LOW(16 槽) / MEDIUM(32 槽)  → forward 叠加（不建 G-buffer）
-     *   HIGH(64 槽) / ULTRA(64 槽)  → G-buffer deferred
-     * 同一条管线内的两档差异是容量与光/影缓冲分辨率（ULTRA 切档时把
-     * light_scale_pct 提到 100 并默认开 bloom），不是独立着色器分支。 */
+    /* Four switchable tiers, two real pipelines:
+     *   LOW / MEDIUM  -> forward accumulation (no G-buffer)
+     *   HIGH / ULTRA  -> G-buffer deferred
+     * Capacity is caller-owned; within one pipeline the tier only selects the
+     * default light/shadow buffer resolution and the ULTRA bloom default. */
     return zcsr_l2d_valid_quality(q);
 }
 
@@ -141,11 +164,14 @@ static bool zcsr_l2d_align_size(size_t value, size_t alignment, size_t* out)
     return zcsr_l2d_add_size(value, add, out);
 }
 
-static bool zcsr_l2d_layout(size_t capacity,
+static bool zcsr_l2d_layout(const zcsr_light2d_limits* limits,
                             size_t* lights_offset,
                             size_t* staging_offset,
                             size_t* occluders_offset,
+                            size_t* occluder_xy_offset,
                             size_t* occluder_attrs_offset,
+                            size_t* mask_px_offset,
+                            size_t* box_staging_offset,
                             size_t* inner_bytes)
 {
     size_t offset;
@@ -154,48 +180,68 @@ static bool zcsr_l2d_layout(size_t capacity,
     size_t staging_bytes;
     const size_t light_alignment = _Alignof(zcsr_light);
     const size_t float_alignment = _Alignof(float);
-    const size_t attr_alignment = _Alignof(float);
+    const size_t attr_alignment = _Alignof(zcsr_l2d_occluder_attr);
 
+    if (!zcsr_l2d_limits_valid(limits)) return false;
     if (!zcsr_l2d_align_size(sizeof(struct zcsr_light2d_ctx),
                              light_alignment, &offset)) return false;
     if (lights_offset != NULL) *lights_offset = offset;
-    if (!zcsr_l2d_mul_size(capacity, sizeof(zcsr_light), &bytes)) return false;
+    if (!zcsr_l2d_mul_size(limits->max_lights, sizeof(zcsr_light), &bytes)) return false;
     if (!zcsr_l2d_add_size(offset, bytes, &offset)) return false;
     if (!zcsr_l2d_align_size(offset, float_alignment, &offset)) return false;
     if (staging_offset != NULL) *staging_offset = offset;
-    if (!zcsr_l2d_mul_size(capacity, 8u, &staging_floats)) return false;
+    if (!zcsr_l2d_mul_size(limits->max_lights, 8u, &staging_floats)) return false;
     if (!zcsr_l2d_mul_size(staging_floats, sizeof(float), &staging_bytes)) return false;
     if (!zcsr_l2d_add_size(offset, staging_bytes, &offset)) return false;
-    /* occluder block: vertex counts + flat polygon coordinates + per-occluder
-     * attributes (fixed capacity) */
-    if (!zcsr_l2d_add_size(offset, (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS, &offset)) return false;
+
+    /* occluder block: vertex counts, flat polygon coordinates, attributes */
     if (occluders_offset != NULL) *occluders_offset = offset;
-    if (!zcsr_l2d_mul_size((size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS *
-                               (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u,
-                           sizeof(float), &bytes)) return false;
+    if (!zcsr_l2d_add_size(offset, limits->max_occluders, &offset)) return false;
+    if (!zcsr_l2d_align_size(offset, float_alignment, &offset)) return false;
+    if (occluder_xy_offset != NULL) *occluder_xy_offset = offset;
+    if (!zcsr_l2d_mul_size(limits->max_occluders, limits->max_occluder_verts, &bytes)) return false;
+    if (!zcsr_l2d_mul_size(bytes, 2u, &bytes)) return false;
+    if (!zcsr_l2d_mul_size(bytes, sizeof(float), &bytes)) return false;
     if (!zcsr_l2d_add_size(offset, bytes, &offset)) return false;
     if (!zcsr_l2d_align_size(offset, attr_alignment, &offset)) return false;
     if (occluder_attrs_offset != NULL) *occluder_attrs_offset = offset;
-    if (!zcsr_l2d_mul_size((size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS,
+    if (!zcsr_l2d_mul_size(limits->max_occluders,
                            sizeof(zcsr_l2d_occluder_attr), &bytes)) return false;
     if (!zcsr_l2d_add_size(offset, bytes, &offset)) return false;
+
+    /* one-polygon pixel scratch, then the ray-shadow upload block */
+    if (!zcsr_l2d_align_size(offset, float_alignment, &offset)) return false;
+    if (mask_px_offset != NULL) *mask_px_offset = offset;
+    if (!zcsr_l2d_mul_size(limits->max_occluder_verts, 2u, &bytes)) return false;
+    if (!zcsr_l2d_mul_size(bytes, sizeof(float), &bytes)) return false;
+    if (!zcsr_l2d_add_size(offset, bytes, &offset)) return false;
+    if (!zcsr_l2d_align_size(offset, float_alignment, &offset)) return false;
+    if (box_staging_offset != NULL) *box_staging_offset = offset;
+    if (!zcsr_l2d_mul_size(limits->max_occluders, 8u, &bytes)) return false;
+    if (!zcsr_l2d_mul_size(bytes, sizeof(float), &bytes)) return false;
+    if (!zcsr_l2d_add_size(offset, bytes, &offset)) return false;
+
     if (inner_bytes != NULL) *inner_bytes = offset;
     return true;
 }
 
-size_t zcsr_light2d_buffer_bytes_required(zcsr_light_quality max_quality)
+size_t zcsr_light2d_buffer_bytes_required_ex(const zcsr_light2d_limits* limits)
 {
     size_t inner_bytes;
-    size_t capacity;
     size_t total;
     const size_t alignment_slack = ZCSR_L2D_MAX_ALIGN - 1u;
 
-    if (!zcsr_l2d_valid_quality(max_quality)) return 0u;
-    capacity = zcsr_l2d_capacity_for_quality(max_quality);
-    if (capacity == 0u) return 0u;
-    if (!zcsr_l2d_layout(capacity, NULL, NULL, NULL, NULL, &inner_bytes)) return 0u;
+    if (!zcsr_l2d_layout(limits, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                         &inner_bytes)) return 0u;
     if (!zcsr_l2d_add_size(inner_bytes, alignment_slack, &total)) return 0u;
     return total;
+}
+
+size_t zcsr_light2d_buffer_bytes_required(zcsr_light_quality max_quality)
+{
+    zcsr_light2d_limits limits;
+    zcsr_light2d_limits_default(max_quality, &limits);
+    return zcsr_light2d_buffer_bytes_required_ex(&limits);
 }
 
 static bool zcsr_l2d_validate_light(const zcsr_light* light)
@@ -245,12 +291,30 @@ zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
                                       void* buffer,
                                       size_t bytes)
 {
-    size_t capacity;
+    zcsr_light2d_limits limits;
+    zcsr_light2d_limits_default(max_quality, &limits);
+    if (limits.max_lights == 0u) return NULL;
+    return zcsr_light2d_create_ex(renderer, initial_quality, max_quality,
+                                  &limits, width, height, buffer, bytes);
+}
+
+zcsr_light2d_ctx* zcsr_light2d_create_ex(zcsr_gl_renderer* renderer,
+                                         zcsr_light_quality initial_quality,
+                                         zcsr_light_quality max_quality,
+                                         const zcsr_light2d_limits* limits,
+                                         int width,
+                                         int height,
+                                         void* buffer,
+                                         size_t bytes)
+{
     size_t required;
     size_t lights_offset;
     size_t staging_offset;
     size_t occluders_offset;
+    size_t occluder_xy_offset;
     size_t occluder_attrs_offset;
+    size_t mask_px_offset;
+    size_t box_staging_offset;
     size_t inner_bytes;
     size_t skip;
     size_t alignment;
@@ -262,13 +326,14 @@ zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
     if (!zcsr_l2d_valid_quality(initial_quality) || !zcsr_l2d_valid_quality(max_quality)) return NULL;
     if (initial_quality > max_quality) return NULL;
     if (!zcsr_l2d_quality_implemented(initial_quality)) return NULL;
-    required = zcsr_light2d_buffer_bytes_required(max_quality);
+    if (!zcsr_l2d_limits_valid(limits)) return NULL;
+    required = zcsr_light2d_buffer_bytes_required_ex(limits);
     if (required == 0u || bytes < required) return NULL;
 
-    capacity = zcsr_l2d_capacity_for_quality(max_quality);
-    if (!zcsr_l2d_layout(capacity, &lights_offset, &staging_offset,
-                         &occluders_offset, &occluder_attrs_offset,
-                         &inner_bytes)) return NULL;
+    if (!zcsr_l2d_layout(limits, &lights_offset, &staging_offset,
+                         &occluders_offset, &occluder_xy_offset,
+                         &occluder_attrs_offset, &mask_px_offset,
+                         &box_staging_offset, &inner_bytes)) return NULL;
 
     alignment = ZCSR_L2D_MAX_ALIGN;
     address = (uintptr_t)buffer;
@@ -283,8 +348,9 @@ zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
     ctx->max_quality = max_quality;
     ctx->width = width;
     ctx->height = height;
-    ctx->storage_capacity = capacity;
-    ctx->active_limit = zcsr_l2d_capacity_for_quality(initial_quality);
+    ctx->max_lights = limits->max_lights;
+    ctx->max_occluders = limits->max_occluders;
+    ctx->max_occluder_verts = limits->max_occluder_verts;
     ctx->lights = (zcsr_light*)(aligned_buffer + lights_offset);
     ctx->uniform_staging = (float*)(void*)(aligned_buffer + staging_offset);
     ctx->gbuffer = ZCSR_GL_L2D_TARGET_INVALID;
@@ -304,10 +370,11 @@ zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
     ctx->camera = NULL; /* built-in default until set_camera */
     ctx->occluder_count = 0u;
     ctx->occluder_verts = aligned_buffer + occluders_offset;
-    ctx->occluder_xy = (float*)(void*)(aligned_buffer + occluders_offset +
-                                       (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS);
+    ctx->occluder_xy = (float*)(void*)(aligned_buffer + occluder_xy_offset);
     ctx->occluder_attrs = (zcsr_l2d_occluder_attr*)(void*)
         (aligned_buffer + occluder_attrs_offset);
+    ctx->mask_px = (float*)(void*)(aligned_buffer + mask_px_offset);
+    ctx->box_staging = (float*)(void*)(aligned_buffer + box_staging_offset);
 
     if (max_quality >= ZCSR_LIGHT_QUALITY_HIGH) {
         zcsr_gl_capabilities caps;
@@ -377,7 +444,6 @@ bool zcsr_light2d_set_quality(zcsr_light2d_ctx* ctx, zcsr_light_quality quality)
     if ((quality == ZCSR_LIGHT_QUALITY_HIGH || quality == ZCSR_LIGHT_QUALITY_ULTRA)
         && ctx->gbuffer == ZCSR_GL_L2D_TARGET_INVALID) return false;
     ctx->quality = quality;
-    ctx->active_limit = zcsr_l2d_capacity_for_quality(quality);
     ctx->light_count = 0u;
     /* 切到 ULTRA 时把重开销项提到该档默认：全分辨率光/影缓冲 + bloom。
      * 切回其它档不主动回退，避免覆盖调用方 set_options 的结果。 */
@@ -441,10 +507,9 @@ bool zcsr_light2d_add_light(zcsr_light2d_ctx* ctx, const zcsr_light* light)
 {
     if (ctx == NULL || ctx->phase != ZCSR_L2D_PHASE_LIGHTING) return false;
     if (!zcsr_l2d_validate_light(light)) return false;
-    if (ctx->light_count >= ctx->active_limit ||
-        ctx->light_count >= ctx->storage_capacity) {
-        ZCSR_LOG_WARN("light2d", "light pool full (active limit %zu); add rejected",
-                      ctx->active_limit);
+    if (ctx->light_count >= ctx->max_lights) {
+        ZCSR_LOG_WARN("light2d", "light storage full (%zu); add rejected",
+                      ctx->max_lights);
         return false;
     }
     ctx->lights[ctx->light_count] = *light;
@@ -543,10 +608,10 @@ bool zcsr_light2d_add_occluder(zcsr_light2d_ctx* ctx, const zcsr_light2d_occlude
     zcsr_l2d_occluder_attr* attr;
     if (ctx == NULL || occluder == NULL || occluder->xy == NULL) return false;
     if (ctx->phase != ZCSR_L2D_PHASE_IDLE && ctx->phase != ZCSR_L2D_PHASE_DONE) return false;
-    if (occluder->count < 3u || occluder->count > (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS) return false;
-    if (ctx->occluder_count >= (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS) {
-        ZCSR_LOG_WARN("light2d", "occluder pool full (%u); add rejected",
-                      (unsigned int)ZCSR_LIGHT2D_MAX_OCCLUDERS);
+    if (occluder->count < 3u || occluder->count > ctx->max_occluder_verts) return false;
+    if (ctx->occluder_count >= ctx->max_occluders) {
+        ZCSR_LOG_WARN("light2d", "occluder storage full (%zu); add rejected",
+                      ctx->max_occluders);
         return false;
     }
     for (i = 0u; i < occluder->count * 2u; ++i) {
@@ -556,7 +621,7 @@ bool zcsr_light2d_add_occluder(zcsr_light2d_ctx* ctx, const zcsr_light2d_occlude
         !isfinite(occluder->distance)) return false;
     if (occluder->factor <= 0.0f || occluder->factor > 1.0f) return false;
     dst = ctx->occluder_xy +
-        ctx->occluder_count * (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u;
+        ctx->occluder_count * ctx->max_occluder_verts * 2u;
     for (i = 0u; i < occluder->count * 2u; ++i) dst[i] = occluder->xy[i];
     ctx->occluder_verts[ctx->occluder_count] = (uint8_t)occluder->count;
     attr = &ctx->occluder_attrs[ctx->occluder_count];
@@ -630,7 +695,7 @@ static void zcsr_l2d_emit_occluders(zcsr_light2d_ctx* ctx,
     size_t o, j;
     for (o = 0u; o < ctx->occluder_count; ++o) {
         const float* poly = ctx->occluder_xy +
-            o * (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u;
+            o * ctx->max_occluder_verts * 2u;
         const zcsr_l2d_occluder_attr* attr = &ctx->occluder_attrs[o];
         const unsigned int n = ctx->occluder_verts[o];
         const int reverse = (attr->flags & ZCSR_L2D_OCC_REVERSE) ? 1 : 0;
@@ -671,7 +736,7 @@ static void zcsr_l2d_emit_occluders(zcsr_light2d_ctx* ctx,
             const int covered = (attr->flags & ZCSR_L2D_OCC_AUTO_OFF)
                 ? (light->height > attr->height) : 1;
             if (covered) {
-                float pxs[ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u];
+                float* pxs = ctx->mask_px;
                 for (j = 0u; j < (size_t)n; ++j) {
                     pxs[j * 2u] = (poly[j * 2u] - cam->center_x) * ppu + half_w;
                     pxs[j * 2u + 1u] = (poly[j * 2u + 1u] - cam->center_y) * ppu + half_h;
@@ -763,15 +828,15 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
     }
 
     /* ray_shadows: upload every occluder as footprint AABB + height (2 vec4
-     * each, packed into the staging buffer) and let the light shader run the
-     * per-pixel segment-vs-prism test; the 2D extrusion mask is bypassed. */
+     * each) and let the light shader run the per-pixel segment-vs-prism test;
+     * the 2D extrusion mask is bypassed. The texture capacity is
+     * ctx->max_occluders, not an engine constant. */
     if (ctx->options.ray_shadows && ctx->occluder_count > 0u) {
         size_t box_count = 0u;
         size_t v;
-        for (i = 0u; i < ctx->occluder_count &&
-                    box_count < (size_t)ZCSR_LIGHT2D_MAX_OCCLUDERS; ++i) {
+        for (i = 0u; i < ctx->occluder_count; ++i) {
             const float* poly = ctx->occluder_xy +
-                i * (size_t)ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS * 2u;
+                i * ctx->max_occluder_verts * 2u;
             const unsigned int n = ctx->occluder_verts[i];
             float min_x = poly[0];
             float min_y = poly[1];
@@ -783,20 +848,18 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
                 if (poly[v * 2u + 1u] < min_y) min_y = poly[v * 2u + 1u];
                 if (poly[v * 2u + 1u] > max_y) max_y = poly[v * 2u + 1u];
             }
-            ctx->uniform_staging[box_count * 8u + 0u] = min_x;
-            ctx->uniform_staging[box_count * 8u + 1u] = min_y;
-            ctx->uniform_staging[box_count * 8u + 2u] = max_x;
-            ctx->uniform_staging[box_count * 8u + 3u] = max_y;
-            ctx->uniform_staging[box_count * 8u + 4u] = ctx->occluder_attrs[i].height;
-            ctx->uniform_staging[box_count * 8u + 5u] = 0.0f;
-            ctx->uniform_staging[box_count * 8u + 6u] = 0.0f;
-            ctx->uniform_staging[box_count * 8u + 7u] = 0.0f;
+            ctx->box_staging[box_count * 8u + 0u] = min_x;
+            ctx->box_staging[box_count * 8u + 1u] = min_y;
+            ctx->box_staging[box_count * 8u + 2u] = max_x;
+            ctx->box_staging[box_count * 8u + 3u] = max_y;
+            ctx->box_staging[box_count * 8u + 4u] = ctx->occluder_attrs[i].height;
+            ctx->box_staging[box_count * 8u + 5u] = 0.0f;
+            ctx->box_staging[box_count * 8u + 6u] = 0.0f;
+            ctx->box_staging[box_count * 8u + 7u] = 0.0f;
             ++box_count;
         }
-        if (!zcsr_gl_l2d_uniform_vec4_array(ctx->renderer, "u_Boxes",
-                                            ctx->uniform_staging,
-                                            box_count * 2u) ||
-            !zcsr_gl_l2d_uniform_1i(ctx->renderer, "u_BoxCount", (int)box_count)) {
+        if (!zcsr_gl_l2d_set_ray_boxes(ctx->renderer, ctx->box_staging,
+                                       box_count, ctx->max_occluders)) {
             return false;
         }
     }

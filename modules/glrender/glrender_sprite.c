@@ -4,6 +4,7 @@
 #include "glrender_internal.h"
 #include "glrender_gl.h"
 #include "zcsr/font_atlas.h"
+#include "zcsr/color_pipeline.h"
 #include "zcsr/diagnostics.h"
 
 #include <math.h>
@@ -14,11 +15,26 @@
  * Vertex queue / quad push / draw recording
  * =========================================================================================== */
 
+void zcsr_gl_set_path_a_tint_linear(zcsr_gl_renderer* renderer, bool linear) {
+    if (renderer != NULL) renderer->path_a_tint_linear = linear;
+}
+
+bool zcsr_gl_get_path_a_tint_linear(const zcsr_gl_renderer* renderer) {
+    return renderer != NULL && renderer->path_a_tint_linear;
+}
+
 void zcsr_gl_push_vertex(zcsr_gl_renderer* r, float x, float y, float u, float v,
                          float cr, float cg, float cb, float ca,
                          zcsr_color_mode mode, float amount) {
     zcsr_gl_vertex* out;
     if (!r || r->vertex_count >= ZCSR_GL_MAX_VERTICES) return;
+    if (ZCSR_COLOR_TIER != ZCSR_COLOR_OPT_DIRECT_SRGB && !r->path_a_tint_linear) {
+        const zcsr_color_pipeline_desc* p = r->color_pipeline != NULL
+            ? r->color_pipeline : zcsr_color_pipeline_default();
+        cr = zcsr_color_pipeline_to_linear(p, cr);
+        cg = zcsr_color_pipeline_to_linear(p, cg);
+        cb = zcsr_color_pipeline_to_linear(p, cb);
+    }
     out = &r->vertices[r->vertex_count++];
     *out = (zcsr_gl_vertex){ x, y, u, v, cr, cg, cb, ca, (float)mode, amount };
 }

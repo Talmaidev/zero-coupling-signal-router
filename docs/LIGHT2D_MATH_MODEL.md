@@ -22,18 +22,14 @@ test_light2d_math 地面往返）。
 s_x = W/2 + (x − c_x)·p
 s_y = H/2 + ((y − c_y) − k·z)·p
 ```
-- 实现现状（CURRENT，技术债）：同式手写多处——camera.c
-  `world_to_px`/`px_to_world`（CPU）；geo VS（同式，k 经 u_k uniform 重写）；
-  testmain `project()` 镜像（LOW 路径）。这些副本的一致性由 test_light2d_math 断言守着
-  （投影往返、k-shift 定律：`ay − by = Δk·z·ppu`，k 增大→屏幕上移）。
-  **TARGET(CONTRACT)**：公式由 `.proj` 受限语法单源生成 C 与 GLSL；camera.c
-  符号名保留为生成产物的稳定入口（保留入口、替换实现），geo VS 与 2D shader
-  映射来自同一生成物；testmain `project()` 降级为测试侧镜像，由生成表驱动的
-  断言比对。契约全文：`docs/PROJECTION_SOURCE_CONTRACT.md`。
-- 参数权威（CURRENT）：k = `zcsr_camera.height_shear`（camera.h），PPU、视口
-  同理归相机与调用时 GL_VIEWPORT；shader 内无剪切常量（grep 核对：geo shader
-  的 0.5 仅为视口居中与法线编码）。本节"唯一权威"只指参数，不指公式实现；
-  公式单源归属见上条新契约。
+- 实现：`projection/height_shear.proj` 是唯一文本源，configure 时生成 C 与 GLSL；
+  `camera.c`、`glrender_l2d_geo.c` 的三个 VS、`integration/testmain.c` 全部消费同一
+  生成物。`test_light2d_math` 断言投影往返与 k-shift 定律
+  （`ay − by = Δk·z·ppu`，k 增大→屏幕上移），不再维护手写副本。
+  契约见 `docs/PROJECTION_SOURCE_CONTRACT.md`。
+- 参数权威：k = `zcsr_camera.height_shear`（camera.h），PPU、视口
+  同理归相机与调用时 GL_VIEWPORT；shader 内无剪切常量（公式中的 0.5
+  是视口居中，不是场景常量）。
 - 视口 W/H 取调用时 GL_VIEWPORT（geo_begin :284）——渲染目标为权威，
   相机 view 字段仅咨询。
 - p（PPU）来自相机，任何模块不硬编码（基线调试值 96）。
@@ -66,7 +62,7 @@ G-buffer 对 k 不变（世界数据不随投影改写）= 场景级属性，Q3 
 | G2 Normal | RGBA8 | 表面朝向（编码见 §2.3） | geo FS | light FS（仅 xy） |
 | G3 Emissive | RGBA16F | 线性自发光 | geo FS（uniform） | 合成 FS |
 
-禁止 `gl_FragCoord` 反推 Position（丢 z；历史教训）。
+禁止 `gl_FragCoord` 反推 Position（会丢 z）。
 
 ### 2.3 法线 【CURRENT + UNSUPPORTED 边界】
 写入：`enc = n*0.5+0.5`（z 分量有值）。光照解码（ext.c light FS）：
@@ -124,8 +120,7 @@ tonemap 在合成 FS，显示编码不在 shader 内写死公式。该 LUT **作
 （shader 内 dist<1e-6 时取 (0,0,1) 保护）。
 
 ### 4.2 漫反射 【CURRENT】
-`d = max(0, N·L̂)`，N 按本文 §2.3 解码（纯项，无底薪——历史缺陷
-0.45 底薪已在第八轮移除）。朝上面受光完全来自光高的仰角贡献：
+`d = max(0, N·L̂)`，N 按本文 §2.3 解码（纯项，无底薪）。朝上面受光完全来自光高的仰角贡献：
 `N=(0,0,1)` 时 `d = lz/dist`。
 
 ### 4.3 衰减 【CURRENT】
@@ -146,7 +141,7 @@ PROPOSED 候选（未来统一用，当前不用）：`a = max(0,1−r²)²`—�
 C_lin = decode_srgb(G0) ⊙ (E_lin + Σ light_lin + vec3(0.03))  （环境光 0.03 固定）
 C_out = DisplayEncode(C_lin/(C_lin+1))                         （color_pipeline LUT）
 ```
-**Emissive 当前语义（合并前审计明确）**：E_lin 在合成中**先与光照/
+**Emissive 语义**：E_lin 在合成中**先与光照/
 环境光相加，再被 albedo_lin 逐通道调制**——即发光面的颜色也受其
 albedo 染色。这**不是**教科书式的独立加性自发光
 `C_lin = albedo_lin ⊙ (Σ light_lin + amb) + E_lin`；后者在当前
@@ -172,7 +167,7 @@ PROPOSED 单独立项并重新跑合成回归。半透明混合 = UNSUPPORTED
 x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化段，
 全部确定性断言）。
 
-### 5.2 遮挡体参数语义 【CURRENT + G1 裁决】
+### 5.2 遮挡体参数语义
 - ray 路径消费：footprint AABB + height（棱柱高度真实参与：光越低影越长。
   地面接收点（z=0）的阴影尖端由相似三角形给出。
   **坐标假设**：测试场景光源水平位置在 x_L=0，遮挡体远边在 x_max、
@@ -184,10 +179,8 @@ x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化�
   L_z=2.1 → x_tip=63。ctest 断言覆盖 L_z=3/5 双端与 L_z=2.1 尖端两侧
   （x=62.9 在内、x=63.1 在外）。**勿把 x_L=0 特例误当通用式使用。**
 - `factor/distance/reverse/self_shadow`：2D 挤出掩码路径消费
-  （浓度/有限带/反向/自阴影填充）；ray 路径不消费（硬 1.0/无限楔）——
-  **契约已声明**（light2d.h ray_shadows 注释、INTEGRATION §7），
-  裁决=结论 3（非缺陷）。平行光无论 ray 开关都走掩码路径（属性齐全），
-  走查证据 light2d.c:702-740（"parallel+ray 丢阴影"假设被证伪）。
+  （浓度/有限带/反向/自阴影填充）；ray 路径不消费（硬 1.0/无限楔）。
+  平行光无论 ray 开关都走掩码路径。
 - alpha 与遮挡分离：cutout 只决定 G-buffer 片元生死（§3.1），
   永不生成/裁剪遮挡几何。UNSUPPORTED：纹理 alpha 自动遮挡。
 
@@ -201,16 +194,16 @@ x_tip = xmax·Lz/(Lz−H) 含 Lz=3/5 双光高与 near-H 长影边界 + 退化�
 
 | 阶段 | 输入 | 输出 | 责任文件 | 失败行为 |
 |---|---|---|---|---|
-| 投影 | 世界点+相机 | gl_Position / 屏幕像素 | camera.c、geo VS、testmain 镜像 | 参数非法=false |
+| 投影 | 世界点+相机 | gl_Position / 屏幕像素 | camera.c、geo VS、testmain（公共相机入口） | 参数非法=false |
 | G-buffer 写入 | 面+材质 | 四附件 | glrender_l2d_geo.c | 校验失败=false，无写入 |
-| 阴影 | G1+光+遮挡体 | V 因子 | ext.c light FS / light2d.c | 盒数>8 截断 |
+| 阴影 | G1+光+遮挡体 | V 因子 | ext.c light FS / light2d.c | 盒数由 max_occluders 与 GL 纹理上限约束，无固定截断 |
 | 光累积 | G-buffer+光 | 光缓冲 RGBA16F | ext.c light program | emit 失败=false |
 | 合成 | 光缓冲+G0+G3 | RGBA16F 线性 frame（present 再 LUT encode） | ext.c deferred/bloom FS | 目标绑定失败=false |
 
 Light2D 2.5D 路径的参数权威：相机参数（center/PPU/height_shear）→本文 §1 +
 camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。投影/逆变换公式的
-实现归属：现状多处重复（§1.2，技术债），单源目标见
-`PROJECTION_SOURCE_CONTRACT.md`；"唯一权威"在此只用于参数。其他文档引用不复制。
+唯一文本源是 `projection/height_shear.proj`，生成 C/GLSL 后由 camera、geo VS 与
+testmain 共同消费，详见 `PROJECTION_SOURCE_CONTRACT.md`。其他文档引用不复制。
 其余 projection space（含 3D ortho / perspective）不在这条 Light2D 公式链内，
 见 `SPACE_CONTRACT.md`。
 
@@ -220,18 +213,18 @@ camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。�
 |---|---|---|---|
 | 投影往返 | 已知世界点恢复原坐标 | test_light2d_math | ✅自动 |
 | k-shift | Δk 只动屏幕（ay−by=Δk·z·p），世界不动 | ctest + Q3 双 k 探针 | ✅自动+运行 |
-| G1 Position | 世界 XYZ 非 gl_FragCoord | 源码审计 + Position 窗格解码 | ✅ |
-| Normal | 编码解码一致；支持域=朝上+轴对齐 | 源码审计（D2 边界） | ✅审计 |
-| Alpha-cutout | <0.5 丢；=0.5 过（严格小于） | shader :92 + rug 框探针 | ✅审计+运行 |
+| G1 Position | 世界 XYZ 非 gl_FragCoord | 静态代码对照 + Position 窗格解码 | ✅ |
+| Normal | 编码解码一致；支持域=朝上+轴对齐 | 静态代码对照（D2 边界） | ✅静态对照 |
+| Alpha-cutout | <0.5 丢；=0.5 过（严格小于） | shader :92 + rug 框探针 | ✅静态对照+运行 |
 | UV | 全区域/子矩形采样正确 | rug A/B 探针 | ✅运行 |
-| 光照方向 | max(0,N·L̂) 逐样例 | 源码审计（公式直查） | 审计（无数值单测） |
-| 衰减 | r≥1 无第一项 | 源码审计 | 审计 |
+| 光照方向 | max(0,N·L̂) 逐样例 | 静态代码对照（公式直查） | 静态对照（无数值单测） |
+| 衰减 | r≥1 无第一项 | 静态代码对照 | 静态对照 |
 | 射线相交 | 密封用例+边界+尖端双光高+near-H 两侧 | ctest light2d_math + autoquit proof | ✅自动（CPU 镜像） |
-| 颜色空间 | Path A/B 都写 RGBA16F 线性帧；纹理采样器解码；tint/常量按域解码；present 仅一次 LUT encode | 源码审计 + `light2d_environment`/`scene_submit` + integration slice | ✅运行 |
-| 合成目标 | 结果落统一线性 frame，不直写默认目标 | v15 修复 + 探针 + `glrender_test` 线性回读 | ✅运行 |
+| 颜色空间 | Path A/B 都写 RGBA16F 线性帧；纹理采样器解码；tint 在 CPU 提交边界按域解码（线性入口直通）；present 仅一次 LUT encode | 静态代码对照 + `light2d_environment`/`scene_submit` + integration slice | ✅运行 |
+| 合成目标 | 结果落统一线性 frame，不直写默认目标 | 探针 + `glrender_test` 线性回读 | ✅运行 |
 | 平行光 | sun 一等环境光，`dir_z` 推影长；integration slice 实跑 | `zcsr_light2d_integration_slice` | ✅运行 |
 
-### 7.1 证据等级区分（v1.1 审计补记）
+### 7.1 证据等级区分
 
 不同验证手段证明的对象不同，不能互相替代：
 
@@ -250,14 +243,14 @@ camera.h；alpha→§3.1 + geo 头注释；遮挡语义→§5.2 + light2d.h。�
   的探针（光源照亮区 vs 遮挡暗区的亮度差）。这是后续专项验收项，
   暂不扩建。
 
-源码层面已逐行核对 GLSL zcsr_ray_blocked 与 CPU seg_blocked 的 slab
-公式、t 区间 (1e-4, 1-1e-4)、平行退化处理一致——这是审计证据，不是
+源码层面已逐行对照 GLSL zcsr_ray_blocked 与 CPU seg_blocked 的 slab
+公式、t 区间 (1e-4, 1-1e-4)、平行退化处理一致——这是静态代码对照，不是
 运行证据。
 
-## 8. 完成标准自查（对应补充令 §十二）
+## 8. 完成标准自查
 
-1. 世界→屏幕：§1.2（现状多处重复实现，ctest 断言守一致；目标单源=.proj 生成
-   C/GLSL，testmain 镜像为测试侧校验，见 PROJECTION_SOURCE_CONTRACT.md）。
+1. 世界→屏幕：§1.2（`.proj` 单源生成 C/GLSL，camera/geo VS/testmain 共用，
+   见 PROJECTION_SOURCE_CONTRACT.md）。
 2. 几何→四附件：§2.2 生产者/消费者表。
 3. Normal 支持域：§2.3（朝上+轴对齐；斜面=PROPOSED 触发条件）。
 4. 线性化点：§3.2（几何提交边界唯一解码，G0 RGBA16F 线性）；输出编码：合成 FS 的
