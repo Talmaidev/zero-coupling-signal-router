@@ -65,11 +65,17 @@ static const char* zcsr_gl_3d_main_fs =
     "in vec3 v_world;\n"
     "in vec3 v_normal;\n"
     "in vec2 v_uv;\n"
-    "uniform vec3 u_light_dir;\n"
-    "uniform vec3 u_light_color;\n"
     "uniform vec3 u_ambient;\n"
     "uniform vec3 u_albedo;\n"
     "uniform vec3 u_tint;\n"
+    "uniform float u_exposure;\n"
+    "uniform float u_grade_amount;\n"
+    "uniform vec3 u_grade_color;\n"
+    "uniform int u_light_count;\n"
+    "uniform vec4 u_light_pos[8];\n"
+    "uniform vec4 u_light_dir[8];\n"
+    "uniform vec4 u_light_color[8];\n"
+    "uniform vec4 u_light_params[8];\n"
     "uniform int u_has_tex;\n"
     "uniform sampler2D u_tex;\n"
     "uniform sampler2D u_shadow_map;\n"
@@ -93,13 +99,46 @@ static const char* zcsr_gl_3d_main_fs =
     "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0,  1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
     "  return sum * 0.25;\n"
     "}\n"
+    "float spot_window(float cos_angle, float inner_cos, float outer_cos) {\n"
+    "  if (inner_cos <= outer_cos) return cos_angle >= inner_cos ? 1.0 : 0.0;\n"
+    "  return smoothstep(outer_cos, inner_cos, cos_angle);\n"
+    "}\n"
     "void main() {\n"
     "  vec3 n = normalize(v_normal);\n"
     "  vec3 base = u_albedo * u_tint;\n"
     "  if (u_has_tex != 0) base *= texture(u_tex, v_uv).rgb;\n"
-    "  float ndl = max(dot(n, normalize(u_light_dir)), 0.0);\n"
-    "  float shadow = u_shadows != 0 ? shadow_factor(v_world) : 1.0;\n"
-    "  vec3 lit = base * (u_ambient + u_light_color * (ndl * shadow));\n"
+    "  base = mix(base, u_grade_color, clamp(u_grade_amount, 0.0, 1.0));\n"
+    "  vec3 lit = u_ambient;\n"
+    "  for (int i = 0; i < 8; ++i) {\n"
+    "    if (i >= u_light_count) break;\n"
+    "    int kind = int(u_light_dir[i].w + 0.5);\n"
+    "    vec3 dir = u_light_dir[i].xyz;\n"
+    "    vec3 lcol = u_light_color[i].rgb * u_light_color[i].w;\n"
+    "    vec3 lvec;\n"
+    "    float atten = 1.0;\n"
+    "    float spot = 1.0;\n"
+    "    if (kind == 0) {\n"
+    "      float len = length(dir);\n"
+    "      if (len < 0.000001) continue;\n"
+    "      lvec = -dir / len;\n"
+    "    } else {\n"
+    "      vec3 to_light = u_light_pos[i].xyz - v_world;\n"
+    "      float d2 = dot(to_light, to_light);\n"
+    "      if (d2 < 0.00000001) continue;\n"
+    "      lvec = to_light / sqrt(d2);\n"
+    "      atten = 1.0 / max(d2, 0.0001);\n"
+    "      if (kind == 2) {\n"
+    "        float dirlen = length(dir);\n"
+    "        if (dirlen < 0.000001) continue;\n"
+    "        float cos_angle = dot(-dir / dirlen, lvec);\n"
+    "        spot = spot_window(cos_angle, u_light_params[i].x, u_light_params[i].y);\n"
+    "      }\n"
+    "    }\n"
+    "    float ndl = max(dot(n, lvec), 0.0);\n"
+    "    float shadow = (u_shadows != 0 && kind == 0) ? shadow_factor(v_world) : 1.0;\n"
+    "    lit += lcol * (ndl * atten * spot * shadow);\n"
+    "  }\n"
+    "  lit *= base * max(u_exposure, 0.0);\n"
     "  o_color = vec4(max(lit, vec3(0.0)), 1.0);\n"
     "}\n";
 
@@ -237,8 +276,6 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     }
     r->g3d_loc_mvp = glGetUniformLocation(r->g3d_prog, "u_mvp");
     r->g3d_loc_model = glGetUniformLocation(r->g3d_prog, "u_model");
-    r->g3d_loc_light_dir = glGetUniformLocation(r->g3d_prog, "u_light_dir");
-    r->g3d_loc_light_color = glGetUniformLocation(r->g3d_prog, "u_light_color");
     r->g3d_loc_ambient = glGetUniformLocation(r->g3d_prog, "u_ambient");
     r->g3d_loc_albedo = glGetUniformLocation(r->g3d_prog, "u_albedo");
     r->g3d_loc_tint = glGetUniformLocation(r->g3d_prog, "u_tint");
@@ -248,15 +285,26 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     r->g3d_loc_shadow_texel = glGetUniformLocation(r->g3d_prog, "u_shadow_texel");
     r->g3d_loc_shadow_bias = glGetUniformLocation(r->g3d_prog, "u_shadow_bias");
     r->g3d_loc_shadows = glGetUniformLocation(r->g3d_prog, "u_shadows");
+    r->g3d_loc_exposure = glGetUniformLocation(r->g3d_prog, "u_exposure");
+    r->g3d_loc_grade_amount = glGetUniformLocation(r->g3d_prog, "u_grade_amount");
+    r->g3d_loc_grade_color = glGetUniformLocation(r->g3d_prog, "u_grade_color");
+    r->g3d_loc_light_count = glGetUniformLocation(r->g3d_prog, "u_light_count");
+    r->g3d_loc_light_pos = glGetUniformLocation(r->g3d_prog, "u_light_pos[0]");
+    r->g3d_loc_light_dir = glGetUniformLocation(r->g3d_prog, "u_light_dir[0]");
+    r->g3d_loc_light_color = glGetUniformLocation(r->g3d_prog, "u_light_color[0]");
+    r->g3d_loc_light_params = glGetUniformLocation(r->g3d_prog, "u_light_params[0]");
     r->g3d_shadow_loc_light_mvp =
         glGetUniformLocation(r->g3d_shadow_prog, "u_light_mvp");
     if (r->g3d_loc_mvp < 0 || r->g3d_loc_model < 0 ||
-        r->g3d_loc_light_dir < 0 || r->g3d_loc_light_color < 0 ||
         r->g3d_loc_ambient < 0 || r->g3d_loc_albedo < 0 ||
         r->g3d_loc_tint < 0 ||
         r->g3d_loc_has_tex < 0 || r->g3d_loc_shadow_map < 0 ||
         r->g3d_loc_light_vp < 0 || r->g3d_loc_shadow_texel < 0 ||
         r->g3d_loc_shadow_bias < 0 || r->g3d_loc_shadows < 0 ||
+        r->g3d_loc_exposure < 0 || r->g3d_loc_grade_amount < 0 ||
+        r->g3d_loc_grade_color < 0 || r->g3d_loc_light_count < 0 ||
+        r->g3d_loc_light_pos < 0 || r->g3d_loc_light_dir < 0 ||
+        r->g3d_loc_light_color < 0 || r->g3d_loc_light_params < 0 ||
         r->g3d_shadow_loc_light_mvp < 0) {
         ZCSR_LOG_ERROR("glrender", "3D init: one or more uniforms were optimized out");
         glDeleteProgram(r->g3d_prog);
@@ -537,9 +585,69 @@ void zcsr_gl_3d_mesh_destroy(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh) {
     zcsr_gl_state_cache_invalidate(r);
 }
 
+/* Pack the frame's explicit light list into the four vec4 uniform arrays. The
+ * legacy single directional light remains the default for existing callers.
+ * Invalid entries are neutralized rather than sent to the shader as NaN. */
+static uint32_t zcsr_gl_3d_prepare_lights(const zcsr_gl_3d_frame* frame,
+                                           float pos[ZCSR_GL_3D_MAX_LIGHTS * 4],
+                                           float dir[ZCSR_GL_3D_MAX_LIGHTS * 4],
+                                           float color[ZCSR_GL_3D_MAX_LIGHTS * 4],
+                                           float params[ZCSR_GL_3D_MAX_LIGHTS * 4]) {
+    uint32_t i;
+    uint32_t count = frame->light_count;
+    memset(pos, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
+    memset(dir, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
+    memset(color, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
+    memset(params, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
+    if (count == 0u) {
+        for (i = 0; i < 3u; ++i) {
+            dir[i] = zcsr_gl_3d_finite3(frame->light_direction)
+                         ? -frame->light_direction[i] : 0.0f;
+            color[i] = zcsr_gl_3d_finite3(frame->light_color)
+                           ? frame->light_color[i] : 0.0f;
+        }
+        color[3] = 1.0f; /* intensity */
+        dir[3] = 0.0f;   /* directional */
+        return 1u;
+    }
+    if (count > ZCSR_GL_3D_MAX_LIGHTS) count = ZCSR_GL_3D_MAX_LIGHTS;
+    for (i = 0; i < count; ++i) {
+        const zcsr_gl_3d_light* light = &frame->lights[i];
+        int kind = (int)light->kind;
+        float intensity;
+        if (kind < 0 || kind > 2) kind = 0;
+        intensity = isfinite(light->intensity) ? light->intensity : 1.0f;
+        if (intensity < 0.0f) intensity = 0.0f;
+        pos[i * 4 + 0] = zcsr_gl_3d_finite3(light->position) ? light->position[0] : 0.0f;
+        pos[i * 4 + 1] = zcsr_gl_3d_finite3(light->position) ? light->position[1] : 0.0f;
+        pos[i * 4 + 2] = zcsr_gl_3d_finite3(light->position) ? light->position[2] : 0.0f;
+        dir[i * 4 + 0] = zcsr_gl_3d_finite3(light->direction) ? light->direction[0] : 0.0f;
+        dir[i * 4 + 1] = zcsr_gl_3d_finite3(light->direction) ? light->direction[1] : 0.0f;
+        dir[i * 4 + 2] = zcsr_gl_3d_finite3(light->direction) ? light->direction[2] : 0.0f;
+        dir[i * 4 + 3] = (float)kind;
+        color[i * 4 + 0] = zcsr_gl_3d_finite3(light->color) ? light->color[0] : 0.0f;
+        color[i * 4 + 1] = zcsr_gl_3d_finite3(light->color) ? light->color[1] : 0.0f;
+        color[i * 4 + 2] = zcsr_gl_3d_finite3(light->color) ? light->color[2] : 0.0f;
+        color[i * 4 + 3] = intensity;
+        params[i * 4 + 0] = isfinite(light->inner_cos) ? light->inner_cos : 0.0f;
+        params[i * 4 + 1] = isfinite(light->outer_cos) ? light->outer_cos : 0.0f;
+        if (params[i * 4 + 0] < -1.0f) params[i * 4 + 0] = -1.0f;
+        if (params[i * 4 + 0] > 1.0f) params[i * 4 + 0] = 1.0f;
+        if (params[i * 4 + 1] < -1.0f) params[i * 4 + 1] = -1.0f;
+        if (params[i * 4 + 1] > 1.0f) params[i * 4 + 1] = 1.0f;
+    }
+    return count;
+}
+
 bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
-    float light_dir[3];
-    float light_len;
+    float light_pos[ZCSR_GL_3D_MAX_LIGHTS * 4];
+    float light_dir[ZCSR_GL_3D_MAX_LIGHTS * 4];
+    float light_color[ZCSR_GL_3D_MAX_LIGHTS * 4];
+    float light_params[ZCSR_GL_3D_MAX_LIGHTS * 4];
+    uint32_t light_count;
+    float exposure;
+    float grade_amount;
+    float grade_color[3];
     if (r == NULL || frame == NULL) return false;
     if (r->target != 0) {
         ZCSR_LOG_ERROR("glrender", "3D begin: only the linear frame target is supported");
@@ -550,21 +658,21 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
 
     zcsr_gl_3d_mat4_multiply(r->g3d_view_proj, frame->projection, frame->view);
     memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
-
-    light_dir[0] = frame->light_direction[0];
-    light_dir[1] = frame->light_direction[1];
-    light_dir[2] = frame->light_direction[2];
-    light_len = sqrtf(light_dir[0] * light_dir[0] +
-                      light_dir[1] * light_dir[1] +
-                      light_dir[2] * light_dir[2]);
-    if (light_len < 1e-6f) {
-        light_dir[0] = 0.0f;
-        light_dir[1] = 1.0f;
-        light_dir[2] = 0.0f;
+    light_count = zcsr_gl_3d_prepare_lights(frame, light_pos, light_dir,
+                                            light_color, light_params);
+    exposure = isfinite(frame->exposure) && frame->exposure > 0.0f
+                   ? frame->exposure : 1.0f;
+    grade_amount = isfinite(frame->grade_amount) ? frame->grade_amount : 0.0f;
+    if (grade_amount < 0.0f) grade_amount = 0.0f;
+    if (grade_amount > 1.0f) grade_amount = 1.0f;
+    if (!zcsr_gl_3d_finite3(frame->grade_color)) {
+        grade_color[0] = 0.0f;
+        grade_color[1] = 0.0f;
+        grade_color[2] = 0.0f;
     } else {
-        light_dir[0] /= light_len;
-        light_dir[1] /= light_len;
-        light_dir[2] /= light_len;
+        grade_color[0] = frame->grade_color[0];
+        grade_color[1] = frame->grade_color[1];
+        grade_color[2] = frame->grade_color[2];
     }
 
     if (frame->enable_shadows &&
@@ -596,9 +704,15 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glUseProgram(r->g3d_prog);
-    glUniform3f(r->g3d_loc_light_dir, light_dir[0], light_dir[1], light_dir[2]);
-    glUniform3f(r->g3d_loc_light_color, frame->light_color[0],
-                frame->light_color[1], frame->light_color[2]);
+    glUniform1f(r->g3d_loc_exposure, exposure);
+    glUniform1f(r->g3d_loc_grade_amount, grade_amount);
+    glUniform3f(r->g3d_loc_grade_color, grade_color[0], grade_color[1],
+                grade_color[2]);
+    glUniform1i(r->g3d_loc_light_count, (GLint)light_count);
+    glUniform4fv(r->g3d_loc_light_pos, ZCSR_GL_3D_MAX_LIGHTS, light_pos);
+    glUniform4fv(r->g3d_loc_light_dir, ZCSR_GL_3D_MAX_LIGHTS, light_dir);
+    glUniform4fv(r->g3d_loc_light_color, ZCSR_GL_3D_MAX_LIGHTS, light_color);
+    glUniform4fv(r->g3d_loc_light_params, ZCSR_GL_3D_MAX_LIGHTS, light_params);
     glUniform3f(r->g3d_loc_ambient, frame->ambient[0], frame->ambient[1],
                 frame->ambient[2]);
     zcsr_gl_uniform_matrix4fv(r->g3d_loc_light_vp, frame->light_view_projection);

@@ -281,8 +281,6 @@ struct zcsr_gl_renderer {
     unsigned int g3d_shadow_prog;
     int g3d_loc_mvp;
     int g3d_loc_model;
-    int g3d_loc_light_dir;
-    int g3d_loc_light_color;
     int g3d_loc_ambient;
     int g3d_loc_albedo;
     int g3d_loc_tint;
@@ -292,6 +290,14 @@ struct zcsr_gl_renderer {
     int g3d_loc_shadow_texel;
     int g3d_loc_shadow_bias;
     int g3d_loc_shadows;
+    int g3d_loc_exposure;
+    int g3d_loc_grade_amount;
+    int g3d_loc_grade_color;
+    int g3d_loc_light_count;
+    int g3d_loc_light_pos;
+    int g3d_loc_light_dir;
+    int g3d_loc_light_color;
+    int g3d_loc_light_params;
     int g3d_shadow_loc_light_mvp;
     unsigned int g3d_shadow_fbo;
     unsigned int g3d_shadow_tex;

@@ -178,6 +178,40 @@ static void cube_mesh(zcsr_gl_3d_vertex v[8], uint32_t idx[36]) {
     memcpy(idx, faces, sizeof faces);
 }
 
+static void frame_ambient_only(zcsr_gl_3d_frame* frame, float ambient) {
+    frame->light_count = 0;
+    frame->light_direction[0] = 0.0f;
+    frame->light_direction[1] = 0.0f;
+    frame->light_direction[2] = 0.0f;
+    frame->light_color[0] = 0.0f;
+    frame->light_color[1] = 0.0f;
+    frame->light_color[2] = 0.0f;
+    frame->ambient[0] = ambient;
+    frame->ambient[1] = ambient;
+    frame->ambient[2] = ambient;
+    frame->clear_color[0] = 0.0f;
+    frame->clear_color[1] = 0.0f;
+    frame->clear_color[2] = 0.0f;
+    frame->clear_color[3] = 1.0f;
+    frame->enable_shadows = false;
+    frame->exposure = 1.0f;
+    frame->grade_amount = 0.0f;
+    frame->grade_color[0] = 0.0f;
+    frame->grade_color[1] = 0.0f;
+    frame->grade_color[2] = 0.0f;
+}
+
+static bool render_mesh_center(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
+                               zcsr_gl_3d_frame* frame, float model[16],
+                               unsigned char* pixels, size_t pixel_bytes,
+                               int* out_w, int* out_h) {
+    zcsr_gl_3d_mat4_identity(model);
+    if (!zcsr_gl_3d_begin(renderer, frame)) return false;
+    zcsr_gl_3d_draw_mesh(renderer, mesh, model);
+    zcsr_gl_3d_end(renderer);
+    return zcsr_gl_read_rgba(renderer, pixels, pixel_bytes, out_w, out_h);
+}
+
 static int test_render(void) {
     static unsigned char renderer_buf[16 * 1024 * 1024];
     static unsigned char pixels[W * H * 4];
@@ -393,6 +427,204 @@ static int test_render(void) {
     if (pixels[center] != 0 || pixels[center + 1] != 0 || pixels[center + 2] != 0) {
         printf("FAIL: black tint did not clear the instance color\n");
         ++failures;
+    }
+
+    /* 3D texture color space: the same 0.5 texel must arrive through the
+     * sampler-decoded DISPLAY path darker than the LINEAR passthrough path.
+     * This is the 3D equivalent of the 2D roundtrip gate. */
+    {
+        unsigned char gray[4] = { 128u, 128u, 128u, 255u };
+        zcsr_gl_texture display_tex;
+        zcsr_gl_texture linear_tex;
+        zcsr_gl_3d_mesh display_mesh;
+        zcsr_gl_3d_mesh linear_mesh;
+        zcsr_gl_3d_mesh_desc tex_desc = mesh_desc;
+        float model[16];
+        unsigned char display_value;
+        unsigned char linear_value;
+        display_tex = zcsr_gl_texture_create_ex(renderer, gray, 1, 1,
+                                                ZCSR_COLOR_SPACE_DISPLAY, true);
+        linear_tex = zcsr_gl_texture_create_ex(renderer, gray, 1, 1,
+                                               ZCSR_COLOR_SPACE_LINEAR, true);
+        tex_desc.texture = display_tex;
+        tex_desc.base_color[0] = 1.0f;
+        tex_desc.base_color[1] = 1.0f;
+        tex_desc.base_color[2] = 1.0f;
+        display_mesh = zcsr_gl_3d_mesh_create(renderer, &tex_desc);
+        tex_desc.texture = linear_tex;
+        linear_mesh = zcsr_gl_3d_mesh_create(renderer, &tex_desc);
+        if (display_tex == 0u || linear_tex == 0u ||
+            display_mesh == 0u || linear_mesh == 0u) {
+            printf("FAIL: 3D texture roundtrip setup failed\n");
+            ++failures;
+        } else {
+            frame_ambient_only(&frame, 1.0f);
+            if (!render_mesh_center(renderer, display_mesh, &frame, model,
+                                    pixels, sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: DISPLAY texture draw/readback failed\n");
+                ++failures;
+            } else {
+                display_value = pixels[center];
+                if (!render_mesh_center(renderer, linear_mesh, &frame, model,
+                                        pixels, sizeof pixels, &out_w, &out_h)) {
+                    printf("FAIL: LINEAR texture draw/readback failed\n");
+                    ++failures;
+                } else {
+                    linear_value = pixels[center];
+                    if (!(linear_value > display_value + 20u)) {
+                        printf("FAIL: 3D sRGB/linear decode mismatch (%u vs %u)\n",
+                               (unsigned)display_value, (unsigned)linear_value);
+                        ++failures;
+                    }
+                }
+            }
+        }
+        if (display_mesh != 0u) zcsr_gl_3d_mesh_destroy(renderer, display_mesh);
+        if (linear_mesh != 0u) zcsr_gl_3d_mesh_destroy(renderer, linear_mesh);
+        if (display_tex != 0u) zcsr_gl_texture_destroy(renderer, display_tex);
+        if (linear_tex != 0u) zcsr_gl_texture_destroy(renderer, linear_tex);
+    }
+
+    /* Linear exposure must change the frame before the single display encode. */
+    {
+        float model[16];
+        unsigned char low_exposure;
+        unsigned char high_exposure;
+        frame_ambient_only(&frame, 1.0f);
+        frame.exposure = 0.5f;
+        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: low-exposure draw/readback failed\n");
+            ++failures;
+        } else {
+            low_exposure = pixels[center];
+            frame.exposure = 2.0f;
+            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                    sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: high-exposure draw/readback failed\n");
+                ++failures;
+            } else {
+                high_exposure = pixels[center];
+                if (!(high_exposure > low_exposure + 20u)) {
+                    printf("FAIL: 3D exposure did not affect the linear frame (%u vs %u)\n",
+                           (unsigned)low_exposure, (unsigned)high_exposure);
+                    ++failures;
+                }
+            }
+        }
+        frame.exposure = 1.0f;
+    }
+
+    /* Linear palette grade must replace the albedo before lighting. */
+    {
+        float model[16];
+        frame_ambient_only(&frame, 1.0f);
+        frame.grade_amount = 1.0f;
+        frame.grade_color[0] = 1.0f;
+        frame.grade_color[1] = 0.0f;
+        frame.grade_color[2] = 0.0f;
+        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: graded draw/readback failed\n");
+            ++failures;
+        } else if (!(pixels[center] > pixels[center + 1] + 20u &&
+                     pixels[center] > pixels[center + 2] + 20u)) {
+            printf("FAIL: 3D grade did not produce a red palette\n");
+            ++failures;
+        }
+        frame.grade_amount = 0.0f;
+    }
+
+    /* A point light must add a linear contribution, not just take the legacy
+     * directional path. */
+    {
+        float model[16];
+        unsigned char ambient_value;
+        unsigned char point_value;
+        frame_ambient_only(&frame, 0.02f);
+        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: ambient-only draw/readback failed\n");
+            ++failures;
+        } else {
+            ambient_value = pixels[center];
+            frame.light_count = 1u;
+            frame.lights[0].kind = ZCSR_GL_3D_LIGHT_POINT;
+            frame.lights[0].position[0] = 0.0f;
+            frame.lights[0].position[1] = 0.0f;
+            frame.lights[0].position[2] = 3.0f;
+            frame.lights[0].color[0] = 1.0f;
+            frame.lights[0].color[1] = 1.0f;
+            frame.lights[0].color[2] = 1.0f;
+            frame.lights[0].intensity = 1.0f;
+            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                    sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: point-light draw/readback failed\n");
+                ++failures;
+            } else {
+                point_value = pixels[center];
+                if (!(point_value > ambient_value + 10u)) {
+                    printf("FAIL: point light did not add a linear contribution (%u vs %u)\n",
+                           (unsigned)ambient_value, (unsigned)point_value);
+                    ++failures;
+                }
+            }
+            frame.light_count = 0u;
+        }
+    }
+
+    /* Spot lights use the travel direction as the cone axis; pointing the cone
+     * away must remove its contribution. */
+    {
+        float model[16];
+        unsigned char ambient_value;
+        unsigned char outside_value;
+        unsigned char inside_value;
+        frame_ambient_only(&frame, 0.02f);
+        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: spot ambient draw/readback failed\n");
+            ++failures;
+        } else {
+            ambient_value = pixels[center];
+            frame.light_count = 1u;
+            frame.lights[0].kind = ZCSR_GL_3D_LIGHT_SPOT;
+            frame.lights[0].position[0] = 0.0f;
+            frame.lights[0].position[1] = 0.0f;
+            frame.lights[0].position[2] = 3.0f;
+            frame.lights[0].direction[0] = 0.0f;
+            frame.lights[0].direction[1] = 0.0f;
+            frame.lights[0].direction[2] = 1.0f;
+            frame.lights[0].color[0] = 1.0f;
+            frame.lights[0].color[1] = 1.0f;
+            frame.lights[0].color[2] = 1.0f;
+            frame.lights[0].intensity = 1.0f;
+            frame.lights[0].inner_cos = 0.9f;
+            frame.lights[0].outer_cos = 0.8f;
+            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                    sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: spot-outside draw/readback failed\n");
+                ++failures;
+            } else {
+                outside_value = pixels[center];
+                frame.lights[0].direction[2] = -1.0f;
+                if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                        sizeof pixels, &out_w, &out_h)) {
+                    printf("FAIL: spot-inside draw/readback failed\n");
+                    ++failures;
+                } else {
+                    inside_value = pixels[center];
+                    if (!(outside_value <= ambient_value + 4u) ||
+                        !(inside_value > outside_value + 10u)) {
+                        printf("FAIL: spot cone did not gate the light (%u/%u/%u)\n",
+                               (unsigned)ambient_value, (unsigned)outside_value,
+                               (unsigned)inside_value);
+                        ++failures;
+                    }
+                }
+            }
+            frame.light_count = 0u;
+        }
     }
 
     zcsr_gl_3d_mesh_destroy(renderer, mesh);
