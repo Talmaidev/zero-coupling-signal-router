@@ -109,11 +109,12 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on) {
     [ctx setValues:&interval forParameter:NSOpenGLCPSwapInterval];
 }
 
-/* macOS core GL entries are exported directly by the framework; there is no
- * per-entry loader to resolve through. */
+/* macOS core GL entries are exported directly by the framework. dlsym with
+ * RTLD_DEFAULT also gives the few GL 2.0+ entries the 3D baseline loads
+ * through zcsr_gl_load_proc; the 2D path still uses direct symbols. */
 void* zcsr_gl_proc_address(const char* name) {
-    (void)name;
-    return NULL;
+    if (!name) return NULL;
+    return dlsym(RTLD_DEFAULT, name);
 }
 
 const char* zcsr_gl_platform_backend_name(void) {

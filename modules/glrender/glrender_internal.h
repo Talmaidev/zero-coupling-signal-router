@@ -16,6 +16,7 @@
  */
 
 #include "zcsr/gl_render.h"
+#include "zcsr/gl_render3d.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/culling.h"
 #include "zcsr/render_tier.h"
@@ -141,6 +142,19 @@ typedef struct {
     bool has_alpha;
 } zcsr_gl_tex_entry;
 
+#define ZCSR_GL_3D_MAX_MESHES 64
+
+typedef struct {
+    unsigned int vao;
+    unsigned int vbo;
+    unsigned int ebo;
+    uint32_t vertex_count;
+    uint32_t index_count;
+    zcsr_gl_texture texture;
+    float base_color[3];
+    bool in_use;
+} zcsr_gl_3d_mesh_slot;
+
 /* One contiguous run of vertices sharing one texture = one glDrawArrays call. */
 typedef struct {
     unsigned int texture;
@@ -243,12 +257,45 @@ struct zcsr_gl_renderer {
      * directly to the default framebuffer anymore. */
     unsigned int frame_fbo;
     unsigned int frame_tex;
+    unsigned int frame_depth_tex;
     int frame_w;
     int frame_h;
     unsigned int frame_prog;
     unsigned int frame_vao;
     int frame_loc_tex;
     int frame_loc_lut;
+
+    /* ---- 3D baseline (gl_render3d.h; lazily initialized on first 3D use) ----
+     * The depth attachment lives on the unified linear frame, so the 3D pass
+     * writes the same RGBA16F target that present/readback already encode. */
+    bool g3d_initialized;
+    bool g3d_active;
+    bool g3d_shadow_active;
+    bool g3d_has_shadows;
+    bool g3d_shadow_ready;
+    bool g3d_scissor_saved;
+    bool g3d_scissor_was_enabled;
+    unsigned int g3d_prog;
+    unsigned int g3d_shadow_prog;
+    int g3d_loc_mvp;
+    int g3d_loc_model;
+    int g3d_loc_light_dir;
+    int g3d_loc_light_color;
+    int g3d_loc_ambient;
+    int g3d_loc_albedo;
+    int g3d_loc_has_tex;
+    int g3d_loc_shadow_map;
+    int g3d_loc_light_vp;
+    int g3d_loc_shadow_texel;
+    int g3d_loc_shadow_bias;
+    int g3d_loc_shadows;
+    int g3d_shadow_loc_light_mvp;
+    unsigned int g3d_shadow_fbo;
+    unsigned int g3d_shadow_tex;
+    int g3d_shadow_size;
+    float g3d_view_proj[16];
+    float g3d_light_vp[16];
+    zcsr_gl_3d_mesh_slot g3d_meshes[ZCSR_GL_3D_MAX_MESHES];
 
     /* ---- instanced rendering resources (unit quad + per-instance VBO) ---- */
     unsigned int inst_program;
@@ -540,6 +587,10 @@ bool zcsr_gl_frame_init(zcsr_gl_renderer* r);
 void zcsr_gl_frame_destroy(zcsr_gl_renderer* r);
 bool zcsr_gl_frame_bind(zcsr_gl_renderer* r);
 bool zcsr_gl_frame_encode(zcsr_gl_renderer* r);
+
+/* ---- 3D baseline (public contract in zcsr/gl_render3d.h) ------------------- */
+bool zcsr_gl_3d_init(zcsr_gl_renderer* r);
+void zcsr_gl_3d_destroy(zcsr_gl_renderer* r);
 /* Bind the active target: target==0 means the linear frame, otherwise the
  * host RTT texture. Applies the matching GL_FRAMEBUFFER_SRGB state. */
 bool zcsr_gl_bind_active_target(zcsr_gl_renderer* r);

@@ -315,6 +315,7 @@ void zcsr_gl_core_destroy(zcsr_gl_renderer* r) {
 static bool zcsr_gl_frame_resize(zcsr_gl_renderer* r, int w, int h) {
     unsigned int tex = 0;
     unsigned int fbo = 0;
+    unsigned int depth = 0;
     if (r == NULL || w <= 0 || h <= 0) return false;
     if (r->frame_fbo != 0 && r->frame_tex != 0 &&
         r->frame_w == w && r->frame_h == h) {
@@ -322,8 +323,10 @@ static bool zcsr_gl_frame_resize(zcsr_gl_renderer* r, int w, int h) {
     }
     if (r->frame_fbo) glDeleteFramebuffers(1, &r->frame_fbo);
     if (r->frame_tex) glDeleteTextures(1, &r->frame_tex);
+    if (r->frame_depth_tex) glDeleteTextures(1, &r->frame_depth_tex);
     r->frame_fbo = 0;
     r->frame_tex = 0;
+    r->frame_depth_tex = 0;
     r->frame_w = 0;
     r->frame_h = 0;
 
@@ -341,21 +344,38 @@ static bool zcsr_gl_frame_resize(zcsr_gl_renderer* r, int w, int h) {
         glDeleteTextures(1, &tex);
         return false;
     }
+    glGenTextures(1, &depth);
+    if (depth == 0u) {
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tex);
+        return false;
+    }
+    glBindTexture(GL_TEXTURE_2D, depth);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, ZCSR_GL_DEPTH_TEX_FORMAT, w, h, 0,
+                 GL_DEPTH_COMPONENT, ZCSR_GL_DEPTH_TEX_TYPE, NULL);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, tex, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, ZCSR_GL_DEPTH_ATTACHMENT,
+                           GL_TEXTURE_2D, depth, 0);
     {
         static const GLenum draw = GL_COLOR_ATTACHMENT0;
         glDrawBuffers(1, &draw);
     }
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteTextures(1, &depth);
         glDeleteFramebuffers(1, &fbo);
         glDeleteTextures(1, &tex);
         return false;
     }
     r->frame_fbo = fbo;
     r->frame_tex = tex;
+    r->frame_depth_tex = depth;
     r->frame_w = w;
     r->frame_h = h;
     {
@@ -455,10 +475,12 @@ void zcsr_gl_frame_destroy(zcsr_gl_renderer* r) {
     if (r == NULL) return;
     if (r->frame_fbo) glDeleteFramebuffers(1, &r->frame_fbo);
     if (r->frame_tex) glDeleteTextures(1, &r->frame_tex);
+    if (r->frame_depth_tex) glDeleteTextures(1, &r->frame_depth_tex);
     if (r->frame_vao) glDeleteVertexArrays(1, &r->frame_vao);
     if (r->frame_prog) glDeleteProgram(r->frame_prog);
     r->frame_fbo = 0;
     r->frame_tex = 0;
+    r->frame_depth_tex = 0;
     r->frame_vao = 0;
     r->frame_prog = 0;
     r->frame_w = 0;

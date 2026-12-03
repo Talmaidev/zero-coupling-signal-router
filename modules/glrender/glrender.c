@@ -115,6 +115,7 @@ zcsr_gl_renderer* zcsr_gl_create_with_backend(zcsr_surface* surface, void* buffe
 void zcsr_gl_destroy(zcsr_gl_renderer* r) {
     if (!r) return;
     zcsr_gl_make_current(r);
+    zcsr_gl_3d_destroy(r);
     zcsr_gl_frame_destroy(r);
     zcsr_gl_l2d_destroy(r);
     zcsr_gl_gpu_timer_destroy(r);
