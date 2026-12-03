@@ -3,6 +3,7 @@
  * formulas. The test verifies the four identities are not interchangeable
  * and that the shared composition does not know the internal formula. */
 #include "zcsr/linear_space.h"
+#include "zcsr/linear_space/detail_2d_common.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -72,6 +73,17 @@ int main(void) {
     CHECK(env3p != NULL && env3p->id != NULL, "3d perspective factory");
     CHECK(env2d != env25 && env25 != env3o && env3o != env3p,
           "environments are distinct descriptors");
+
+    /* Shared 2D/2.5D algebra: one implementation, two environments. */
+    CHECK(zcsr_linear_clamp01(-1.0f) == 0.0f &&
+          zcsr_linear_clamp01(2.0f) == 1.0f, "shared clamp01");
+    CHECK(approx(zcsr_linear_radial_fade(0.5f, 2.0f, 1.0f), 0.5f),
+          "shared radial fade");
+    world = (zcsr_vec3){1.0f, 2.0f, 3.0f};
+    zcsr_linear_project_height_shear(320, 240, 0.0f, 0.0f, 2.0f, 0.5f,
+                                     &world, &screen);
+    CHECK(approx(screen.x, 162.0f) && approx(screen.y, 121.0f),
+          "shared height-shear projection");
 
     /* --- 2D projection: no z, no shear --- */
     zcsr_env_config_2d(&cfg2d, 320, 240, 0.0f, 0.0f, 2.0f);
