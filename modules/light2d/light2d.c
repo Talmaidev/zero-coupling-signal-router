@@ -65,6 +65,7 @@ struct zcsr_light2d_ctx {
     bool state_saved;
     zcsr_light2d_options options;
     zcsr_light2d_environment environment;
+    const zcsr_linear_env* linear_env; /* NULL = legacy GPU formula */
     const zcsr_camera* camera; /* caller's LIVE camera; NULL = built-in default */
     size_t occluder_count;
     size_t max_occluders;
@@ -85,6 +86,38 @@ static const zcsr_camera zcsr_l2d_default_camera = {
 static const zcsr_camera* zcsr_l2d_effective_camera(const zcsr_light2d_ctx* ctx)
 {
     return (ctx->camera != NULL) ? ctx->camera : &zcsr_l2d_default_camera;
+}
+
+static int zcsr_l2d_linear_env_gpu_kind(const zcsr_linear_env* env)
+{
+    if (env == NULL) return 0;
+    if (env->id != NULL && strcmp(env->id, "zcsr.linear.env.2_5d") == 0) return 2;
+    if (env->id != NULL && strcmp(env->id, "zcsr.linear.env.2d") == 0) return 1;
+    return 0;
+}
+
+bool zcsr_light2d_linear_env_supported(const zcsr_linear_env* env,
+                                       zcsr_light_quality quality)
+{
+    if (env == NULL) return false;
+    if (quality != ZCSR_LIGHT_QUALITY_HIGH &&
+        quality != ZCSR_LIGHT_QUALITY_ULTRA) {
+        return false;
+    }
+    return zcsr_l2d_linear_env_gpu_kind(env) != 0;
+}
+
+bool zcsr_light2d_linear_env_accepts_light(const zcsr_linear_env* env,
+                                           const zcsr_light* light)
+{
+    if (env == NULL || light == NULL) return false;
+    if (zcsr_l2d_linear_env_gpu_kind(env) == 1) {
+        return light->type != ZCSR_LIGHT_SPOT;
+    }
+    if (zcsr_l2d_linear_env_gpu_kind(env) == 2) {
+        return light->type == ZCSR_LIGHT_POINT;
+    }
+    return false;
 }
 
 static bool zcsr_l2d_valid_quality(zcsr_light_quality q)
@@ -440,6 +473,11 @@ bool zcsr_light2d_set_quality(zcsr_light2d_ctx* ctx, zcsr_light_quality quality)
 {
     if (ctx == NULL || !zcsr_l2d_valid_quality(quality)) return false;
     if (ctx->phase != ZCSR_L2D_PHASE_IDLE && ctx->phase != ZCSR_L2D_PHASE_DONE) return false;
+    if (ctx->linear_env != NULL &&
+        quality != ZCSR_LIGHT_QUALITY_HIGH &&
+        quality != ZCSR_LIGHT_QUALITY_ULTRA) {
+        return false;
+    }
     if (quality > ctx->max_quality || !zcsr_l2d_quality_implemented(quality)) return false;
     if ((quality == ZCSR_LIGHT_QUALITY_HIGH || quality == ZCSR_LIGHT_QUALITY_ULTRA)
         && ctx->gbuffer == ZCSR_GL_L2D_TARGET_INVALID) return false;
@@ -507,6 +545,10 @@ bool zcsr_light2d_add_light(zcsr_light2d_ctx* ctx, const zcsr_light* light)
 {
     if (ctx == NULL || ctx->phase != ZCSR_L2D_PHASE_LIGHTING) return false;
     if (!zcsr_l2d_validate_light(light)) return false;
+    if (ctx->linear_env != NULL &&
+        !zcsr_light2d_linear_env_accepts_light(ctx->linear_env, light)) {
+        return false;
+    }
     if (ctx->light_count >= ctx->max_lights) {
         ZCSR_LOG_WARN("light2d", "light storage full (%zu); add rejected",
                       ctx->max_lights);
@@ -546,6 +588,37 @@ void zcsr_light2d_get_environment(const zcsr_light2d_ctx* ctx,
     *out = ctx->environment;
 }
 
+bool zcsr_light2d_set_linear_env(zcsr_light2d_ctx* ctx,
+                                 const zcsr_linear_env* env)
+{
+    int kind;
+    if (ctx == NULL) return false;
+    if (ctx->phase != ZCSR_L2D_PHASE_IDLE && ctx->phase != ZCSR_L2D_PHASE_DONE) return false;
+    if (env == NULL) {
+        ctx->linear_env = NULL;
+        return zcsr_gl_l2d_set_light_env_kind(ctx->renderer, 0);
+    }
+    if (!zcsr_light2d_linear_env_supported(env, ctx->quality)) return false;
+    kind = zcsr_l2d_linear_env_gpu_kind(env);
+    if (kind == 0 || !zcsr_gl_l2d_set_light_env_kind(ctx->renderer, kind)) {
+        return false;
+    }
+    ctx->linear_env = env;
+    if (kind == 1) {
+        ctx->options.ray_shadows = false;
+        ctx->options.normals = false;
+    } else {
+        ctx->options.ray_shadows = true;
+        ctx->options.normals = true;
+    }
+    return true;
+}
+
+const zcsr_linear_env* zcsr_light2d_get_linear_env(const zcsr_light2d_ctx* ctx)
+{
+    return (ctx != NULL) ? ctx->linear_env : NULL;
+}
+
 bool zcsr_light2d_set_options(zcsr_light2d_ctx* ctx, const zcsr_light2d_options* options)
 {
     if (ctx == NULL || options == NULL) return false;
@@ -553,6 +626,11 @@ bool zcsr_light2d_set_options(zcsr_light2d_ctx* ctx, const zcsr_light2d_options*
     if (!isfinite(options->gain) || options->gain < 0.0f) return false;
     if (options->light_scale_pct != 25 && options->light_scale_pct != 50 &&
         options->light_scale_pct != 100) return false;
+    if (ctx->linear_env != NULL) {
+        const int kind = zcsr_l2d_linear_env_gpu_kind(ctx->linear_env);
+        if (kind == 1 && (options->ray_shadows || options->normals)) return false;
+        if (kind == 2 && (!options->ray_shadows || !options->normals)) return false;
+    }
     ctx->options = *options;
     return true;
 }
@@ -816,6 +894,11 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
 
     if (buf_w <= 0) buf_w = 1;
     if (buf_h <= 0) buf_h = 1;
+
+    if (!zcsr_gl_l2d_set_light_env_kind(
+            ctx->renderer, zcsr_l2d_linear_env_gpu_kind(ctx->linear_env))) {
+        return false;
+    }
 
     /* Light accumulation: one additive pass per light at the reduced buffer scale.
      * Shadow-casting lights render their mask first; shadow_end leaves it bound on

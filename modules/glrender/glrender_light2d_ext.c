@@ -307,6 +307,7 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "uniform float u_decay;\n"
         "uniform float u_gain;\n"
         "uniform float u_dist_scale;\n"/* world units per falloff step */
+        "uniform int u_env_kind;\n"    /* 0 legacy, 1 ENV_2D, 2 ENV_2_5D */
         "uniform int u_normals_on;\n"
         "uniform int u_use_shadow;\n"
         "uniform int u_parallel;\n"   /* 1: parallel light, dir3 drives N.L */
@@ -379,8 +380,18 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "    to_light = vec3(u_light, u_light_z) - pos;\n"
         "    float dist = length(to_light);\n"
         "    float r = dist / max(u_radius, 1e-4);\n"
-        "    atten = pow(clamp(1.0 - r, 0.0, 1.0), u_decay);\n"
-        "    atten *= 1.0 / (dist / max(u_dist_scale, 1e-4) + 1.0);\n"
+        "    if (u_env_kind == 1) {\n"
+        "      /* ENV_2D: 2D distance, no height/elevation term, 1/(d+1). */\n"
+        "      float d2 = length(to_light.xy);\n"
+        "      float r2 = d2 / max(u_radius, 1e-4);\n"
+        "      atten = pow(clamp(1.0 - r2, 0.0, 1.0), u_decay) / (d2 + 1.0);\n"
+        "    } else if (u_env_kind == 2) {\n"
+        "      /* ENV_2_5D: 3D distance + N.L, same radial 1/(d+1). */\n"
+        "      atten = pow(clamp(1.0 - r, 0.0, 1.0), u_decay) / (dist + 1.0);\n"
+        "    } else {\n"
+        "      atten = pow(clamp(1.0 - r, 0.0, 1.0), u_decay);\n"
+        "      atten *= 1.0 / (dist / max(u_dist_scale, 1e-4) + 1.0);\n"
+        "    }\n"
         "  }\n"
         "  /* Spot light: gate the point falloff by the cone. The angle between\n"
         "     the fragment direction and the aim direction must fall inside\n"
@@ -404,10 +415,18 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "     only through the light's elevation; any other value is an in-plane\n"
         "     wall normal (nx,ny,0) that horizontal rays strike full-strength. */\n"
         "  float nl = 1.0;\n"
-        "  if (u_normals_on != 0) {\n"
+        "  if (u_env_kind == 2 || (u_env_kind != 1 && u_normals_on != 0)) {\n"
         "    vec2 n_raw = texture(u_Normal, gb_uv).xy * 2.0 - 1.0;\n"
-        "    vec3 n = (dot(n_raw, n_raw) < 1e-6) ? vec3(0.0, 0.0, 1.0)\n"
-        "                                        : normalize(vec3(n_raw, 0.0));\n"
+        "    vec3 n;\n"
+        "    if (dot(n_raw, n_raw) < 1e-6) {\n"
+        "      n = vec3(0.0, 0.0, 1.0);\n"
+        "    } else if (u_env_kind == 2) {\n"
+        "      /* 2.5D height-field normal: reconstruct the +Z hemisphere. */\n"
+        "      float nz = sqrt(max(0.0, 1.0 - dot(n_raw, n_raw)));\n"
+        "      n = normalize(vec3(n_raw, nz));\n"
+        "    } else {\n"
+        "      n = normalize(vec3(n_raw, 0.0));\n"
+        "    }\n"
         "    float tl = length(to_light);\n"
         "    vec3 ldir = (tl < 1e-6) ? vec3(0.0, 0.0, 1.0) : to_light / tl;\n"
         "    nl = max(0.0, dot(n, ldir));\n"
@@ -726,6 +745,7 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     r->l2d_light_loc_dir3 = glGetUniformLocation(r->l2d_prog_light, "u_dir3");
     r->l2d_light_loc_boxes_count = glGetUniformLocation(r->l2d_prog_light, "u_BoxCount");
     r->l2d_light_loc_boxes_tex = glGetUniformLocation(r->l2d_prog_light, "u_Boxes");
+    r->l2d_light_loc_env_kind = glGetUniformLocation(r->l2d_prog_light, "u_env_kind");
 
     glGenVertexArrays(1, &r->fsq_vao);
     glGenBuffers(1, &r->fsq_vbo);
@@ -1159,6 +1179,12 @@ bool zcsr_gl_l2d_set_program(zcsr_gl_renderer* renderer,
         glActiveTexture(GL_TEXTURE0 + 9);
         glBindTexture(GL_TEXTURE_2D, renderer->l2d_color_lut_tex);
     }
+    return true;
+}
+
+bool zcsr_gl_l2d_set_light_env_kind(zcsr_gl_renderer* renderer, int kind) {
+    if (renderer == NULL || kind < 0 || kind > 2) return false;
+    renderer->l2d_light_env_kind = kind;
     return true;
 }
 
@@ -1844,6 +1870,9 @@ bool zcsr_gl_l2d_light_emit(zcsr_gl_renderer* renderer,
     glBindTexture(GL_TEXTURE_2D, renderer->l2d_ray_tex);
     if (renderer->l2d_light_loc_boxes_count >= 0) {
         glUniform1i(renderer->l2d_light_loc_boxes_count, (int)renderer->l2d_ray_box_count);
+    }
+    if (renderer->l2d_light_loc_env_kind >= 0) {
+        glUniform1i(renderer->l2d_light_loc_env_kind, renderer->l2d_light_env_kind);
     }
 
     /* point: u_light/height/radius are WORLD units (shader math runs in world

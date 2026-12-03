@@ -77,7 +77,13 @@ target_include_directories(color_pipeline_test PRIVATE "${PROJECT_SOURCE_DIR}/in
 add_test(NAME color_pipeline COMMAND color_pipeline_test)
 
 add_executable(light2d_environment_test test_light2d_environment.c)
-target_link_libraries(light2d_environment_test PRIVATE zcsr_light2d_environment)
+target_link_libraries(light2d_environment_test PRIVATE
+    zcsr_light2d_environment
+    zcsr_light2d
+    zcsr_linear_env_2d
+    zcsr_linear_env_2_5d
+    zcsr_linear_env_3d_ortho
+    zcsr_linear_env_3d_perspective)
 add_test(NAME light2d_environment COMMAND light2d_environment_test)
 set_tests_properties(light2d_environment PROPERTIES
     TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
