@@ -102,7 +102,7 @@ static float env25_shadow(const zcsr_linear_env* env,
     for (i = 0; i < query->box_count; ++i) {
         const zcsr_shadow_box* box = &query->boxes[i];
         if (!(box->height > 0.0f)) continue;
-        if (!segment_blocked(query->light_position.x,
+        if (segment_blocked(query->light_position.x,
                              query->light_position.y,
                              query->light_position.z,
                              query->surface_position.x,
