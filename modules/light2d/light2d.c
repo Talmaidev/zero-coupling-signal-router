@@ -1,4 +1,6 @@
 #include "zcsr/light2d.h"
+#include "zcsr/linear_space/env_2d.h"
+#include "zcsr/linear_space/env_2_5d.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/diagnostics.h"
 
@@ -90,9 +92,11 @@ static const zcsr_camera* zcsr_l2d_effective_camera(const zcsr_light2d_ctx* ctx)
 
 static int zcsr_l2d_linear_env_gpu_kind(const zcsr_linear_env* env)
 {
-    if (env == NULL) return 0;
-    if (env->id != NULL && strcmp(env->id, "zcsr.linear.env.2_5d") == 0) return 2;
-    if (env->id != NULL && strcmp(env->id, "zcsr.linear.env.2d") == 0) return 1;
+    /* Pointer identity, not the id string: a game developer may copy an
+     * environment source and customize it, but a copy must not be able to
+     * impersonate the built-in GPU carrier. */
+    if (env == zcsr_linear_env_2_5d()) return 2;
+    if (env == zcsr_linear_env_2d()) return 1;
     return 0;
 }
 
