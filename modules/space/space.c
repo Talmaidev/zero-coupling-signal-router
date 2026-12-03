@@ -36,7 +36,7 @@ static const zcsr_space_bundle k_zcsr_space_bundles[] = {
         ZCSR_SPACE_MATH_ONLY,
         ZCSR_SPACE_CPU_MAP_UNWIRED,
         (zcsr_space_z_semantics)(ZCSR_SPACE_Z_GROUND | ZCSR_SPACE_Z_PLANE),
-        NULL, /* 没有专用 3D 载体：现有路径把投影四边形塞进剪切着色器 */
+        NULL, /* 独立 gl_render3d baseline 不在此注册：现有 scene path 仍把投影四边形塞进剪切着色器 */
         "inv_3d_ortho",
         { 1u, 1u, 0u },
     },
@@ -45,7 +45,7 @@ static const zcsr_space_bundle k_zcsr_space_bundles[] = {
         ZCSR_SPACE_MATH_ONLY,
         ZCSR_SPACE_CPU_MAP_UNWIRED,
         (zcsr_space_z_semantics)(ZCSR_SPACE_Z_GROUND | ZCSR_SPACE_Z_DEPTH),
-        NULL, /* 点/公告板投影，CPU 侧；无相机感知载体 */
+        NULL, /* 独立 gl_render3d baseline 不在此注册；本 registry 仍是 CPU 点/公告板 */
         "inv_perspective",
         { 1u, 1u, 0u },
     },
