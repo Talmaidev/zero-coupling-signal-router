@@ -4,8 +4,9 @@
 /* Single source for compile-time platform/compiler predicates.
  * Do not test host macros (_WIN32, __APPLE__, __linux__, __ANDROID__,
  * _MSC_VER) outside this header. The family predicates are mutually exclusive:
- * Android is not Linux; Apple targets share the macOS/Cocoa family. Test them
- * with #if:
+ * Android is not Linux; macOS is the Cocoa desktop target, not every Apple
+ * platform. Non-macOS Apple targets are deliberately left unknown so they
+ * cannot silently inherit the Cocoa host. Test them with #if:
  *   #if ZCSR_PLATFORM_IS_WINDOWS
  * Each predicate is defined to 0 or 1, so #ifdef is not the intended form. */
 
@@ -16,7 +17,12 @@
 #endif
 
 #if defined(__APPLE__)
-#  define ZCSR_PLATFORM_IS_MACOS 1
+#  include <TargetConditionals.h>
+#  if defined(TARGET_OS_OSX) && TARGET_OS_OSX
+#    define ZCSR_PLATFORM_IS_MACOS 1
+#  else
+#    define ZCSR_PLATFORM_IS_MACOS 0
+#  endif
 #else
 #  define ZCSR_PLATFORM_IS_MACOS 0
 #endif
