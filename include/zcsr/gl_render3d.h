@@ -1,13 +1,14 @@
 #ifndef ZCSR_GL_RENDER3D_H
 #define ZCSR_GL_RENDER3D_H
-/* GPU 3D baseline for the OpenGL/GLES renderer.
+/* GPU 3D Tier 0 linear pipeline for the OpenGL/GLES renderer.
  *
  * This is the Tier 0 3D path: one depth-correct forward renderer with a
- * directional shadow map, instanced mesh upload, and a linear-frame output.
- * It is deliberately small. Native explicit backends (D3D12/VK/Metal) are
- * separate adapter slots and are not implemented here. glTF import and
- * asset streaming are a later asset-layer step; this header accepts only
- * immutable mesh data the caller has already decoded.
+ * directional shadow map, instanced mesh upload, a small explicit light list,
+ * linear exposure/grade, and a linear-frame output. It is deliberately small.
+ * Native explicit backends (D3D12/VK/Metal) are separate adapter slots and are
+ * not implemented here. glTF import and asset streaming are a later asset-layer
+ * step; this header accepts only immutable mesh data the caller has already
+ * decoded.
  *
  * Contract:
  *   - a mesh is immutable GPU data; create/destroy on the render thread;
@@ -26,6 +27,29 @@ extern "C" {
 #endif
 
 typedef uint32_t zcsr_gl_3d_mesh; /* 0 = invalid; slot handle */
+
+#define ZCSR_GL_3D_MAX_LIGHTS 8
+
+typedef enum zcsr_gl_3d_light_kind {
+    ZCSR_GL_3D_LIGHT_DIRECTIONAL = 0,
+    ZCSR_GL_3D_LIGHT_POINT = 1,
+    ZCSR_GL_3D_LIGHT_SPOT = 2
+} zcsr_gl_3d_light_kind;
+
+/* Linear-light description. `direction` is the direction the light travels,
+ * from the light toward the scene. The shader uses its negation as the
+ * surface-to-light vector for directional lights, and uses it as the cone axis
+ * for spot lights. Point lights ignore `direction`, `inner_cos` and
+ * `outer_cos`. `color` is linear RGB; `intensity` may exceed 1. */
+typedef struct zcsr_gl_3d_light {
+    zcsr_gl_3d_light_kind kind;
+    float position[3];   /* world position; point/spot */
+    float direction[3];  /* light travel direction; directional/spot */
+    float color[3];      /* linear RGB */
+    float intensity;
+    float inner_cos;     /* spot inner cone cosine */
+    float outer_cos;     /* spot outer cone cosine */
+} zcsr_gl_3d_light;
 
 typedef struct zcsr_gl_3d_vertex {
     float px, py, pz;
@@ -46,13 +70,24 @@ typedef struct zcsr_gl_3d_frame {
     float view[16];       /* column-major view matrix */
     float projection[16]; /* column-major projection matrix */
     float light_view_projection[16]; /* world -> light clip space */
-    float light_direction[3];        /* surface -> light, normalized by the renderer */
-    float light_color[3];            /* linear RGB */
+    float light_direction[3];        /* legacy: surface -> light; normalized by the renderer */
+    float light_color[3];            /* legacy: linear RGB; used when light_count == 0 */
     float ambient[3];                /* linear RGB */
     float clear_color[4];            /* linear RGBA; alpha ignored */
     float shadow_bias;               /* 0 = default */
     int shadow_map_size;             /* 0 = 1024 */
     bool enable_shadows;
+    /* Linear exposure applied before the unified frame's single encode.
+     * <= 0 means 1.0. */
+    float exposure;
+    /* Optional linear palette grade. 0 = off; 1 = replace albedo with
+     * grade_color. Values outside [0,1] are clamped by the renderer. */
+    float grade_amount;
+    float grade_color[3];            /* linear RGB */
+    /* Optional explicit light list. When light_count == 0, the legacy
+     * light_direction/light_color pair is used as one directional light. */
+    uint32_t light_count;
+    zcsr_gl_3d_light lights[ZCSR_GL_3D_MAX_LIGHTS];
 } zcsr_gl_3d_frame;
 
 typedef struct zcsr_gl_3d_perspective_camera {
