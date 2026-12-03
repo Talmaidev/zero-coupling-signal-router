@@ -477,6 +477,11 @@ S = ? + ? + \operatorname{func}()
 
 GPU 侧仍只有 2D/2.5D 载体；3D 环境保持 CPU 投影身份，不伪造 GPU 载体。
 
+这是当前状态，不是 3D 的最终计划。P0 的 GL/GLES 3D 基线（深度附件、正交/透视
+MVP、简单光照和方向光 shadow map）在 `docs/ARCHITECTURE.md` 的
+“Render architecture”一节登记为 TARGET；在深度附件、MVP 路径和像素门禁
+落地之前，3D 环境仍只能按 CPU 投影描述，不能写成已完成的 GPU 环境。
+
 ## 9. Joy 严格模式：借纪律，不借具体代数
 
 Joy 的参考价值不是“照抄一个四环境清单”，而是它的**单环境纪律**。Joy 目前
@@ -642,5 +647,4 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 
 `tests/test_linear_env.c` 覆盖四个工厂、四套投影、错 config 拒绝、2D mask、
 2.5D slab、3D 明暗 shadow map、色板/高度 tint/距离 grade、四套光照与共享合成，
-以及共享投影/衰减/钳制；`ctest` 中 `linear_env` 47 项检查、
-`header_cxx_smoke` 独立通过，全量 84 项测试通过。
+以及共享投影/衰减/钳制；`linear_env` 与 `header_cxx_smoke` 通过，全量 CTest 通过。

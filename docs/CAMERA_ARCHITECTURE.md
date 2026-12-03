@@ -311,7 +311,9 @@ ZCSR's camera model is a formula model:
 - 2D and 2.5D share `zcsr_camera`, but are separate formula cases;
 - 3D orthographic and perspective are separate modules, not one enum flag;
 - projection is CPU screen-space math for 2D, Light2D geometry and Path A
-  quads; there is no general 3D depth rasterizer.
+  quads; there is no general 3D depth rasterizer. The P0 GL 3D baseline is a
+  TARGET recorded in `docs/ARCHITECTURE.md`; until that depth attachment and
+  pixel gate land, this statement remains the current contract.
 
 The difference is deliberate. Joy optimizes for a general 3D scene camera;
 ZCSR keeps the 2D ground metric and Light2D height-shear explicit so that 2D

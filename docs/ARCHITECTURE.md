@@ -59,6 +59,99 @@ source and pipeline declaration. The engine does not claim a depth-correct 3D
 orthographic or perspective scene renderer until those attachments and a pixel
 gate exist; the 3D ortho projected-quad path is painter-order.
 
+## Render architecture: 2D and 3D are one control surface
+
+`ARCHITECTURE.md` is the control surface for both the 2D/2.5D and 3D render
+families. "2D" and "3D" are not two engines, and they are not two scene
+semantics. They share Scene/ECS, Render Graph, camera descriptors, material and
+shader identity, asset/glTF loading, culling/LOD, and the RHI contract. The
+detail documents own formulas and pixel contracts; they do not own backend
+selection.
+
+![GPU and platform backend architecture](assets/gpu-architecture-2026.png)
+
+### Current status and P0 target
+
+| layer | current | P0 target |
+|---|---|---|
+| 2D / 2.5D | shipped GL 3.3 Core path; Light2D forward/deferred | keep the shipped path; no backend rewrite |
+| 3D orthographic / perspective | CPU projection only; no depth attachment; painter-order projected quads | GL/GLES 3D baseline: depth FBO, ortho/persp MVP, simple forward light, directional shadow map, instanced mesh, glTF |
+| native backends | not implemented | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
+| consoles | not implemented | GNM/GNMX, D3D12, NVN only after platform access |
+| Web | not implemented | DEFERRED; WebGL2/WebGPU is a separate track, not in the 2026 matrix |
+
+The P0 GL 3D baseline is a deliberately small, depth-correct renderer. It is
+the common baseline for ordinary 3D, the editor viewport, tools, and fallback
+products. It is not a claim of AAA 3D: it does not add open-world streaming,
+ray tracing, mesh shaders, or a high-end post stack. Until the depth attachment,
+MVP path, and pixel gate exist in the tree, the 3D environments remain CPU-only
+and must not be described as shipped GPU environments.
+
+### Backend matrix and selection
+
+| platform | primary native backend | baseline | state |
+|---|---|---|---|
+| Windows 10+ | D3D12 | GL | TARGET adapter; VK optional, not default |
+| macOS 15+ | Metal | GL (deprecated by Apple) | TARGET adapter; no native VK, MoltenVK is not the performance path |
+| Linux / SteamOS | VK | GL | TARGET adapter; SteamOS stable is the curated Linux target |
+| Android 13+ | VK | GLES | TARGET adapter; Vulkan 1.1+; vendor driver matrix |
+| PS5 / Xbox / Switch | GNM/GNMX, D3D12, NVN | none | DEFERRED until platform access |
+| Web | WebGL2/WebGPU | none | DEFERRED; separate maintenance track |
+
+Backend selection is a product profile chosen at build or startup, not a
+per-map or per-mode switch. GL is the default baseline but it is not a lock:
+a product may select `NativeHighPerformance` and bypass the GL path. A single
+build selects one primary backend; the engine may contain several backends.
+
+The native backend is justified only when all three conditions hold:
+
+```text
+N_unique >= ~1000 distinct draws
+and the frame is CPU-bound
+and the GPU has at least ~20% headroom
+```
+
+`N_unique` counts distinct mesh/material/shader combinations after batching and
+instancing. One mesh expanded through instancing is one draw group, not one
+thousand. When the frame is GPU-bound, switching to an explicit API does not
+raise throughput.
+
+The frame and benefit model is:
+
+```text
+T_frame = max(T_cpu, T_gpu) + T_bubble
+Gain    ≈ (T_cpu_GL - T_cpu_native) / T_frame
+N_threshold ≈ Gain_target * T_frame / c_draw
+
+60 Hz:  16.67 ms * 0.15 / 2 us ≈ 1250 unique draws
+144 Hz:  6.94 ms * 0.15 / 2 us ≈  520 unique draws
+```
+
+`c_draw` is the measured net saving per unique draw, not a guaranteed constant.
+The 15% figure is a detection threshold, not a promise of a refresh-rate step.
+The policy is: GL for ordinary scenes and simple products; native only for the
+measured high-draw, CPU-bound case.
+
+Two boundaries are explicit:
+
+- No backend is selected per map or per mode. A DX12 build does not switch to
+  GL when the player enters a small map; a GL-only product does not carry a
+  native backend it never uses.
+- API versions are adapter work, not an engine rewrite. A future DX13, VK 1.x
+  revision, or Metal revision changes the adapter behind the RHI contract; it
+  does not change Scene, Render Graph, camera math, or material semantics.
+
+The current 1.0 platform table remains the shipping path; the native backends
+above are target adapter slots, not claims about code in this tree. Web is
+on hold: its API and browser/driver matrix change quickly, and the engine gets
+no product value from paying that maintenance cost before a Web product exists.
+
+The network/online layer is separate from the GPU backend decision. Transport,
+versioned protocol, lobby/matchmaking/relay, replay, telemetry, and the
+single-player auth/update path are planned as their own module boundary; they
+do not enter the P0 GL 3D slice.
+
+
 ## Contract documents and ownership
 
 Each contract document owns one axis and does not restate the others. When two
@@ -74,7 +167,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |
 | `docs/LOGGING_CONTRACT.md` | logging API revision, compile-time tiers, frozen limits, status/filter semantics, ordering and flush, sink lifetime and reentrancy, crash path, fork rule | CURRENT; C type is `include/zcsr/log.h`, implementation is `modules/core/log/` |
 | `docs/ADMISSION_CONTRACT.md` | `func_id` ABI, registry shape (compile-time table, no dynamic loading), how external implementations are compiled in, their zero-heap boundary, L1/L2/L3 criteria, tool ownership | TARGET; `impl_registry.h`, id table and admission runner are UNIMPLEMENTED |
-| `docs/ARCHITECTURE.md` (this file) | zero-heap, zero-coupling, backends, thread model, and this index | CURRENT |
+| `docs/ARCHITECTURE.md` (this file) | zero-heap, zero-coupling, 2D/3D render control, backend matrix, thread model, and this index | CURRENT |
 
 Three rules follow from that table:
 
@@ -135,6 +228,10 @@ The native debug overlay and 2.5D workspace live in the `zcsr_tools` repository,
 | Linux | X11/GLX or Wayland + xdg-shell | GLX/EGL + OpenGL 3.3 Core | PipeWire or ALSA | X11/XIM or Wayland (wl_keyboard, wl_pointer) |
 | Android | ANativeWindow | EGL + OpenGL ES | AAudio | AInputEvent |
 | macOS | Cocoa | NSOpenGL | AudioUnit | Cocoa events |
+
+This table is the current 1.0 shipping path. D3D12, VK, and Metal are TARGET
+adapter slots described in "Render architecture"; they are not implemented in
+this tree and must not be cited as shipped. Web is DEFERRED.
 
 The Linux render path is the same GL 3.3 Core code for Intel `iris`, AMD
 `radeonsi`, NVIDIA, and software Mesa. GPU vendor/driver/backend is classified
