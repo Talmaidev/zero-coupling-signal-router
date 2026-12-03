@@ -1,9 +1,10 @@
-/* test_glrender3d.c — Tier 0 3D baseline contract.
+/* test_glrender3d.c — Tier 0 3D linear pipeline contract.
  *
  * CPU matrix checks always run. The windowed part is skipped when the host has
  * no surface or no GL 3.3 renderer, matching the other GL tests' SKIP policy.
- * The render check covers: depth attachment on the unified frame, shadow pass,
- * main pass, linear-frame readback.
+ * The render check covers: depth attachment on the unified frame, directional
+ * shadow pass, explicit directional/point/spot lights, linear exposure/grade,
+ * 3D sRGB/linear texture roundtrip, main pass, and linear-frame readback.
  */
 #include "zcsr/gl_render.h"
 #include "zcsr/gl_render3d.h"
@@ -648,6 +649,6 @@ int main(void) {
         return 0;
     }
     if (render_result != 0) return 1;
-    printf("PASS: 3D baseline matrices + cube/shadow frame\n");
+    printf("PASS: 3D linear pipeline matrices + cube/shadow/light frame\n");
     return 0;
 }
