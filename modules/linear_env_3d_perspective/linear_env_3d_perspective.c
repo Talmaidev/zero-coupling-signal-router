@@ -113,7 +113,7 @@ static void env3p_light(const zcsr_linear_env* env,
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_LIGHT_POINT && query->kind != ZCSR_LIGHT_SPOT) {
+    if (query->kind != ZCSR_ENV_LIGHT_POINT && query->kind != ZCSR_ENV_LIGHT_SPOT) {
         return;
     }
     dx = query->position.x - surface->x;
@@ -130,7 +130,7 @@ static void env3p_light(const zcsr_linear_env* env,
     if (ndotl < 0.0f) ndotl = 0.0f;
     attenuation = 1.0f / r2;
     spot = 1.0f;
-    if (query->kind == ZCSR_LIGHT_SPOT) {
+    if (query->kind == ZCSR_ENV_LIGHT_SPOT) {
         dir_len = sqrtf(query->direction.x * query->direction.x +
                         query->direction.y * query->direction.y +
                         query->direction.z * query->direction.z);

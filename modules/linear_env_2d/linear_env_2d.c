@@ -118,13 +118,13 @@ static void env2d_light(const zcsr_linear_env* env,
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL) return;
-    if (query->kind == ZCSR_LIGHT_PARALLEL) {
+    if (query->kind == ZCSR_ENV_LIGHT_PARALLEL) {
         out_linear->r = query->color.r * query->intensity;
         out_linear->g = query->color.g * query->intensity;
         out_linear->b = query->color.b * query->intensity;
         return;
     }
-    if (query->kind != ZCSR_LIGHT_POINT) return;
+    if (query->kind != ZCSR_ENV_LIGHT_POINT) return;
     radius = query->radius;
     if (!(radius > 0.0f) || !isfinite(radius)) return;
     r = hypotf(surface->x - query->position.x,
