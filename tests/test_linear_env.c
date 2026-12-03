@@ -112,6 +112,7 @@ int main(void) {
     /* --- 3D perspective projection: w = -z, then divide --- */
     projection = identity();
     projection.m[11] = -1.0f;
+    projection.m[15] = 0.0f;
     zcsr_env_config_3d(&cfg3d, ZCSR_LINEAR_ENV_3D_PERSPECTIVE,
                        320, 240, &view, &projection);
     CHECK(env3p->config_valid(&cfg3d), "3d perspective config accepted");
@@ -186,7 +187,7 @@ int main(void) {
     }
 
     /* --- light: 2D radial, 2.5D N·L, 3O parallel, 3P inverse-square --- */
-    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {0.0f, 0.0f, 0.0f},
+    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
                                {0.0f, 0.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),
                                1.0f, 2.0f, 1.0f, 0.0f, 0.0f};
     surface = (zcsr_vec3){1.0f, 0.0f, 0.0f};
@@ -206,7 +207,7 @@ int main(void) {
     env3o->light(env3o, &light, &surface, &normal, &out);
     CHECK(approx(out.r, 1.0f), "3d ortho parallel light");
 
-    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {0.0f, 0.0f, 0.0f},
+    light = (zcsr_light_query){ZCSR_LIGHT_POINT, {2.0f, 0.0f, 0.0f},
                                {0.0f, 0.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),
                                1.0f, 0.0f, 1.0f, 0.0f, 0.0f};
     normal = (zcsr_vec3){1.0f, 0.0f, 0.0f};
