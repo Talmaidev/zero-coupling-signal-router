@@ -12,19 +12,21 @@
 
 | 数据 | 输入域 | 解码点 | 存储/运算 | 输出 |
 |---|---|---|---|---|
-| Path A sprite/UI | display | DISPLAY 纹理采样器解码；tint/常量 shader 解码 | RGBA16F linear frame | 全帧 LUT 一次编码 |
-| Path B flat albedo | display | CPU 提交边界 | G0 RGBA16F linear | 线性 composite → frame → LUT |
+| Path A sprite/UI | display | DISPLAY 纹理采样器解码；tint/常量在 CPU 提交边界解码 | RGBA16F linear frame | 全帧 LUT 一次编码 |
+| Path B flat albedo | display | CPU 提交边界（renderer color_pipeline） | G0 RGBA16F linear | 线性 composite → frame → LUT |
 | Path B DISPLAY texture | display | 采样器硬件解码（sRGB8） | G0 linear | 同上 |
 | Path B SRGB texture | sRGB | 采样器硬件解码 | G0 linear | 同上 |
 | Path B LINEAR texture | linear | 不解码 | G0 linear | 同上 |
-| Path B tint DISPLAY | display | shader 显式解码 | linear 相乘 | 同上 |
+| Path B tint DISPLAY | display | CPU 提交边界（renderer color_pipeline） | linear 相乘 | 同上 |
 | Path B tint LINEAR | linear | 不解码 | linear 相乘 | 同上 |
 | Emissive | linear HDR | 无 | G3 RGBA16F | 同上 |
 | 光颜色 | linear | 无 | 光累积 RGBA16F | 同上 |
 
 规则：
 
-- 每个颜色通道只允许一次解码。DISPLAY 纹理由采样器解码，DISPLAY tint/常量在 shader/CPU 解码；其他组合分别解码后在线性域相乘。
+- 每个颜色通道只允许一次解码。DISPLAY 纹理由采样器解码，DISPLAY tint/常量在 CPU
+  提交边界解码；其他组合分别解码后在线性域相乘。可选 recolor/glow/emissive/rim
+  仍按各自固定域在 shader 解码，但没有按对象选择 γ/线性的分支。
 - G0 是 `GL_RGBA16F` 线性 albedo，采样时没有隐式 sRGB 解码。
 - 合成 `lit = albedo * (emissive + light + ambient * ambient_scale)`，再 `exposed = lit * exposure`，再 `mapped = exposed/(exposed+1)`；Light2D composite 只输出线性 `mapped`。
 - Path A 与 Path B 共享线性帧和最终 LUT encode；区别只在提交模型、光照和排序。

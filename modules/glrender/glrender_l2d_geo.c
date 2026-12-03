@@ -563,7 +563,8 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
     glUseProgram(renderer->l2d_geo_prog);
     if (renderer->l2d_geo_loc_albedo >= 0) {
         float albedo_linear[4];
-        const zcsr_color_pipeline_desc* pipeline = zcsr_color_pipeline_default();
+        const zcsr_color_pipeline_desc* pipeline = renderer->color_pipeline != NULL
+            ? renderer->color_pipeline : zcsr_color_pipeline_default();
         albedo_linear[0] = zcsr_color_pipeline_to_linear(pipeline, albedo_rgba[0]);
         albedo_linear[1] = zcsr_color_pipeline_to_linear(pipeline, albedo_rgba[1]);
         albedo_linear[2] = zcsr_color_pipeline_to_linear(pipeline, albedo_rgba[2]);

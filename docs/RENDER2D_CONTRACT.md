@@ -189,8 +189,9 @@ C_{display} = E(C_{mapped})
   也不是第二套颜色公式；生产默认是 `LINEAR_HDR`。任何档位都不得在场景着色阶段
   对已解码的线性值再 encode。
 - 这条契约消除此前的歧义：`zcsr_gl_instance.r,g,b` 的注释只写“modulation color
-  0..1”，没有写域；本表明确它是显示域乘子，由 shader 解码一次。若要传线性乘子，
-  必须使用带线性语义的入口，不能复用同一字段。
+  0..1”，没有写域；本表明确它默认是显示域乘子，由 CPU 在提交边界解码一次。
+  线性值通过 `zcsr_gl_set_path_a_tint_linear(true)` 声明，不能复用同一字段而不
+  声明域。
 
 ---
 
@@ -369,8 +370,9 @@ C_{display} = E(C_{mapped})
   需要严格拆 CPU/GPU 时用 `zcsr_gl_gpu_timer_begin/end/last_ms`（桌面 GL 3.3；Android 返回 false）。
 - [FROZEN] 全引擎颜色图处理：Path A 和 Path B 都写入 RGBA16F 线性帧；
   纹理在采样器完成唯一次解码（DISPLAY/SRGB 用 sRGB8 sampler，LINEAR 直通），
-  DISPLAY tint/常量在 shader 或 CPU 解码。最终由 `zcsr_gl_present/read_rgba`
-  的 LUT 一次编码。路径 A 的立即 Sprite/UI 也遵守这条，不再直写显示域。
+  DISPLAY tint/常量统一在 CPU 提交边界解码；可选效果按固定域在 shader 解码。
+  最终由 `zcsr_gl_present/read_rgba` 的 LUT 一次编码。路径 A 的立即 Sprite/UI
+  也遵守这条，不再直写显示域。
   上传入口用 `zcsr_gl_texture_create_ex` 显式区分 DISPLAY/SRGB/LINEAR；数据图
   （法线等）必须用 LINEAR，不能当颜色图。
   证据：`zcsr_gl_texture_create_ex`、`glrender_core.c` `zcsr_gl_frame_encode`。

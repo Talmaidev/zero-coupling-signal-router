@@ -88,10 +88,10 @@ UV：(u0,v0)=子矩形图像左上，v 向图像底（与 sprite 管线一致；
 `zcsr_gl_texture_create_ex(..., ZCSR_COLOR_SPACE_LINEAR, ...)` 上传为 `GL_RGBA8`；
 颜色图与数据图不能靠同一个默认入口猜。
 
-G0 固定为 `GL_RGBA16F` **线性 albedo**：DISPLAY 常量/tint 由 CPU/shader
-显式 sRGB 解码，DISPLAY/SRGB 纹理由采样器解码，LINEAR 数据直通。
-`GL_FRAMEBUFFER_SRGB` 在 G-buffer/线性帧上关闭；合成 FS 采样 G0 时没有
-隐式解码。输出：
+G0 固定为 `GL_RGBA16F` **线性 albedo**：DISPLAY 常量/tint 在 CPU 提交边界
+通过 renderer 的 `color_pipeline` 解码，DISPLAY/SRGB 纹理由采样器解码，
+LINEAR 数据直通。`GL_FRAMEBUFFER_SRGB` 在 G-buffer/线性帧上关闭；合成 FS
+采样 G0 时没有隐式解码。输出：
 
 ```
 C_lin = albedo_lin ⊙ (E_lin + Σ light_lin + ambient_lin * ambient_scale)
