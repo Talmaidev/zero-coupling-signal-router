@@ -427,8 +427,8 @@ S = ? + ? + \operatorname{func}()
 
 | 环境 | 投影身份 | 阴影 `S` | 色板 `P` | 光照 `L` | 当前载体 |
 |---|---|---|---|---|---|
-| `ENV_2D` | 相似变换，无深度 | `S_2D` 2D 掩码/挤出 | `P_2D` 索引色板/ramp | `L_2D` 径向光，无 N·L | path A sprite；2D camera |
-| `ENV_2_5D` | height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | Light2D 2.5D |
+| `ENV_2D` | 相似变换，无深度 | `S_2D` 2D 掩码/挤出 | `P_2D` 索引色板/ramp | `L_2D` 径向光，无 N·L | path A sprite；Light2D deferred 绑定 |
+| `ENV_2_5D` | height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | Light2D deferred 绑定 |
 | `ENV_3D_ORTHO` | 平行投影，真实深度 | `S_3O` ortho shadow map | `P_3O` 材质 albedo + tint | `L_3O` 平行光，无距离衰减 | CPU 投影；无深度正确光栅 |
 | `ENV_3D_PERSP` | 中心投影，真实深度 | `S_3P` perspective/spot shadow | `P_3P` 材质 + tint + 距离 grade | `L_3P` 点光/聚光，平方反比 | CPU 投影；无深度正确光栅 |
 
@@ -456,6 +456,26 @@ S = ? + ? + \operatorname{func}()
 - `LOW/MEDIUM` 是 forward，`HIGH/ULTRA` 是 deferred；四个 quality 档不等于
   四个环境。quality 只选择光照算法/分辨率/bloom，不改变环境身份。
 - 统一颜色链：`zcsr_color_pipeline` 管 `D`/`Q`；`present/read_rgba` 只编码一次。
+
+### 8.1 GPU 绑定（2D / 2.5D）
+
+`zcsr_light2d_set_linear_env(ctx, env)` 把环境身份写进 Light2D 的 GPU 光照 pass，
+不是只把 descriptor 留在 CPU：
+
+- 只接受 `ENV_2D`、`ENV_2_5D`，且要求 `HIGH`/`ULTRA`（deferred G-buffer）。
+  `ENV_3D_ORTHO` / `ENV_3D_PERSPECTIVE` 直接拒绝；它们没有深度附件和 3D
+  阴影贴图，不能拿 2.5D 的高度剪切管线冒充。
+- 绑定后写入 `u_env_kind`：`0` 是旧 Light2D 公式，`1` 是 `ENV_2D`，`2` 是
+  `ENV_2_5D`。shader 在该 uniform 上分支，不靠调用方手写公式。
+- `ENV_2D`：二维距离、无 `N·L`、径向 `pow(1-d/r, decay)/(d+1)`；关闭
+  `ray_shadows` 与 `normals`，阴影回落到 2D 掩码。允许 point/parallel，
+  不允许 spot。
+- `ENV_2_5D`：三维距离、`N·L`、同一径向分母；开启 `ray_shadows` 与
+  `normals`，ray 测试是线段对高度棱柱。只允许 point。
+- `set_options` / `set_quality` / `add_light` 会复核上述约束，绑定不是装饰性
+  标签。传 `NULL` 解除绑定，恢复旧公式。
+
+GPU 侧仍只有 2D/2.5D 载体；3D 环境保持 CPU 投影身份，不伪造 GPU 载体。
 
 ## 9. Joy 严格模式：借纪律，不借具体代数
 
