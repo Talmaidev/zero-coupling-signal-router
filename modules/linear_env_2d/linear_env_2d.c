@@ -70,7 +70,7 @@ static void env2d_palette(const zcsr_linear_env* env,
     out_linear->b = 0.0f;
     if (query == NULL) return;
     base = zcsr_linear_ramp_sample(query);
-    *out_linear = zcsr_linear_palette_height_tint(base, query->tint, 0.0f);
+    *out_linear = zcsr_linear_palette_height_tint(base, query->tint, 1.0f);
 }
 
 static void env2d_light(const zcsr_linear_env* env,
