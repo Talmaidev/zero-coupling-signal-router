@@ -69,6 +69,7 @@ static const char* zcsr_gl_3d_main_fs =
     "uniform vec3 u_light_color;\n"
     "uniform vec3 u_ambient;\n"
     "uniform vec3 u_albedo;\n"
+    "uniform vec3 u_tint;\n"
     "uniform int u_has_tex;\n"
     "uniform sampler2D u_tex;\n"
     "uniform sampler2D u_shadow_map;\n"
@@ -94,7 +95,7 @@ static const char* zcsr_gl_3d_main_fs =
     "}\n"
     "void main() {\n"
     "  vec3 n = normalize(v_normal);\n"
-    "  vec3 base = u_albedo;\n"
+    "  vec3 base = u_albedo * u_tint;\n"
     "  if (u_has_tex != 0) base *= texture(u_tex, v_uv).rgb;\n"
     "  float ndl = max(dot(n, normalize(u_light_dir)), 0.0);\n"
     "  float shadow = u_shadows != 0 ? shadow_factor(v_world) : 1.0;\n"
@@ -240,6 +241,7 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     r->g3d_loc_light_color = glGetUniformLocation(r->g3d_prog, "u_light_color");
     r->g3d_loc_ambient = glGetUniformLocation(r->g3d_prog, "u_ambient");
     r->g3d_loc_albedo = glGetUniformLocation(r->g3d_prog, "u_albedo");
+    r->g3d_loc_tint = glGetUniformLocation(r->g3d_prog, "u_tint");
     r->g3d_loc_has_tex = glGetUniformLocation(r->g3d_prog, "u_has_tex");
     r->g3d_loc_shadow_map = glGetUniformLocation(r->g3d_prog, "u_shadow_map");
     r->g3d_loc_light_vp = glGetUniformLocation(r->g3d_prog, "u_light_vp");
@@ -251,6 +253,7 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     if (r->g3d_loc_mvp < 0 || r->g3d_loc_model < 0 ||
         r->g3d_loc_light_dir < 0 || r->g3d_loc_light_color < 0 ||
         r->g3d_loc_ambient < 0 || r->g3d_loc_albedo < 0 ||
+        r->g3d_loc_tint < 0 ||
         r->g3d_loc_has_tex < 0 || r->g3d_loc_shadow_map < 0 ||
         r->g3d_loc_light_vp < 0 || r->g3d_loc_shadow_texel < 0 ||
         r->g3d_loc_shadow_bias < 0 || r->g3d_loc_shadows < 0 ||
@@ -407,12 +410,31 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     unsigned int vao = 0;
     unsigned int vbo = 0;
     unsigned int ebo = 0;
+    float bounds_min[3];
+    float bounds_max[3];
     if (r == NULL || desc == NULL || desc->vertices == NULL ||
         desc->vertex_count == 0u) return 0;
     if (desc->indices != NULL) {
         if (desc->index_count == 0u || (desc->index_count % 3u) != 0u) return 0;
     } else if (desc->index_count != 0u) {
         return 0;
+    }
+    bounds_min[0] = bounds_max[0] = desc->vertices[0].px;
+    bounds_min[1] = bounds_max[1] = desc->vertices[0].py;
+    bounds_min[2] = bounds_max[2] = desc->vertices[0].pz;
+    for (i = 0; i < (int)desc->vertex_count; ++i) {
+        const zcsr_gl_3d_vertex* v = &desc->vertices[i];
+        if (!isfinite(v->px) || !isfinite(v->py) || !isfinite(v->pz) ||
+            !isfinite(v->nx) || !isfinite(v->ny) || !isfinite(v->nz) ||
+            !isfinite(v->u) || !isfinite(v->v)) {
+            return 0;
+        }
+        if (v->px < bounds_min[0]) bounds_min[0] = v->px;
+        if (v->py < bounds_min[1]) bounds_min[1] = v->py;
+        if (v->pz < bounds_min[2]) bounds_min[2] = v->pz;
+        if (v->px > bounds_max[0]) bounds_max[0] = v->px;
+        if (v->py > bounds_max[1]) bounds_max[1] = v->py;
+        if (v->pz > bounds_max[2]) bounds_max[2] = v->pz;
     }
     if (!zcsr_gl_make_current(r)) return 0;
     for (i = 0; i < ZCSR_GL_3D_MAX_MESHES; ++i) {
@@ -491,6 +513,12 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     r->g3d_meshes[i].base_color[0] = desc->base_color[0];
     r->g3d_meshes[i].base_color[1] = desc->base_color[1];
     r->g3d_meshes[i].base_color[2] = desc->base_color[2];
+    r->g3d_meshes[i].bounds_min[0] = bounds_min[0];
+    r->g3d_meshes[i].bounds_min[1] = bounds_min[1];
+    r->g3d_meshes[i].bounds_min[2] = bounds_min[2];
+    r->g3d_meshes[i].bounds_max[0] = bounds_max[0];
+    r->g3d_meshes[i].bounds_max[1] = bounds_max[1];
+    r->g3d_meshes[i].bounds_max[2] = bounds_max[2];
     r->g3d_meshes[i].in_use = true;
     zcsr_gl_state_cache_invalidate(r);
     return (zcsr_gl_3d_mesh)(i + 1);
@@ -631,10 +659,11 @@ void zcsr_gl_3d_end_shadow(zcsr_gl_renderer* r) {
     zcsr_gl_state_cache_invalidate(r);
 }
 
-void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
-                          const float model[16]) {
+void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+                                 const float model[16], const float tint[3]) {
     zcsr_gl_3d_mesh_slot* s;
     float mvp[16];
+    float tint_value[3];
     zcsr_gl_tex_entry* tex_entry;
     unsigned int tex_id;
     if (r == NULL || mesh == 0u || mesh > ZCSR_GL_3D_MAX_MESHES ||
@@ -642,6 +671,16 @@ void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
     if (!r->g3d_active && !r->g3d_shadow_active) return;
     s = &r->g3d_meshes[mesh - 1u];
     if (!s->in_use) return;
+    if (tint == NULL || !isfinite(tint[0]) || !isfinite(tint[1]) ||
+        !isfinite(tint[2])) {
+        tint_value[0] = 1.0f;
+        tint_value[1] = 1.0f;
+        tint_value[2] = 1.0f;
+    } else {
+        tint_value[0] = tint[0];
+        tint_value[1] = tint[1];
+        tint_value[2] = tint[2];
+    }
     glBindVertexArray(s->vao);
     if (r->g3d_shadow_active) {
         zcsr_gl_3d_mat4_multiply(mvp, r->g3d_light_vp, model);
@@ -652,6 +691,7 @@ void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
         zcsr_gl_uniform_matrix4fv(r->g3d_loc_model, model);
         glUniform3f(r->g3d_loc_albedo, s->base_color[0], s->base_color[1],
                     s->base_color[2]);
+        glUniform3f(r->g3d_loc_tint, tint_value[0], tint_value[1], tint_value[2]);
         tex_entry = s->texture != 0u ? zcsr_gl_find_tex(r, s->texture) : NULL;
         tex_id = tex_entry != NULL ? tex_entry->id : r->white_tex;
         glUniform1i(r->g3d_loc_has_tex, tex_entry != NULL ? 1 : 0);
@@ -664,6 +704,12 @@ void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)s->vertex_count);
     }
     glBindVertexArray(0);
+}
+
+void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+                          const float model[16]) {
+    static const float white[3] = { 1.0f, 1.0f, 1.0f };
+    zcsr_gl_3d_draw_mesh_tinted(r, mesh, model, white);
 }
 
 void zcsr_gl_3d_end(zcsr_gl_renderer* r) {

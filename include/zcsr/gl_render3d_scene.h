@@ -1,0 +1,70 @@
+#ifndef ZCSR_GL_RENDER3D_SCENE_H
+#define ZCSR_GL_RENDER3D_SCENE_H
+/* Tier 0 3D scene list for the GL/GLES baseline.
+ *
+ * This is not a second renderer: it is a fixed-capacity instance list on top of
+ * zcsr_gl_3d_draw_mesh. Mesh upload, depth, shadow, and material semantics stay
+ * in gl_render3d.h. The scene layer only adds model transforms, per-instance
+ * tint, and clip-space AABB culling for the main and shadow passes.
+ *
+ * The caller owns the scene storage. A scene is valid for one render thread;
+ * mesh handles remain owned by the caller and are not destroyed with it.
+ */
+#include "gl_render3d.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ZCSR_GL_3D_MAX_SCENE_INSTANCES 256
+
+typedef struct zcsr_gl_3d_scene_instance {
+    zcsr_gl_3d_mesh mesh;
+    float model[16];  /* column-major local -> world */
+    float tint[3];    /* linear RGB multiplied with the mesh base color */
+    bool cast_shadow;
+    bool visible;
+} zcsr_gl_3d_scene_instance;
+
+typedef struct zcsr_gl_3d_scene {
+    zcsr_gl_3d_scene_instance instances[ZCSR_GL_3D_MAX_SCENE_INSTANCES];
+    uint32_t count;
+} zcsr_gl_3d_scene;
+
+/* Clear the list. Does not touch meshes. */
+void zcsr_gl_3d_scene_init(zcsr_gl_3d_scene* scene);
+
+/* Append one instance. Returns the instance index, or -1 when the list is full,
+ * the mesh handle is zero, the model matrix is non-finite, or tint is invalid. */
+int zcsr_gl_3d_scene_add(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
+                         const float model[16], const float tint[3],
+                         bool cast_shadow);
+
+/* Draw visible instances into the active main pass. The frame supplies the
+ * view-projection used for culling. Returns the number of instances sent. */
+size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
+                             const zcsr_gl_3d_scene* scene,
+                             const zcsr_gl_3d_frame* frame);
+
+/* Draw cast_shadow instances into the active shadow pass, culled against the
+ * light clip volume. Returns the number of instances sent. */
+size_t zcsr_gl_3d_draw_scene_shadow(zcsr_gl_renderer* renderer,
+                                    const zcsr_gl_3d_scene* scene,
+                                    const zcsr_gl_3d_frame* frame);
+
+/* Clip-space AABB test shared by the two scene passes. The matrix is the
+ * column-major projection * view product. Inverted or non-finite boxes return
+ * false. */
+bool zcsr_gl_3d_clip_aabb_visible(const float view_projection[16],
+                                  const float world_min[3],
+                                  const float world_max[3]);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* ZCSR_GL_RENDER3D_SCENE_H */
