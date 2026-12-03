@@ -147,15 +147,40 @@ void zcsr_light2d_get_camera(const zcsr_light2d_ctx* ctx, zcsr_camera* out);
 zcsr_gl_l2d_target zcsr_light2d_gbuffer_handle(const zcsr_light2d_ctx* ctx);
 
 /*
- * 四档全部可切换（LOW / MEDIUM / HIGH / ULTRA），映射到两条真实管线：
- *   LOW（16 槽）/ MEDIUM（32 槽）  → forward 叠加路径，不建 G-buffer；
- *   HIGH（64 槽）/ ULTRA（64 槽）  → G-buffer deferred 路径。
- * 同一路径内的两档差异是槽容量与光/影缓冲分辨率：切到 ULTRA 时
- * light_scale_pct 默认提到 100、bloom 默认开（之后可用 set_options 覆盖）。
- * `max_quality` 决定 caller 缓冲容量：LOW 16 / MEDIUM 32 / HIGH 64 / ULTRA 64。
- * The caller buffer must remain alive and exclusively owned by this context
- * until zcsr_light2d_destroy() returns.
+ * Capacity is caller-owned, never a quality tier. A light2d context stores its
+ * light records, occluder records and scratch space in ONE caller buffer; the
+ * limits below describe that buffer, not an engine policy. Quality only selects
+ * the algorithm path (LOW/MEDIUM forward, HIGH/ULTRA deferred) and the
+ * light/shadow buffer resolution; it does not cap how many lights a caller may
+ * submit.
+ *
+ * max_occluder_verts is a storage/ABI bound (occluder vertex counts are
+ * uint8_t, so 3..255). It is not a shadow-algorithm cap: any convex polygon
+ * the caller can store is valid.
+ *
+ * Use zcsr_light2d_limits_default() only as an EXAMPLE preset. A game or
+ * backend may pass any valid limits to zcsr_light2d_create_ex and remains the
+ * owner of its own tier/capacity policy.
  */
+typedef struct {
+    size_t max_lights;         /* >= 1 */
+    size_t max_occluders;      /* 0 = shadows off; > 0 reserves this many polygons */
+    size_t max_occluder_verts; /* 3..255 when max_occluders > 0 */
+} zcsr_light2d_limits;
+
+/* No numeric capacity ceiling is defined here. `limits_default` returns one
+ * example preset per quality; callers that need a specific budget pass their
+ * own zcsr_light2d_limits to zcsr_light2d_create_ex. */
+void zcsr_light2d_limits_default(zcsr_light_quality preset,
+                                 zcsr_light2d_limits* out);
+
+/* Required bytes for the limits, including the context header and alignment
+ * slack. Returns 0 for invalid limits. The allocation remains caller-owned. */
+size_t zcsr_light2d_buffer_bytes_required_ex(const zcsr_light2d_limits* limits);
+
+/* Legacy convenience: derives limits from max_quality through
+ * zcsr_light2d_limits_default and calls zcsr_light2d_create_ex. It is a preset,
+ * not the engine's capacity policy; new code should pass explicit limits. */
 size_t zcsr_light2d_buffer_bytes_required(zcsr_light_quality max_quality);
 
 zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
@@ -165,6 +190,19 @@ zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
                                       int height,
                                       void* buffer,
                                       size_t bytes);
+
+/* Explicit-capacity constructor. max_quality is the highest strategy the
+ * context may switch to later; limits own the storage. The caller buffer must
+ * remain alive and exclusively owned by this context until
+ * zcsr_light2d_destroy() returns. */
+zcsr_light2d_ctx* zcsr_light2d_create_ex(zcsr_gl_renderer* renderer,
+                                         zcsr_light_quality initial_quality,
+                                         zcsr_light_quality max_quality,
+                                         const zcsr_light2d_limits* limits,
+                                         int width,
+                                         int height,
+                                         void* buffer,
+                                         size_t bytes);
 
 void zcsr_light2d_destroy(zcsr_light2d_ctx* ctx);
 
@@ -212,9 +250,9 @@ bool zcsr_light2d_clear_lights(zcsr_light2d_ctx* ctx);
  * bloom: composite through the bloom variant — 9-tap brightness-gated blur of
  *   the light and emissive buffers before the tonemap (default off).
  * ray_shadows: per-pixel segment-vs-prism occlusion in the light shader
- *   (Geometry Proof v1 semantics — occluder HEIGHT shortens/lengthens shadows);
- *   each registered occluder is uploaded as its footprint AABB + height, the
- *   2D extrusion mask is bypassed. Point lights only (default off). */
+ *   (occluder HEIGHT shortens/lengthens shadows); each registered occluder is
+ *   uploaded as its footprint AABB + height, the 2D extrusion mask is bypassed.
+ *   Point lights only (default off). */
 typedef struct {
     bool shadows;
     bool normals;
@@ -243,14 +281,12 @@ void zcsr_light2d_get_options(const zcsr_light2d_ctx* ctx, zcsr_light2d_options*
  *               or always when auto_disable is false),
  *   auto_disable skip the occluder entirely while the light is at or below
  *               its height (an at/above-light block is lit, casting nothing).
- * Fixed capacity: at most ZCSR_LIGHT2D_MAX_OCCLUDERS polygons of at most
- * ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS vertices; overflow and non-finite input
- * are rejected with false. Valid between frames only. */
-#define ZCSR_LIGHT2D_MAX_OCCLUDERS 64
-#define ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS 16
+ * Storage capacity comes from zcsr_light2d_limits::max_occluders and
+ * max_occluder_verts; overflow and non-finite input are rejected with false.
+ * Valid between frames only. */
 typedef struct {
     const float* xy;      /* world units, convex order */
-    size_t count;         /* 3..ZCSR_LIGHT2D_MAX_OCCLUDER_VERTS */
+    size_t count;         /* 3..limits.max_occluder_verts */
     float height;         /* top elevation, world units */
     float factor;         /* shadow density (0..1] */
     float distance;       /* extrusion length, world units; <= 0 = infinite */

@@ -153,7 +153,7 @@ enum {
     ZCSR_GL_L2D_MAX_TARGETS = 2,      /* MRT slot handles are slot index + 1; 0 = invalid */
     ZCSR_GL_L2D_MAX_ATTACHMENTS = 4,  /* contract order: Albedo, Position, Normal, Emissive */
     ZCSR_GL_L2D_STATE_DEPTH = 8,      /* save/restore stack depth */
-    ZCSR_GL_L2D_STATE_TEX_UNITS = 5   /* texture units 4..8 touched by the extension */
+    ZCSR_GL_L2D_STATE_TEX_UNITS = 7   /* texture units 4..10 touched by the extension */
 };
 
 /* One MRT G-buffer target: up to 4 color attachments on one FBO. iformat/attachments are
@@ -169,7 +169,7 @@ typedef struct {
 
 /* Snapshot of every GL state field the extension touches across a frame: bound draw FBO,
  * viewport, blend (enable + equation + func, RGB and Alpha), current program, active texture
- * unit and the 2D bindings on units 4..8. draw_quad/draw_fullscreen_quad additionally restore
+ * unit and the 2D bindings on units 4..10. draw_quad/draw_fullscreen_quad additionally restore
  * the VAO and ARRAY_BUFFER bindings locally per call. */
 typedef struct {
     int fbo;
@@ -362,7 +362,13 @@ struct zcsr_gl_renderer {
     /* Display-transfer LUT: the unified linear frame pass samples this once at
      * present/readback; deferred and bloom composites stay linear. */
     unsigned int l2d_color_lut_tex;
+    unsigned int l2d_ray_tex;          /* 2D RGBA32F ray-box texel buffer, unit 10 */
+    size_t l2d_ray_capacity;           /* boxes the current texture can hold */
+    size_t l2d_ray_box_count;          /* boxes uploaded this frame */
+    int l2d_light_loc_boxes_count;     /* u_BoxCount */
+    int l2d_light_loc_boxes_tex;       /* u_Boxes sampler */
     const zcsr_color_pipeline_desc* color_pipeline;
+    bool path_a_tint_linear; /* false: display input decoded on CPU upload; true: caller passes linear */
     /* Light2d v2 (JoyECS-style): shadow-mask pass + light accumulation buffer. */
     unsigned int l2d_prog_shadow;
     unsigned int l2d_prog_light;
