@@ -28,11 +28,12 @@ typedef struct {
  *             as a semantic label for path B authoring.
  * LINEAR   -> GL_RGBA8; bytes are linear data, sampled as-is.
  *
- * Path A (screen-space sprites/UI) accepts DISPLAY only. Its shader decodes
- * the tint/flat color to linear and writes the unified RGBA16F frame; present
- * applies the final color-pipeline LUT. Feeding it SRGB or LINEAR would
- * double-decode or skip a decode. Path B's G-buffer is RGBA16F linear and
- * accepts any of the three; its sampler/geometry boundary handles the decode. */
+ * Path A (screen-space sprites/UI) accepts DISPLAY only. The sampler decodes
+ * the texel and the CPU submission decodes tint/flat color; the shader writes
+ * only linear values into the unified RGBA16F frame, and present applies the
+ * final color-pipeline LUT. Feeding it SRGB or LINEAR would double-decode or
+ * skip a decode. Path B's G-buffer is RGBA16F linear and accepts any of the
+ * three; its sampler/geometry boundary handles the decode. */
 typedef enum {
     ZCSR_COLOR_SPACE_DISPLAY = 0,
     ZCSR_COLOR_SPACE_SRGB,

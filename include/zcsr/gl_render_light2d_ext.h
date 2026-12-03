@@ -43,9 +43,10 @@ typedef enum zcsr_gl_l2d_blend_mode {
  * once by zcsr_gl_present/read_rgba after both Path A and Path B have written
  * linear values into the RGBA16F frame. Input decode is a closed contract:
  * DISPLAY textures are stored as sRGB8 and hardware-decoded; SRGB uses the
- * sRGB sampler; LINEAR is verbatim; DISPLAY tints/flat colors use the built-in
- * sRGB decoder. A custom descriptor's to_linear half MUST match the built-in
- * sRGB decoder. The setter validates this and rejects a mismatched pipeline.
+ * sRGB sampler; LINEAR is verbatim; DISPLAY tints/flat colors are decoded on
+ * the CPU through the built-in sRGB decoder. A custom descriptor's to_linear
+ * half MUST match the built-in sRGB decoder. The setter validates this and
+ * rejects a mismatched pipeline.
  * Only the output curve (to_display) is replaceable. Use the legacy
  * zcsr_gl_set_color_pipeline only for compatibility with old code; its name
  * overstates its scope. The descriptor is borrowed, not copied: it must remain
