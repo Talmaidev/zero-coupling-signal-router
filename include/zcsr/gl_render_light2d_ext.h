@@ -160,6 +160,11 @@ bool zcsr_gl_l2d_bind_target_textures(zcsr_gl_renderer* renderer,
  * compatible fullscreen/quad vertex shader. */
 bool zcsr_gl_l2d_set_program(zcsr_gl_renderer* renderer,
                              zcsr_gl_l2d_program program);
+/* Select the linear-environment formula used by the Light2D light pass.
+ * 0 = legacy renderer formula, 1 = ENV_2D, 2 = ENV_2_5D. ENV_3D_* has no
+ * depth-correct GPU rasterizer and must not be passed here. The setter only
+ * records the mode; the next light_emit applies it. */
+bool zcsr_gl_l2d_set_light_env_kind(zcsr_gl_renderer* renderer, int kind);
 bool zcsr_gl_l2d_uniform_1f(zcsr_gl_renderer* renderer,
                             const char* name, float x);
 bool zcsr_gl_l2d_uniform_2f(zcsr_gl_renderer* renderer,

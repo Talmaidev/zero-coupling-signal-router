@@ -367,6 +367,8 @@ struct zcsr_gl_renderer {
     size_t l2d_ray_box_count;          /* boxes uploaded this frame */
     int l2d_light_loc_boxes_count;     /* u_BoxCount */
     int l2d_light_loc_boxes_tex;       /* u_Boxes sampler */
+    int l2d_light_loc_env_kind;        /* u_env_kind: 0 legacy, 1 ENV_2D, 2 ENV_2_5D */
+    int l2d_light_env_kind;            /* active linear environment kind */
     const zcsr_color_pipeline_desc* color_pipeline;
     bool path_a_tint_linear; /* false: display input decoded on CPU upload; true: caller passes linear */
     /* Light2d v2 (JoyECS-style): shadow-mask pass + light accumulation buffer. */
