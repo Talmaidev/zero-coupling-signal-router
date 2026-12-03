@@ -88,14 +88,16 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
  *   emissive_rgba  linear HDR self-emission (NOT textured in v1; albedo-tinted
  *                  at composite time, not independently additive).
  * COLOR/ALPHA CONTRACT: the legacy tex_face entry expects a DISPLAY texture
- * (plain GL_RGBA8, no per-texture GPU sRGB decode) and a DISPLAY tint. The
- * shader multiplies them in display space and performs one sRGB decode
- * before writing linear G0, matching the old SRGB8 G-buffer result. For an
- * explicitly SRGB/LINEAR source texture use zcsr_gl_l2d_geo_tex_face_ex:
- * an SRGB texture is decoded by the sampler, a LINEAR texture is used as-is,
- * and a DISPLAY tint is decoded explicitly while a LINEAR tint is used as-is.
- * Exactly one decode exists per channel. The composite output is encoded
- * through zcsr_color_pipeline's LUT, not a hard-coded pow formula.
+ * (the default zcsr_gl_texture_create stores GL_SRGB8_ALPHA8, so the sampler
+ * decodes it to linear) and a DISPLAY tint. The tint is decoded on the CPU at
+ * submission through the renderer's color pipeline; the fragment shader only
+ * computes linear `texel * tint` and writes linear G0. For an explicitly
+ * SRGB/LINEAR source texture use zcsr_gl_l2d_geo_tex_face_ex: an SRGB texture
+ * is decoded by the sampler, a LINEAR texture is used as-is, and a DISPLAY tint
+ * is decoded on the CPU while a LINEAR tint is used as-is. Exactly one decode
+ * exists per channel, and the trace never depends on the quality tier.
+ * The composite output is encoded through zcsr_color_pipeline's LUT exactly
+ * once at zcsr_gl_present/read_rgba, not by a shader pow formula.
  * ALPHA-CUTOUT v1 (explicit rule, not general
  * blending): a pixel whose sampled-alpha x tint-alpha is < 0.5 is DISCARDED
  * — it writes nothing, so the G-buffer surface submitted BENEATH it (earlier
@@ -103,11 +105,11 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
  * Texture alpha never becomes shadow geometry (occluders stay a separate
  * contract). */
 typedef enum {
-    /* tint_rgba is display-encoded; the shader decodes it before multiplying
-     * linear texel color, exactly once per channel. */
+    /* tint_rgba is display-encoded; the CPU submission decodes it through the
+     * renderer color pipeline before the uniform is set, exactly once. */
     ZCSR_L2D_TINT_DISPLAY = 0,
-    /* tint_rgba is linear-light; the multiply is component-wise in linear
-     * space with no additional decode. */
+    /* tint_rgba is linear-light; the CPU passes it through unchanged and the
+     * fragment shader multiplies it by the linear texel value. */
     ZCSR_L2D_TINT_LINEAR = 1
 } zcsr_l2d_tint_space;
 

@@ -9,11 +9,12 @@
  *
  * Texture decode is a closed input contract: DISPLAY textures are stored as
  * GL_SRGB8_ALPHA8 and hardware-decoded; SRGB uses the sRGB sampler; LINEAR is
- * sampled verbatim; DISPLAY tints/flat colors are decoded by the shader or
- * CPU default pipeline. The transfer curve (today sRGB) is generated into a
- * LUT by this module; the shader samples that LUT. A future algorithm can
- * replace the descriptor without editing shader source. This is a per-channel
- * transfer, not a 3D LUT or a per-object 3x3 matrix.
+ * sampled verbatim; DISPLAY tints/flat colors are decoded once on the CPU
+ * through the renderer's descriptor. The same descriptor generates the display
+ * encode LUT applied exactly once at present/readback. A future algorithm can
+ * replace `to_display` without editing shader source; `to_linear` is required
+ * to match the default sRGB decoder at the renderer boundary. This is a
+ * per-channel transfer, not a 3D LUT or a per-object 3x3 matrix.
  *
  * Renderer boundary: zcsr_gl_l2d_set_color_pipeline accepts only descriptors
  * whose `to_linear` matches the default sRGB decoder; a custom `to_display` is
@@ -46,10 +47,10 @@ typedef struct zcsr_color_pipeline_desc {
     float (*to_linear)(float display_value);
 } zcsr_color_pipeline_desc;
 
-/* Tier capability descriptor (裁决 8). This is an assembly-time / compile-time
+/* Tier capability descriptor. This is an assembly-time / compile-time
  * description: which working domain and which shader-side stages a tier
- * compiles in. It is NOT a per-frame bool switch (裁决 5) — nothing on the hot
- * path reads these fields per draw.
+ * compiles in. It is NOT a per-frame bool switch — nothing on the hot path
+ * reads these fields per draw.
  *
  *   LINEAR_HDR   : RGBA16F linear working frame, one LUT encode pass at
  *                  present/readback; recolor, ramp, OKLab and chroma stages
