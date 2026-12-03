@@ -492,6 +492,14 @@ if(ZCSR_FFMPEG_FOUND)
   target_link_libraries(zcsr_ffmpeg INTERFACE
     ${ZCSR_AVCODEC_LIBRARY} ${ZCSR_AVFORMAT_LIBRARY} ${ZCSR_AVUTIL_LIBRARY}
     ${ZCSR_SWSCALE_LIBRARY} ${ZCSR_SWRESAMPLE_LIBRARY})
+  if(MSVC)
+    # The prebuilt FFmpeg import libraries carry a release-CRT defaultlib
+    # directive. The Debug link owns msvcrtd; the FFmpeg DLL keeps its own
+    # CRT internally, so suppress the release CRT directive here instead of
+    # letting it collide with every Debug executable.
+    target_link_options(zcsr_ffmpeg INTERFACE
+      "$<$<CONFIG:Debug>:/NODEFAULTLIB:msvcrt.lib>")
+  endif()
   message(STATUS "FFmpeg backend enabled: ${ZCSR_FFMPEG_ROOT} (license=${ZCSR_FFMPEG_LICENSE})")
 else()
   if(ZCSR_FFMPEG_GPL OR ZCSR_FFMPEG_NONFREE)
