@@ -182,7 +182,7 @@ static void env25_light(const zcsr_linear_env* env,
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_LIGHT_POINT) return;
+    if (query->kind != ZCSR_ENV_LIGHT_POINT) return;
     if (!(query->radius > 0.0f) || !isfinite(query->radius)) return;
     dx = query->position.x - surface->x;
     dy = query->position.y - surface->y;
