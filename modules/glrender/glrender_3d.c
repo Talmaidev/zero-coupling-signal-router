@@ -1,0 +1,632 @@
+/* glrender_3d.c — Tier 0 OpenGL/GLES 3D baseline.
+ *
+ * One depth-correct forward pass, one directional shadow map, and immutable
+ * instanced meshes written straight into the unified RGBA16F linear frame.
+ * Present/readback then applies the existing color pipeline exactly once.
+ *
+ * The explicit backends (D3D12/Vulkan/Metal) are adapter slots in the
+ * architecture, not alternate implementations in this file. Nothing here
+ * branches on a map, a game mode, or a vendor; the product profile decides
+ * whether the 3D path is used at all.
+ */
+#include "glrender_internal.h"
+#include "glrender_gl.h"
+#include "glrender_3d_gl.h"
+#include "zcsr/diagnostics.h"
+
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+#define ZCSR_GL_3D_DEFAULT_SHADOW_SIZE 1024
+
+static const char* zcsr_gl_3d_main_vs =
+    ZCSR_GL_GLSL_VERSION
+    "layout(location = 0) in vec3 a_pos;\n"
+    "layout(location = 1) in vec3 a_normal;\n"
+    "layout(location = 2) in vec2 a_uv;\n"
+    "uniform mat4 u_mvp;\n"
+    "uniform mat4 u_model;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_normal;\n"
+    "out vec2 v_uv;\n"
+    "void main() {\n"
+    "  vec4 world = u_model * vec4(a_pos, 1.0);\n"
+    "  v_world = world.xyz;\n"
+    "  v_normal = mat3(u_model) * a_normal;\n"
+    "  v_uv = a_uv;\n"
+    "  gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
+    "}\n";
+
+static const char* zcsr_gl_3d_main_fs =
+    ZCSR_GL_GLSL_VERSION
+    ZCSR_GL_GLSL_FRAGMENT_PRECISION
+    "in vec3 v_world;\n"
+    "in vec3 v_normal;\n"
+    "in vec2 v_uv;\n"
+    "uniform vec3 u_light_dir;\n"
+    "uniform vec3 u_light_color;\n"
+    "uniform vec3 u_ambient;\n"
+    "uniform vec3 u_albedo;\n"
+    "uniform int u_has_tex;\n"
+    "uniform sampler2D u_tex;\n"
+    "uniform sampler2D u_shadow_map;\n"
+    "uniform mat4 u_light_vp;\n"
+    "uniform vec2 u_shadow_texel;\n"
+    "uniform float u_shadow_bias;\n"
+    "uniform int u_shadows;\n"
+    "out vec4 o_color;\n"
+    "float shadow_factor(vec3 world) {\n"
+    "  vec4 lp = u_light_vp * vec4(world, 1.0);\n"
+    "  vec3 sc = lp.xyz / max(abs(lp.w), 0.0001);\n"
+    "  sc = sc * 0.5 + 0.5;\n"
+    "  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) {\n"
+    "    return 1.0;\n"
+    "  }\n"
+    "  float ref = sc.z - u_shadow_bias;\n"
+    "  float sum = 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0, -1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0, -1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0,  1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0,  1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
+    "  return sum * 0.25;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec3 n = normalize(v_normal);\n"
+    "  vec3 base = u_albedo;\n"
+    "  if (u_has_tex != 0) base *= texture(u_tex, v_uv).rgb;\n"
+    "  float ndl = max(dot(n, normalize(u_light_dir)), 0.0);\n"
+    "  float shadow = u_shadows != 0 ? shadow_factor(v_world) : 1.0;\n"
+    "  vec3 lit = base * (u_ambient + u_light_color * (ndl * shadow));\n"
+    "  o_color = vec4(max(lit, vec3(0.0)), 1.0);\n"
+    "}\n";
+
+static const char* zcsr_gl_3d_shadow_vs =
+    ZCSR_GL_GLSL_VERSION
+    "layout(location = 0) in vec3 a_pos;\n"
+    "uniform mat4 u_light_mvp;\n"
+    "void main() {\n"
+    "  gl_Position = u_light_mvp * vec4(a_pos, 1.0);\n"
+    "}\n";
+
+static const char* zcsr_gl_3d_shadow_fs =
+    ZCSR_GL_GLSL_VERSION
+    ZCSR_GL_GLSL_FRAGMENT_PRECISION
+    "void main() {}\n";
+
+static bool zcsr_gl_3d_link(const char* vs_src, const char* fs_src,
+                            const char* label, unsigned int* out_prog) {
+    unsigned int vs = zcsr_gl_compile(GL_VERTEX_SHADER, vs_src);
+    unsigned int fs = zcsr_gl_compile(GL_FRAGMENT_SHADER, fs_src);
+    unsigned int p;
+    int ok = 0;
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return false;
+    }
+    p = glCreateProgram();
+    if (!p) {
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        return false;
+    }
+    glAttachShader(p, vs);
+    glAttachShader(p, fs);
+    glLinkProgram(p);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        zcsr_gl_log_object_info(label, p, true);
+        glDeleteProgram(p);
+        return false;
+    }
+    *out_prog = p;
+    return true;
+}
+
+static void zcsr_gl_3d_destroy_shadow(zcsr_gl_renderer* r) {
+    if (r == NULL) return;
+    if (r->g3d_shadow_fbo) glDeleteFramebuffers(1, &r->g3d_shadow_fbo);
+    if (r->g3d_shadow_tex) glDeleteTextures(1, &r->g3d_shadow_tex);
+    r->g3d_shadow_fbo = 0;
+    r->g3d_shadow_tex = 0;
+    r->g3d_shadow_size = 0;
+    r->g3d_has_shadows = false;
+    r->g3d_shadow_ready = false;
+}
+
+static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
+    unsigned int tex = 0;
+    unsigned int fbo = 0;
+    if (r == NULL) return false;
+    if (size <= 0) size = ZCSR_GL_3D_DEFAULT_SHADOW_SIZE;
+    if (size > 4096) size = 4096;
+    if (r->g3d_shadow_fbo != 0u && r->g3d_shadow_tex != 0u &&
+        r->g3d_shadow_size == size) {
+        return true;
+    }
+    zcsr_gl_3d_destroy_shadow(r);
+
+    glGenTextures(1, &tex);
+    if (tex == 0u) return false;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, ZCSR_GL_DEPTH_TEX_FORMAT, size, size, 0,
+                 GL_DEPTH_COMPONENT, ZCSR_GL_DEPTH_TEX_TYPE, NULL);
+    glGenFramebuffers(1, &fbo);
+    if (fbo == 0u) {
+        glDeleteTextures(1, &tex);
+        return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, ZCSR_GL_DEPTH_ATTACHMENT,
+                           GL_TEXTURE_2D, tex, 0);
+    {
+        static const GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+    }
+    glReadBuffer(GL_NONE);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tex);
+        return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    r->g3d_shadow_fbo = fbo;
+    r->g3d_shadow_tex = tex;
+    r->g3d_shadow_size = size;
+    return true;
+}
+
+bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
+    if (r == NULL) return false;
+    if (r->g3d_initialized) return true;
+    if (!zcsr_gl_3d_link(zcsr_gl_3d_main_vs, zcsr_gl_3d_main_fs,
+                         "3D main program link failed", &r->g3d_prog)) {
+        return false;
+    }
+    if (!zcsr_gl_3d_link(zcsr_gl_3d_shadow_vs, zcsr_gl_3d_shadow_fs,
+                         "3D shadow program link failed", &r->g3d_shadow_prog)) {
+        glDeleteProgram(r->g3d_prog);
+        r->g3d_prog = 0;
+        return false;
+    }
+    r->g3d_loc_mvp = glGetUniformLocation(r->g3d_prog, "u_mvp");
+    r->g3d_loc_model = glGetUniformLocation(r->g3d_prog, "u_model");
+    r->g3d_loc_light_dir = glGetUniformLocation(r->g3d_prog, "u_light_dir");
+    r->g3d_loc_light_color = glGetUniformLocation(r->g3d_prog, "u_light_color");
+    r->g3d_loc_ambient = glGetUniformLocation(r->g3d_prog, "u_ambient");
+    r->g3d_loc_albedo = glGetUniformLocation(r->g3d_prog, "u_albedo");
+    r->g3d_loc_has_tex = glGetUniformLocation(r->g3d_prog, "u_has_tex");
+    r->g3d_loc_shadow_map = glGetUniformLocation(r->g3d_prog, "u_shadow_map");
+    r->g3d_loc_light_vp = glGetUniformLocation(r->g3d_prog, "u_light_vp");
+    r->g3d_loc_shadow_texel = glGetUniformLocation(r->g3d_prog, "u_shadow_texel");
+    r->g3d_loc_shadow_bias = glGetUniformLocation(r->g3d_prog, "u_shadow_bias");
+    r->g3d_loc_shadows = glGetUniformLocation(r->g3d_prog, "u_shadows");
+    r->g3d_shadow_loc_light_mvp =
+        glGetUniformLocation(r->g3d_shadow_prog, "u_light_mvp");
+    if (r->g3d_loc_mvp < 0 || r->g3d_loc_model < 0 ||
+        r->g3d_loc_light_dir < 0 || r->g3d_loc_light_color < 0 ||
+        r->g3d_loc_ambient < 0 || r->g3d_loc_albedo < 0 ||
+        r->g3d_loc_has_tex < 0 || r->g3d_loc_shadow_map < 0 ||
+        r->g3d_loc_light_vp < 0 || r->g3d_loc_shadow_texel < 0 ||
+        r->g3d_loc_shadow_bias < 0 || r->g3d_loc_shadows < 0 ||
+        r->g3d_shadow_loc_light_mvp < 0) {
+        ZCSR_LOG_ERROR("glrender", "3D init: one or more uniforms were optimized out");
+        glDeleteProgram(r->g3d_prog);
+        glDeleteProgram(r->g3d_shadow_prog);
+        r->g3d_prog = 0;
+        r->g3d_shadow_prog = 0;
+        return false;
+    }
+    r->g3d_initialized = true;
+    return true;
+}
+
+void zcsr_gl_3d_destroy(zcsr_gl_renderer* r) {
+    int i;
+    if (r == NULL) return;
+    for (i = 0; i < ZCSR_GL_3D_MAX_MESHES; ++i) {
+        zcsr_gl_3d_mesh_slot* s = &r->g3d_meshes[i];
+        if (!s->in_use) continue;
+        if (s->vao) glDeleteVertexArrays(1, &s->vao);
+        if (s->vbo) glDeleteBuffers(1, &s->vbo);
+        if (s->ebo) glDeleteBuffers(1, &s->ebo);
+        memset(s, 0, sizeof(*s));
+    }
+    if (r->g3d_prog) glDeleteProgram(r->g3d_prog);
+    if (r->g3d_shadow_prog) glDeleteProgram(r->g3d_shadow_prog);
+    r->g3d_prog = 0;
+    r->g3d_shadow_prog = 0;
+    zcsr_gl_3d_destroy_shadow(r);
+    r->g3d_initialized = false;
+    r->g3d_active = false;
+    r->g3d_shadow_active = false;
+    r->g3d_has_shadows = false;
+    r->g3d_shadow_ready = false;
+    r->g3d_scissor_saved = false;
+    r->g3d_scissor_was_enabled = false;
+}
+
+void zcsr_gl_3d_mat4_identity(float out[16]) {
+    int i;
+    for (i = 0; i < 16; ++i) out[i] = 0.0f;
+    out[0] = 1.0f;
+    out[5] = 1.0f;
+    out[10] = 1.0f;
+    out[15] = 1.0f;
+}
+
+void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16]) {
+    int c;
+    int row;
+    for (c = 0; c < 4; ++c) {
+        for (row = 0; row < 4; ++row) {
+            out[c * 4 + row] =
+                a[0 * 4 + row] * b[c * 4 + 0] +
+                a[1 * 4 + row] * b[c * 4 + 1] +
+                a[2 * 4 + row] * b[c * 4 + 2] +
+                a[3 * 4 + row] * b[c * 4 + 3];
+        }
+    }
+}
+
+static bool zcsr_gl_3d_finite3(const float v[3]) {
+    return isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]);
+}
+
+static bool zcsr_gl_3d_look_at(const float eye[3], const float target[3],
+                              const float up[3], float view[16]) {
+    float f[3], s[3], u[3];
+    float fl, sl, ul;
+    if (!zcsr_gl_3d_finite3(eye) || !zcsr_gl_3d_finite3(target) ||
+        !zcsr_gl_3d_finite3(up)) return false;
+    f[0] = target[0] - eye[0];
+    f[1] = target[1] - eye[1];
+    f[2] = target[2] - eye[2];
+    fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-6f) return false;
+    f[0] /= fl; f[1] /= fl; f[2] /= fl;
+    s[0] = f[1] * up[2] - f[2] * up[1];
+    s[1] = f[2] * up[0] - f[0] * up[2];
+    s[2] = f[0] * up[1] - f[1] * up[0];
+    sl = sqrtf(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+    if (sl < 1e-6f) return false;
+    s[0] /= sl; s[1] /= sl; s[2] /= sl;
+    u[0] = s[1] * f[2] - s[2] * f[1];
+    u[1] = s[2] * f[0] - s[0] * f[2];
+    u[2] = s[0] * f[1] - s[1] * f[0];
+    ul = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    if (ul < 1e-6f) return false;
+    u[0] /= ul; u[1] /= ul; u[2] /= ul;
+
+    zcsr_gl_3d_mat4_identity(view);
+    view[0] = s[0]; view[4] = s[1]; view[8] = s[2];
+    view[12] = -(s[0] * eye[0] + s[1] * eye[1] + s[2] * eye[2]);
+    view[1] = u[0]; view[5] = u[1]; view[9] = u[2];
+    view[13] = -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]);
+    view[2] = -f[0]; view[6] = -f[1]; view[10] = -f[2];
+    view[14] = f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2];
+    return true;
+}
+
+bool zcsr_gl_3d_make_perspective(const zcsr_gl_3d_perspective_camera* camera,
+                                 float view[16], float projection[16]) {
+    float f;
+    float aspect;
+    if (camera == NULL || view == NULL || projection == NULL) return false;
+    if (!(camera->fov_y_radians > 0.01f && camera->fov_y_radians < 3.13f)) return false;
+    if (!isfinite(camera->near_z) || !isfinite(camera->far_z) ||
+        camera->near_z <= 0.0f || camera->far_z <= camera->near_z) return false;
+    aspect = isfinite(camera->aspect) && camera->aspect > 0.0f ? camera->aspect : 1.0f;
+    if (!zcsr_gl_3d_look_at(camera->eye, camera->target, camera->up, view)) return false;
+    f = 1.0f / tanf(camera->fov_y_radians * 0.5f);
+    zcsr_gl_3d_mat4_identity(projection);
+    projection[0] = f / aspect;
+    projection[5] = f;
+    projection[10] = (camera->far_z + camera->near_z) /
+                     (camera->near_z - camera->far_z);
+    projection[11] = -1.0f;
+    projection[14] = (2.0f * camera->far_z * camera->near_z) /
+                     (camera->near_z - camera->far_z);
+    projection[15] = 0.0f;
+    return true;
+}
+
+bool zcsr_gl_3d_make_ortho(const zcsr_gl_3d_ortho_camera* camera,
+                           float view[16], float projection[16]) {
+    float aspect;
+    float half_h;
+    float half_w;
+    if (camera == NULL || view == NULL || projection == NULL) return false;
+    if (!isfinite(camera->ortho_size) || camera->ortho_size <= 0.0f) return false;
+    if (!isfinite(camera->near_z) || !isfinite(camera->far_z) ||
+        camera->far_z <= camera->near_z) return false;
+    aspect = isfinite(camera->aspect) && camera->aspect > 0.0f ? camera->aspect : 1.0f;
+    if (!zcsr_gl_3d_look_at(camera->eye, camera->target, camera->up, view)) return false;
+    half_h = camera->ortho_size * 0.5f;
+    half_w = half_h * aspect;
+    zcsr_gl_3d_mat4_identity(projection);
+    projection[0] = 1.0f / half_w;
+    projection[5] = 1.0f / half_h;
+    projection[10] = -2.0f / (camera->far_z - camera->near_z);
+    projection[12] = 0.0f;
+    projection[13] = 0.0f;
+    projection[14] = -(camera->far_z + camera->near_z) /
+                      (camera->far_z - camera->near_z);
+    projection[15] = 1.0f;
+    return true;
+}
+
+zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
+                                       const zcsr_gl_3d_mesh_desc* desc) {
+    int i;
+    unsigned int vao = 0;
+    unsigned int vbo = 0;
+    unsigned int ebo = 0;
+    if (r == NULL || desc == NULL || desc->vertices == NULL ||
+        desc->vertex_count == 0u) return 0;
+    if (desc->indices != NULL) {
+        if (desc->index_count == 0u || (desc->index_count % 3u) != 0u) return 0;
+    } else if (desc->index_count != 0u) {
+        return 0;
+    }
+    if (!zcsr_gl_make_current(r)) return 0;
+    for (i = 0; i < ZCSR_GL_3D_MAX_MESHES; ++i) {
+        if (!r->g3d_meshes[i].in_use) break;
+    }
+    if (i >= ZCSR_GL_3D_MAX_MESHES) {
+        ZCSR_LOG_WARN("glrender", "3D mesh table full (%d slots)", ZCSR_GL_3D_MAX_MESHES);
+        return 0;
+    }
+
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    if (vao == 0u || vbo == 0u) {
+        if (vao) glDeleteVertexArrays(1, &vao);
+        if (vbo) glDeleteBuffers(1, &vbo);
+        return 0;
+    }
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER,
+                 (GLsizeiptr)(desc->vertex_count * sizeof(zcsr_gl_3d_vertex)),
+                 desc->vertices, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
+                          (GLsizei)sizeof(zcsr_gl_3d_vertex),
+                          (const void*)offsetof(zcsr_gl_3d_vertex, px));
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
+                          (GLsizei)sizeof(zcsr_gl_3d_vertex),
+                          (const void*)offsetof(zcsr_gl_3d_vertex, nx));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE,
+                          (GLsizei)sizeof(zcsr_gl_3d_vertex),
+                          (const void*)offsetof(zcsr_gl_3d_vertex, u));
+
+    if (desc->indices != NULL) {
+        glGenBuffers(1, &ebo);
+        if (ebo == 0u) {
+            glBindVertexArray(0);
+            glDeleteVertexArrays(1, &vao);
+            glDeleteBuffers(1, &vbo);
+            return 0;
+        }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                     (GLsizeiptr)(desc->index_count * sizeof(uint32_t)),
+                     desc->indices, GL_STATIC_DRAW);
+    }
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    r->g3d_meshes[i].vao = vao;
+    r->g3d_meshes[i].vbo = vbo;
+    r->g3d_meshes[i].ebo = ebo;
+    r->g3d_meshes[i].vertex_count = desc->vertex_count;
+    r->g3d_meshes[i].index_count = desc->indices != NULL ? desc->index_count : 0u;
+    r->g3d_meshes[i].texture = desc->texture;
+    r->g3d_meshes[i].base_color[0] = desc->base_color[0];
+    r->g3d_meshes[i].base_color[1] = desc->base_color[1];
+    r->g3d_meshes[i].base_color[2] = desc->base_color[2];
+    r->g3d_meshes[i].in_use = true;
+    zcsr_gl_state_cache_invalidate(r);
+    return (zcsr_gl_3d_mesh)(i + 1);
+}
+
+void zcsr_gl_3d_mesh_destroy(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh) {
+    zcsr_gl_3d_mesh_slot* s;
+    if (r == NULL || mesh == 0u || mesh > ZCSR_GL_3D_MAX_MESHES) return;
+    s = &r->g3d_meshes[mesh - 1u];
+    if (!s->in_use) return;
+    if (!zcsr_gl_make_current(r)) return;
+    if (s->vao) glDeleteVertexArrays(1, &s->vao);
+    if (s->vbo) glDeleteBuffers(1, &s->vbo);
+    if (s->ebo) glDeleteBuffers(1, &s->ebo);
+    memset(s, 0, sizeof(*s));
+    zcsr_gl_state_cache_invalidate(r);
+}
+
+bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
+    float light_dir[3];
+    float light_len;
+    if (r == NULL || frame == NULL) return false;
+    if (r->target != 0) {
+        ZCSR_LOG_ERROR("glrender", "3D begin: only the linear frame target is supported");
+        return false;
+    }
+    if (!zcsr_gl_make_current(r)) return false;
+    if (!zcsr_gl_3d_init(r)) return false;
+
+    zcsr_gl_3d_mat4_multiply(r->g3d_view_proj, frame->projection, frame->view);
+    memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
+
+    light_dir[0] = frame->light_direction[0];
+    light_dir[1] = frame->light_direction[1];
+    light_dir[2] = frame->light_direction[2];
+    light_len = sqrtf(light_dir[0] * light_dir[0] +
+                      light_dir[1] * light_dir[1] +
+                      light_dir[2] * light_dir[2]);
+    if (light_len < 1e-6f) {
+        light_dir[0] = 0.0f;
+        light_dir[1] = 1.0f;
+        light_dir[2] = 0.0f;
+    } else {
+        light_dir[0] /= light_len;
+        light_dir[1] /= light_len;
+        light_dir[2] /= light_len;
+    }
+
+    if (frame->enable_shadows &&
+        !zcsr_gl_3d_ensure_shadow(r, frame->shadow_map_size)) {
+        ZCSR_LOG_WARN("glrender", "3D begin: shadow map unavailable; drawing unshadowed");
+        r->g3d_has_shadows = false;
+    } else {
+        r->g3d_has_shadows = frame->enable_shadows && r->g3d_shadow_ready;
+    }
+    /* ensure_shadow binds and then unbinds its own FBO; bind the linear frame
+     * after it so the main pass cannot land on the default framebuffer. */
+    if (!zcsr_gl_frame_bind(r)) return false;
+
+    r->g3d_active = true;
+    r->g3d_shadow_active = false;
+    zcsr_gl_state_cache_invalidate(r);
+    r->g3d_scissor_saved = true;
+    r->g3d_scissor_was_enabled = glIsEnabled(GL_SCISSOR_TEST) ? true : false;
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+    glClearColor(frame->clear_color[0], frame->clear_color[1],
+                 frame->clear_color[2], frame->clear_color[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glUseProgram(r->g3d_prog);
+    glUniform3f(r->g3d_loc_light_dir, light_dir[0], light_dir[1], light_dir[2]);
+    glUniform3f(r->g3d_loc_light_color, frame->light_color[0],
+                frame->light_color[1], frame->light_color[2]);
+    glUniform3f(r->g3d_loc_ambient, frame->ambient[0], frame->ambient[1],
+                frame->ambient[2]);
+    zcsr_gl_uniform_matrix4fv(r->g3d_loc_light_vp, frame->light_view_projection);
+    glUniform2f(r->g3d_loc_shadow_texel,
+                1.0f / (float)(r->g3d_shadow_size > 0 ? r->g3d_shadow_size : 1),
+                1.0f / (float)(r->g3d_shadow_size > 0 ? r->g3d_shadow_size : 1));
+    glUniform1f(r->g3d_loc_shadow_bias,
+                frame->shadow_bias > 0.0f ? frame->shadow_bias : 0.0015f);
+    glUniform1i(r->g3d_loc_shadows, r->g3d_has_shadows ? 1 : 0);
+    glUniform1i(r->g3d_loc_has_tex, 0);
+    glUniform1i(r->g3d_loc_shadow_map, 1);
+    glActiveTexture(GL_TEXTURE0 + 1u);
+    glBindTexture(GL_TEXTURE_2D,
+                  r->g3d_has_shadows ? r->g3d_shadow_tex : r->white_tex);
+    glActiveTexture(GL_TEXTURE0);
+    return true;
+}
+
+bool zcsr_gl_3d_begin_shadow(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
+    if (r == NULL || frame == NULL || !frame->enable_shadows) return false;
+    if (!zcsr_gl_make_current(r)) return false;
+    if (!zcsr_gl_3d_init(r)) return false;
+    if (!zcsr_gl_3d_ensure_shadow(r, frame->shadow_map_size)) {
+        ZCSR_LOG_WARN("glrender", "3D shadow pass: depth target unavailable");
+        return false;
+    }
+    memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
+    glBindFramebuffer(GL_FRAMEBUFFER, r->g3d_shadow_fbo);
+    glViewport(0, 0, r->g3d_shadow_size, r->g3d_shadow_size);
+    r->g3d_scissor_saved = true;
+    r->g3d_scissor_was_enabled = glIsEnabled(GL_SCISSOR_TEST) ? true : false;
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_FRONT);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glUseProgram(r->g3d_shadow_prog);
+    r->g3d_shadow_active = true;
+    r->g3d_active = false;
+    r->g3d_shadow_ready = true;
+    zcsr_gl_state_cache_invalidate(r);
+    return true;
+}
+
+void zcsr_gl_3d_end_shadow(zcsr_gl_renderer* r) {
+    if (r == NULL) return;
+    r->g3d_shadow_active = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glUseProgram(0);
+    if (r->g3d_scissor_saved) {
+        if (r->g3d_scissor_was_enabled) glEnable(GL_SCISSOR_TEST);
+        else glDisable(GL_SCISSOR_TEST);
+        r->g3d_scissor_saved = false;
+    }
+    zcsr_gl_state_cache_invalidate(r);
+}
+
+void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+                          const float model[16]) {
+    zcsr_gl_3d_mesh_slot* s;
+    float mvp[16];
+    zcsr_gl_tex_entry* tex_entry;
+    unsigned int tex_id;
+    if (r == NULL || mesh == 0u || mesh > ZCSR_GL_3D_MAX_MESHES ||
+        model == NULL) return;
+    if (!r->g3d_active && !r->g3d_shadow_active) return;
+    s = &r->g3d_meshes[mesh - 1u];
+    if (!s->in_use) return;
+    glBindVertexArray(s->vao);
+    if (r->g3d_shadow_active) {
+        zcsr_gl_3d_mat4_multiply(mvp, r->g3d_light_vp, model);
+        zcsr_gl_uniform_matrix4fv(r->g3d_shadow_loc_light_mvp, mvp);
+    } else {
+        zcsr_gl_3d_mat4_multiply(mvp, r->g3d_view_proj, model);
+        zcsr_gl_uniform_matrix4fv(r->g3d_loc_mvp, mvp);
+        zcsr_gl_uniform_matrix4fv(r->g3d_loc_model, model);
+        glUniform3f(r->g3d_loc_albedo, s->base_color[0], s->base_color[1],
+                    s->base_color[2]);
+        tex_entry = s->texture != 0u ? zcsr_gl_find_tex(r, s->texture) : NULL;
+        tex_id = tex_entry != NULL ? tex_entry->id : r->white_tex;
+        glUniform1i(r->g3d_loc_has_tex, tex_entry != NULL ? 1 : 0);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, tex_id);
+    }
+    if (s->index_count != 0u && s->ebo != 0u) {
+        glDrawElements(GL_TRIANGLES, (GLsizei)s->index_count, GL_UNSIGNED_INT, NULL);
+    } else {
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)s->vertex_count);
+    }
+    glBindVertexArray(0);
+}
+
+void zcsr_gl_3d_end(zcsr_gl_renderer* r) {
+    if (r == NULL) return;
+    r->g3d_active = false;
+    r->g3d_shadow_active = false;
+    glBindVertexArray(0);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_TRUE);
+    glUseProgram(0);
+    glActiveTexture(GL_TEXTURE0);
+    if (r->g3d_scissor_saved) {
+        if (r->g3d_scissor_was_enabled) glEnable(GL_SCISSOR_TEST);
+        else glDisable(GL_SCISSOR_TEST);
+        r->g3d_scissor_saved = false;
+    }
+    zcsr_gl_state_cache_invalidate(r);
+}
