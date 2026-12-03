@@ -18,6 +18,11 @@
 
 #include "glad/glad.h"
 
+/* Depth-attachment constant absent from the minimal GL 1.1 header on Windows.
+ * Kept here with a module-private name, not in vendored glad, so the loader
+ * surface stays untouched. */
+#define ZCSR_GL_DEPTH_ATTACHMENT 0x8D00
+
 /* Persistent-mapped storage enums: the vendored loader does not carry the
  * ARB_buffer_storage symbols, so provide numeric fallbacks (core ARB values). */
 #ifndef GL_MAP_WRITE_BIT
@@ -37,9 +42,13 @@
 #if ZCSR_PLATFORM_IS_ANDROID
 #  define ZCSR_GL_GLSL_VERSION "#version 300 es\n"
 #  define ZCSR_GL_GLSL_FRAGMENT_PRECISION "precision highp float;\n"
+#  define ZCSR_GL_DEPTH_TEX_FORMAT 0x81A5 /* GL_DEPTH_COMPONENT16 */
+#  define ZCSR_GL_DEPTH_TEX_TYPE GL_UNSIGNED_SHORT
 #else
 #  define ZCSR_GL_GLSL_VERSION "#version 330 core\n"
 #  define ZCSR_GL_GLSL_FRAGMENT_PRECISION ""
+#  define ZCSR_GL_DEPTH_TEX_FORMAT 0x81A6 /* GL_DEPTH_COMPONENT24 */
+#  define ZCSR_GL_DEPTH_TEX_TYPE GL_UNSIGNED_INT
 #endif
 
 /* GLES 3.0 has no GL_FRAMEBUFFER_SRGB enable cap; sRGB conversion is implied

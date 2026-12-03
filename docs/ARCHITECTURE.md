@@ -75,17 +75,20 @@ selection.
 | layer | current | P0 target |
 |---|---|---|
 | 2D / 2.5D | shipped GL 3.3 Core path; Light2D forward/deferred | keep the shipped path; no backend rewrite |
-| 3D orthographic / perspective | CPU projection only; no depth attachment; painter-order projected quads | GL/GLES 3D baseline: depth FBO, ortho/persp MVP, simple forward light, directional shadow map, instanced mesh, glTF |
+| 3D orthographic / perspective | GL/GLES baseline API: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots (`zcsr/gl_render3d.h`); glTF loading and asset integration are next | keep the baseline; add glTF + asset cache, then measure before a native backend |
 | native backends | not implemented | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | not implemented | GNM/GNMX, D3D12, NVN only after platform access |
 | Web | not implemented | DEFERRED; WebGL2/WebGPU is a separate track, not in the 2026 matrix |
 
 The P0 GL 3D baseline is a deliberately small, depth-correct renderer. It is
 the common baseline for ordinary 3D, the editor viewport, tools, and fallback
-products. It is not a claim of AAA 3D: it does not add open-world streaming,
-ray tracing, mesh shaders, or a high-end post stack. Until the depth attachment,
-MVP path, and pixel gate exist in the tree, the 3D environments remain CPU-only
-and must not be described as shipped GPU environments.
+products. The API contract is `include/zcsr/gl_render3d.h`: meshes are immutable
+GPU slots, the frame owns a depth renderbuffer, the shadow pass owns a depth
+texture, and both passes write the existing RGBA16F linear frame before
+`zcsr_gl_present` applies the color pipeline once. The baseline is not a claim
+of AAA 3D: it does not add open-world streaming, ray tracing, mesh shaders, or a
+high-end post stack. glTF import, skinned meshes, and asset streaming are not
+part of this API yet.
 
 ### Backend matrix and selection
 
@@ -161,7 +164,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 |---|---|---|
 | `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
 | `docs/CAMERA_ARCHITECTURE.md` | camera/projection ownership map, four formula families, 2.5D bridge, capacity vs projection, Joy comparison | CURRENT |
-| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D GPU Light2D binding exists, 3D classes are CPU math only |
+| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D GPU Light2D binding exists, GL 3D baseline renderer exists, 3D env binding/asset integration are TARGET |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2D/2.5D projection formula lives: single `.proj` source, restricted grammar, C/GLSL codegen, consumers and build gate | CURRENT; codegen runs at configure and feeds `camera.c` + `glrender_l2d_geo.c` + `integration/testmain.c` |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |

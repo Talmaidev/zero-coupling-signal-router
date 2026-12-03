@@ -475,18 +475,18 @@ S = ? + ? + \operatorname{func}()
 - `set_options` / `set_quality` / `add_light` 会复核上述约束，绑定不是装饰性
   标签。传 `NULL` 解除绑定，恢复旧公式。
 
-GPU 侧仍只有 2D/2.5D 载体；3D 环境保持 CPU 投影身份，不伪造 GPU 载体。
-
-这是当前状态，不是 3D 的最终计划。P0 的 GL/GLES 3D 基线（深度附件、正交/透视
-MVP、简单光照和方向光 shadow map）在 `docs/ARCHITECTURE.md` 的
-“Render architecture”一节登记为 TARGET；在深度附件、MVP 路径和像素门禁
-落地之前，3D 环境仍只能按 CPU 投影描述，不能写成已完成的 GPU 环境。
+GPU 侧的 3D 基线已经落到 `include/zcsr/gl_render3d.h`：统一的 RGBA16F 线性帧
+带有深度附件，主 pass 走正交/透视 MVP，shadow pass 写方向光深度纹理。3D
+environment 的公式绑定和 `zcsr_linear_env_*` 接线仍是 TARGET；在 asset/glTF
+和环境绑定落地之前，3D 不能写成“四个环境都已 GPU 完成”，只能写成“基线渲染
+器存在，环境契约仍未全部接线”。
 
 ## 9. Joy 严格模式：借纪律，不借具体代数
 
 Joy 的参考价值不是“照抄一个四环境清单”，而是它的**单环境纪律**。Joy 目前
-也主要是一条 2D 管线，尚未完成全部环境；本仓库同样只完成到 2D/2.5D，
-3D 还停留在 CPU 投影。两者都未完成，但可以借用同一套纪律。
+也主要是一条 2D 管线，尚未完成全部环境；本仓库完成了 2D/2.5D 的 GPU 载体和
+一条 GL 3D 基线渲染器，但 3D 环境公式/asset 接线仍未完成。两者都未完成，但
+可以借用同一套纪律。
 
 本文把 **Joy 严格模式**定义为五条域纪律，而不是照抄它的每个 shader 常量：
 
