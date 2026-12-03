@@ -14,7 +14,12 @@
  * Zero-initialize the whole object before first use. A started thread object
  * must stay alive until the owning thread's zcsr_thread_join() returns; start
  * rejects a second launch until the first one is joined. Joining from the
- * worker itself is a no-op, not a completed join. */
+ * worker itself is a no-op, not a completed join.
+ *
+ * zcsr_once: for a given state every caller must pass the same function. The
+ * first caller wins; later calls (including calls with a different function)
+ * do not run. Recursive use of the same state from inside its own callback is
+ * not supported and will deadlock. */
 
 typedef void (*zcsr_thread_fn)(void* arg);
 

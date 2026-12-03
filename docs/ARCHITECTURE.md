@@ -145,10 +145,12 @@ Build-time macros select only window/audio backend availability
 
 Host platform and compiler tests are defined once in
 `include/zcsr/platform_predicates.h` (`ZCSR_PLATFORM_IS_*`,
-`ZCSR_COMPILER_IS_*`). Modules do not test `_WIN32`, `__APPLE__`,
+`ZCSR_COMPILER_IS_*`). C modules do not test `_WIN32`, `__APPLE__`,
 `__linux__`, `__ANDROID__`, `_MSC_VER`, or `__GNUC__` directly; the
 `platform_single_source_guard` CTest rejects raw host macros outside that
-header.
+header. Objective-C `.m` shims are outside that C scan; their build is already
+gated by CMake's Apple branch, so their `__APPLE__` guards are redundant
+defensive checks, not a C-module policy exception.
 
 ### Linux Backend Split (post-v1)
 
