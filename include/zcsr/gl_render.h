@@ -205,8 +205,9 @@ bool              zcsr_gl_texture_query_meta(const zcsr_gl_renderer*, zcsr_gl_te
 /* One drawable sprite for the batch: GPU texture + dest rect (top-left origin) + rotation about
  * the rect center (radians) + RGBA color modulation (0..1).
  *
- * `r,g,b,a` is the single RGBA modulation color (full RGBA only, no per-channel control). `mode`
- * selects how it is applied (MULTIPLY/MIX/ADD); `amount` (0..1) is the blend strength for MIX/ADD.
+ * `r,g,b,a` is the single RGBA modulation color (full RGBA only, no per-channel control).
+ * RGB is display-domain sRGB and is decoded once before linear blending; A is linear alpha.
+ * `mode` selects how it is applied (MULTIPLY/MIX/ADD); `amount` (0..1) is the blend strength for MIX/ADD.
  * A zero-initialized sprite has mode = ZCSR_MOD_MULTIPLY and amount = 0, reproducing the legacy
  * `texel * (r,g,b,a)` behavior exactly — existing callers are unaffected. MIX/ADD drive runtime
  * effects like combat flash-red and freeze-blue (a multiply alone can only darken). */
@@ -227,12 +228,13 @@ typedef struct {
  * order and may form a concave polygon; the renderer chooses the valid
  * diagonal before emitting two triangles. `tex == 0` uses the internal white
  * texture, so a scene quad can be flat-tinted without an uploaded texture.
- * This is the scene quad path. zcsr_gl_instance is still rectangle-only. */
+ * This is the scene quad path. zcsr_gl_instance is still rectangle-only.
+ * `r,g,b` is display-domain sRGB, decoded once before linear blending; `a` is linear alpha. */
 typedef struct {
     zcsr_gl_texture tex;
     float x[4], y[4];          /* screen pixels, top-left origin */
     float u[4], v[4];          /* matching texture coordinates */
-    float r, g, b, a;
+    float r, g, b, a;          /* RGB display-domain sRGB, decoded once; A linear */
     zcsr_color_mode mode;
     float amount;
 } zcsr_gl_quad;
@@ -322,7 +324,7 @@ typedef struct {
     zcsr_atlas_region region; /* UV sub-rectangle of this sprite's image */
     zcsr_rectf        dst;
     float             rotation;
-    float r, g, b, a;
+    float r, g, b, a;      /* RGB display-domain sRGB, decoded once; A linear */
     zcsr_color_mode   mode;
     float             amount;
     bool              flip_x;
@@ -347,7 +349,7 @@ typedef struct {
     float cx, cy;          /* center position (pixels) */
     float w, h;            /* size (pixels) */
     float u0, v0, u1, v1;  /* atlas UV sub-rectangle (use 0,0,1,1 for a full texture) */
-    float r, g, b, a;      /* modulation color 0..1 */
+    float r, g, b, a;      /* modulation color 0..1; RGB is display-domain sRGB, A is linear */
     float rotation;        /* radians, about the center */
     float amount;          /* blend strength for MIX/ADD */
     float mode;            /* zcsr_color_mode as float */
@@ -519,7 +521,10 @@ typedef struct zcsr_gl_sorted_run {
 size_t zcsr_sort_instances(zcsr_gl_instance* instances, size_t count, void* temp, size_t temp_bytes);
 
 /* Describe one texture run produced by zcsr_sort_instances. `run_index` in 0..return-1.
- * Writes the texture and the [start,start+len) slice of the sorted array. */
+ * Writes the texture and the [start,start+len) slice of the sorted array.
+ * This is a random-access query: each call scans from the array start, O(count).
+ * To draw every run use zcsr_gl_submit_instance_batch / zcsr_gl_submit_state,
+ * which walk the sorted array once, not one zcsr_instance_run call per run. */
 void zcsr_instance_run(const zcsr_gl_instance* sorted, size_t count, size_t run_index,
                        zcsr_gl_texture* out_texture, size_t* out_start, size_t* out_len);
 
