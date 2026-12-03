@@ -1,6 +1,6 @@
 # ZCSR
 
-ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。它提供下列投影空间：2D 正交、2.5D height-shear、3D 正交和透视。2D/2.5D 有已接通的 GPU 路径；3D 正交/透视另有一条 GL/GLES Tier 0 depth-correct baseline（`zcsr/gl_render3d.h`），scene 层仍以 projected-quad 为主；glTF 与 asset integration 是下一步。游戏逻辑、可见性策略、批分组不在内核内，由调用方决定。完整状态见 `docs/SPACE_CONTRACT.md`。
+ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。它提供下列投影空间：2D 正交、2.5D height-shear、3D 正交和透视。2D/2.5D 有已接通的 GPU 路径；3D 正交/透视另有一条 GL/GLES Tier 0 depth-correct baseline（`zcsr/gl_render3d.h`），其固定容量 scene instance 层在 `zcsr/gl_render3d_scene.h`；`zcsr_scene` 仍以 projected-quad 为主；glTF 与 asset integration 是下一步。游戏逻辑、可见性策略、批分组不在内核内，由调用方决定。完整状态见 `docs/SPACE_CONTRACT.md`。
 
 ## Layers
 
@@ -38,7 +38,7 @@ ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头�
 | 3D orthographic | `zcsr_scene_camera` | path A projected quad；path B 转 Light2D shear shader（yaw=0/roll=0，depth 近似）；scene path 无专用 3D shader | camera math + `scene_render` projected-quad path + editor authoring；另有独立 `gl_render3d` Tier 0 depth-correct baseline |
 | perspective | `zcsr_camera3d` | scene path 无 shader；CPU point/billboard 生成 path A quad | CPU point/billboard only；另有独立 `gl_render3d` perspective MVP + shadow baseline，不是把 `zcsr_scene` 改成 3D scene |
 
-表格描述的是 `zcsr_scene` 的 projected-quad 路径；它不是 3D model scene 的替代品。独立 3D baseline 的契约是 `include/zcsr/gl_render3d.h`：depth frame、ortho/perspective MVP、方向光 shadow map、immutable mesh slots；glTF import、asset cache、skinned mesh 和 asset streaming 仍不在该 API 内。
+表格描述的是 `zcsr_scene` 的 projected-quad 路径；它不是 3D model scene 的替代品。独立 3D baseline 的契约是 `include/zcsr/gl_render3d.h`：depth frame、ortho/perspective MVP、方向光 shadow map、immutable mesh slots；固定容量场景实例、逐实例线性 tint、主 pass/shadow pass 的 AABB 剔除在 `include/zcsr/gl_render3d_scene.h`。glTF import、asset cache、skinned mesh 和 asset streaming 仍不在该 API 内。
 
 2D 与 2.5D 共用 `zcsr_camera` 的 CPU 数学，不共用 GPU carrier；同一模块不等于同一条 render path。
 

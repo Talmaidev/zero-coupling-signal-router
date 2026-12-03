@@ -55,9 +55,10 @@ invariant set id, and the pipeline requirements (`needs_depth`, `sort_policy`,
 
 `RENDER2D_CONTRACT.md` freezes the default 2.5D space used by the shipped
 2D/2.5D paths. Alternate spaces are legal only as bundles with their own GPU
-source and pipeline declaration. The engine does not claim a depth-correct 3D
-orthographic or perspective scene renderer until those attachments and a pixel
-gate exist; the 3D ortho projected-quad path is painter-order.
+source and pipeline declaration. The registered `zcsr_scene` 3D ortho path is
+painter-order and does not claim depth-correct rasterization. The separate
+`gl_render3d` Tier 0 baseline owns the depth attachment, shadow pass, and pixel
+gate; it is not a `zcsr_space` carrier.
 
 ## Render architecture: 2D and 3D are one control surface
 
@@ -75,7 +76,7 @@ selection.
 | layer | current | P0 target |
 |---|---|---|
 | 2D / 2.5D | shipped GL 3.3 Core path; Light2D forward/deferred | keep the shipped path; no backend rewrite |
-| 3D orthographic / perspective | GL/GLES baseline API: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots (`zcsr/gl_render3d.h`); glTF loading and asset integration are next | keep the baseline; add glTF + asset cache, then measure before a native backend |
+| 3D orthographic / perspective | GL/GLES baseline API: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, and AABB culling (`zcsr/gl_render3d_scene.h`); glTF loading and asset integration are next | keep the baseline; add glTF + asset cache, then measure before a native backend |
 | native backends | not implemented; DEFERRED until a product/customer demand exists | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | not implemented | GNM/GNMX, D3D12, NVN only after platform access |
 | Web | not implemented | DEFERRED; WebGL2/WebGPU is a separate track, not in the 2026 matrix |
@@ -85,7 +86,10 @@ the common baseline for ordinary 3D, the editor viewport, tools, and fallback
 products. The API contract is `include/zcsr/gl_render3d.h`: meshes are immutable
 GPU slots, the frame owns a depth renderbuffer, the shadow pass owns a depth
 texture, and both passes write the existing RGBA16F linear frame before
-`zcsr_gl_present` applies the color pipeline once. The baseline is not a claim
+`zcsr_gl_present` applies the color pipeline once. `gl_render3d_scene.h` adds a
+caller-owned, fixed-capacity instance list over the same draws: per-instance
+column-major model, linear RGB tint, cast-shadow flag, and CPU clip-space AABB
+culling for the main and shadow passes. The baseline is not a claim
 of AAA 3D: it does not add open-world streaming, ray tracing, mesh shaders, or a
 high-end post stack. glTF import, skinned meshes, and asset streaming are not
 part of this API yet.

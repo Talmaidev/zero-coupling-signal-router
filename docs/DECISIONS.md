@@ -81,3 +81,12 @@ backend in the tree.
 modules; mesh upload, RHI, assets, and Render Graph are shared. The split keeps
 a projection/lighting/shadow update local and lowers its blast radius. It is
 not a split into two renderers, and it is not a per-map projection switch.
+
+## Ruling 13 — Tier 0 3D scene layer is fixed-capacity and caller-owned
+
+`gl_render3d_scene.h` is a scene list over `gl_render3d`, not a second renderer
+and not a `zcsr_scene` replacement. It owns no heap, no asset cache, and no
+mesh lifetime; the caller owns the fixed 256-instance storage and immutable
+mesh slots. It adds model transforms, per-instance linear RGB tint, and CPU
+clip-space AABB culling for the main and shadow passes. glTF import, skinning,
+transparency sorting, LOD, and instanced GPU draws remain outside this layer.
