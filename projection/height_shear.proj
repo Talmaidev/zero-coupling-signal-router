@@ -1,0 +1,23 @@
+# Single source for the height-shear projection family.
+# This file is arithmetic, not a scene graph and not a camera policy: it owns
+# only the four closed-form cases the camera and the Light2D geometry VS use.
+# Generated C:  build/generated/zcsr_projection_height_shear.h
+# Generated GLSL: the same header's ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL string.
+
+projection height_shear
+
+section forward_2d
+sx = vw * 0.5 + (wx - cx) * ppu
+sy = vh * 0.5 + (wy - cy) * ppu
+
+section forward_height_shear
+sx = vw * 0.5 + (wx - cx) * ppu
+sy = vh * 0.5 + (wy - cy - k * wz) * ppu
+
+section inverse_ground
+wx = cx + (sx - vw * 0.5) / ppu
+wy = cy + (sy - vh * 0.5) / ppu
+
+section inverse_known_height
+wx = cx + (sx - vw * 0.5) / ppu
+wy = cy + (sy - vh * 0.5) / ppu + k * wz

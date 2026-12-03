@@ -833,6 +833,30 @@ zcsr_module(camera)    # 2.5D orthographic camera (world units + shear)
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_camera PUBLIC m) # camera pitch uses cosf/sinf/atan2f
 endif()
+
+# Projection formulas have one source: projection/height_shear.proj is parsed
+# into a C header and one GLSL function at configure time. camera.c and the
+# Light2D geometry VS consume the same generated header; neither hand-copies
+# the height-shear arithmetic.
+set(ZCSR_PROJECTION_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/projection/height_shear.proj)
+set(ZCSR_PROJECTION_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/zcsr_projection_height_shear.h)
+find_program(ZCSR_PYTHON_EXECUTABLE NAMES python python3)
+if(NOT ZCSR_PYTHON_EXECUTABLE)
+  message(FATAL_ERROR "projection codegen requires a Python interpreter")
+endif()
+file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/generated)
+execute_process(
+  COMMAND ${ZCSR_PYTHON_EXECUTABLE}
+          ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_projection_height_shear.py
+          ${ZCSR_PROJECTION_SOURCE}
+          ${ZCSR_PROJECTION_HEADER}
+  RESULT_VARIABLE _zcsr_projection_codegen_result)
+if(NOT _zcsr_projection_codegen_result EQUAL 0)
+  message(FATAL_ERROR "projection codegen failed: ${_zcsr_projection_codegen_result}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZCSR_PROJECTION_SOURCE})
+target_include_directories(zcsr_camera PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(zcsr_glrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 zcsr_module(camera3d)  # software perspective camera (3D -> screen px)
 if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_camera3d PUBLIC m) # camera3d uses cosf/sinf/tanf/atan2f/sqrtf

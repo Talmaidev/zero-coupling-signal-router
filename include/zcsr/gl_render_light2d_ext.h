@@ -174,6 +174,15 @@ bool zcsr_gl_l2d_uniform_vec4_array(zcsr_gl_renderer* renderer,
                                     const char* name,
                                     const float* values,
                                     size_t vec4_count);
+/* Ray-shadow boxes: `boxes` carries 8 floats per box (footprint min_x, min_y,
+ * max_x, max_y, height, 0, 0, 0). The renderer owns a 2D RGBA32F texel buffer
+ * sized from `capacity` (caller capacity, not an engine constant); box_count
+ * may be any value up to capacity. Reallocation only happens when capacity
+ * grows. Fails if capacity exceeds GL_MAX_TEXTURE_SIZE/2 or allocation fails. */
+bool zcsr_gl_l2d_set_ray_boxes(zcsr_gl_renderer* renderer,
+                               const float* boxes,
+                               size_t box_count,
+                               size_t capacity);
 bool zcsr_gl_l2d_set_blend_mode(zcsr_gl_renderer* renderer,
                                 zcsr_gl_l2d_blend_mode mode);
 bool zcsr_gl_l2d_draw_fullscreen_quad(zcsr_gl_renderer* renderer);

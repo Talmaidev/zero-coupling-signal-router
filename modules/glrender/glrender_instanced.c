@@ -10,6 +10,7 @@
 #include "glrender_instanced_shaders.h"
 #include "zcsr/diagnostics.h"
 #include "zcsr/color_shader_segments.h"
+#include "zcsr/color_pipeline.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -536,6 +537,29 @@ static void zcsr_gl_plain_bind_slot_attribs(zcsr_gl_renderer* r, size_t base) {
 #endif
 
 #if ZCSR_LAYOUT_HAS_GENERIC_ENTRY
+/* Path A tint is interpolated in the same domain it is uploaded in. When the
+ * caller keeps the default display-domain RGB, convert once on CPU; when the
+ * caller selected the linear entry, copy verbatim. The fragment shader has no
+ * display/linear branch in either case. */
+static const zcsr_gl_instance* zcsr_gl_stage_tint_linear(zcsr_gl_renderer* r,
+                                                         const zcsr_gl_instance* instances,
+                                                         size_t count) {
+    size_t i;
+    const zcsr_color_pipeline_desc* p;
+    if (ZCSR_COLOR_TIER == ZCSR_COLOR_OPT_DIRECT_SRGB) return instances;
+    if (r->path_a_tint_linear) return instances;
+    if (instances != r->inst_stage) {
+        memcpy(r->inst_stage, instances, count * sizeof(*instances));
+    }
+    p = r->color_pipeline != NULL ? r->color_pipeline : zcsr_color_pipeline_default();
+    for (i = 0u; i < count; ++i) {
+        r->inst_stage[i].r = zcsr_color_pipeline_to_linear(p, r->inst_stage[i].r);
+        r->inst_stage[i].g = zcsr_color_pipeline_to_linear(p, r->inst_stage[i].g);
+        r->inst_stage[i].b = zcsr_color_pipeline_to_linear(p, r->inst_stage[i].b);
+    }
+    return r->inst_stage;
+}
+
 /* Generic-entry upload helper (FULL / POS_UV tiers only). The COMPACT tier has
  * its own entry that gathers 36 B records directly; it never calls this
  * staging function and never converts a 168 B record. */
@@ -563,7 +587,7 @@ static void zcsr_gl_draw_instances_prepared(zcsr_gl_renderer* r, zcsr_gl_texture
     }
     upload_src = pos_stage;
 #else
-    const void* upload_src = instances;
+    const void* upload_src = zcsr_gl_stage_tint_linear(r, instances, count);
 #endif
     {
         const size_t slot_cap = (size_t)ZCSR_GL_MAX_INSTANCES * stride;
@@ -730,6 +754,28 @@ static bool zcsr_gl_instance_is_mul(const zcsr_gl_instance* in) {
            fabsf(in->recolor.value_contrast) <= 0.0f &&
            in->recolor.emiss_amount <= 0.0f &&
            in->recolor.rim_amount <= 0.0f;
+}
+
+/* Batch-level classification for the dedicated MULTIPLY program. The program
+ * has no mode/optional-stage branch; it is only safe when EVERY record in the
+ * batch is the plain multiply case. One linear pass here lets all later chunks
+ * share one begin_state call without per-run program switches. */
+static bool zcsr_gl_batch_is_mul(const zcsr_gl_instance* instances, size_t count) {
+    size_t i;
+    if (instances == NULL || count == 0u) return false;
+    for (i = 0u; i < count; ++i) {
+        if (!zcsr_gl_instance_is_mul(&instances[i])) return false;
+    }
+    return true;
+}
+
+static bool zcsr_gl_runs_are_mul(const zcsr_gl_sorted_run* runs, size_t run_count) {
+    size_t i;
+    if (runs == NULL || run_count == 0u) return false;
+    for (i = 0u; i < run_count; ++i) {
+        if (!zcsr_gl_batch_is_mul(runs[i].instances, runs[i].count)) return false;
+    }
+    return true;
 }
 
 /* Ruling 6 / C2: POS_UV compiles only center / size / UV. The only compatible
@@ -927,7 +973,7 @@ size_t zcsr_gl_draw_instances(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                               const zcsr_gl_instance* instances, size_t count) {
     size_t done = 0, submitted = 0;
     if (!r || !instances || count == 0 || texture == 0) return 0;
-    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    if (!zcsr_gl_instanced_begin_state(r, zcsr_gl_batch_is_mul(instances, count))) return 0;
     while (done < count) {
         size_t n = count - done;
         size_t retained;
@@ -952,7 +998,7 @@ size_t zcsr_gl_draw_instances_visible(zcsr_gl_renderer* r, zcsr_gl_texture textu
     size_t done = 0, submitted = 0;
     if (!r || !instances || count == 0 || texture == 0) return 0;
     if (!zcsr_gl_tex_path_a_compatible(r, texture)) return 0;
-    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    if (!zcsr_gl_instanced_begin_state(r, zcsr_gl_batch_is_mul(instances, count))) return 0;
     while (done < count) {
         size_t n = count - done;
         if (n > (size_t)ZCSR_GL_MAX_INSTANCES) n = (size_t)ZCSR_GL_MAX_INSTANCES;
@@ -1248,7 +1294,7 @@ size_t zcsr_gl_submit_instance_batch(zcsr_gl_renderer* r, zcsr_gl_instance* inst
     /* Shared GL state once for all texture runs (O2: state hoisting). Walk the
      * already sorted array once: zcsr_instance_run is a random-access query
      * (O(n) per call), so calling it per run would make this O(runs*count). */
-    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    if (!zcsr_gl_instanced_begin_state(r, zcsr_gl_batch_is_mul(instances, count))) return 0;
     i = 0;
     while (i < count) {
         zcsr_gl_texture tex = instances[i].tex;
@@ -1264,7 +1310,7 @@ size_t zcsr_gl_submit_sorted_runs(zcsr_gl_renderer* r, const zcsr_gl_sorted_run*
                                   size_t run_count) {
     size_t i, submitted = 0;
     if (!r || !runs || run_count == 0) return 0;
-    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    if (!zcsr_gl_instanced_begin_state(r, zcsr_gl_runs_are_mul(runs, run_count))) return 0;
     for (i = 0; i < run_count; ++i) {
         submitted += zcsr_gl_draw_run_batched(r, runs[i].texture,
                                               runs[i].instances, runs[i].count);
@@ -1336,7 +1382,7 @@ size_t zcsr_gl_submit_state(zcsr_gl_renderer* r, zcsr_gl_instance* instances, si
     zcsr_sort_state(instances, count, temp, temp_bytes, &opaque);
 
     /* One shared state setup for both opaque and translucent runs. */
-    if (!zcsr_gl_instanced_begin_state(r, false)) return 0;
+    if (!zcsr_gl_instanced_begin_state(r, zcsr_gl_batch_is_mul(instances, count))) return 0;
 
     /* opaque: draw in texture runs (order irrelevant) */
     i = 0;
