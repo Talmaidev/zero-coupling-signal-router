@@ -90,3 +90,19 @@ mesh lifetime; the caller owns the fixed 256-instance storage and immutable
 mesh slots. It adds model transforms, per-instance linear RGB tint, and CPU
 clip-space AABB culling for the main and shadow passes. glTF import, skinning,
 transparency sorting, LOD, and instanced GPU draws remain outside this layer.
+
+## Ruling 14 — Tier 0 3D linear pipeline is closed; asset/PBR stay outside
+
+The 3D color pipeline is one linear working space: DISPLAY/SRGB textures decode
+in the sampler, LINEAR textures pass through, and base color, tint, lights,
+ambient, clear color, grade, and exposure are linear inputs. The frame has a
+bounded directional/point/spot light list, linear palette grade, and linear
+exposure; it writes the shared RGBA16F frame, and present/readback encodes
+exactly once. The only Tier 0 shadow is the directional shadow map; point and
+spot lights are unshadowed. The pixel gate covers sRGB/linear 3D texture
+roundtrip, exposure, tint, grade, point/spot contribution, directional shadow,
+and scene culling.
+
+glTF/asset import, skinning, transparency sorting, PBR, and post-processing are
+asset or feature layers, not prerequisites for the linear color pipeline, and
+remain TARGET. They must not be reported as part of "3D linear pipeline done".

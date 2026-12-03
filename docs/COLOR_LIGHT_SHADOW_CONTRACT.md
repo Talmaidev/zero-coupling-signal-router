@@ -138,7 +138,33 @@
 - 2.5D shear 相机只有一个各向同性 ppu，俯视正交相机的深度透视压缩是近似；非零 yaw/roll 必须拒绝，不得静默错投。
 - canonical entity quad 由 `zcsr_scene_entity_quad` 唯一生成；Path A、Path B、遮挡体不得各写一套矩形展开。
 
-## 7. 验收
+## 7. 3D Tier 0 addendum
+
+The 3D path is separate from the Light2D G-buffer but shares the same linear
+working frame and final `Q`:
+
+- `gl_render3d` writes the shared RGBA16F frame; `zcsr_gl_present/read_rgba`
+  encodes once. There is no second gamma or per-3D encode.
+- DISPLAY/SRGB 3D textures decode in the sampler (`GL_SRGB8_ALPHA8`); LINEAR
+  3D textures pass through (`GL_RGBA8`). Base color, tint, lights, ambient,
+  clear color, palette grade, and exposure are linear inputs; the API does not
+  auto-decode display values on this path.
+- The frame light list is bounded and explicit: directional, point, and spot.
+  Point/spot use squared-inverse distance; spot uses the travel direction as
+  its cone axis. The one Tier 0 shadow map is directional; point/spot lights
+  are unshadowed.
+- Exposure is a positive linear multiplier before the single encode. Palette
+  grade mixes linear albedo/tint with a linear grade color; it is not a
+  per-object gamma branch.
+- `zcsr_linear_env_3d_ortho/perspective` remain the pure C formula contract and
+  CPU oracle. The GL frame selects the 3D behavior through its light kinds and
+  grade values; there is no 2D/3D cross-assembly.
+
+Acceptance for this addendum is in `glrender3d_test`: sRGB/linear 3D texture
+roundtrip, exposure, per-instance tint, palette grade, point/spot contribution,
+directional shadow, depth, and scene culling.
+
+## 8. 验收
 
 | 编号 | 断言 | 测试 |
 |---|---|---|

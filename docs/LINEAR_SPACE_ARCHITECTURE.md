@@ -429,8 +429,8 @@ S = ? + ? + \operatorname{func}()
 |---|---|---|---|---|---|
 | `ENV_2D` | 相似变换，无深度 | `S_2D` 2D 掩码/挤出 | `P_2D` 索引色板/ramp | `L_2D` 径向光，无 N·L | path A sprite；Light2D deferred 绑定 |
 | `ENV_2_5D` | height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | Light2D deferred 绑定 |
-| `ENV_3D_ORTHO` | 平行投影，真实深度 | `S_3O` ortho shadow map | `P_3O` 材质 albedo + tint | `L_3O` 平行光，无距离衰减 | CPU 投影；无深度正确光栅 |
-| `ENV_3D_PERSP` | 中心投影，真实深度 | `S_3P` perspective/spot shadow | `P_3P` 材质 + tint + 距离 grade | `L_3P` 点光/聚光，平方反比 | CPU 投影；无深度正确光栅 |
+| `ENV_3D_ORTHO` | 平行投影，真实深度 | `S_3O` directional shadow map | `P_3O` 材质 albedo + tint | `L_3O` 平行光，无距离衰减 | `gl_render3d` + `gl_render3d_scene`；真实深度光栅 |
+| `ENV_3D_PERSP` | 中心投影，真实深度 | `S_3P` 单个方向光 shadow map；point/spot 在 Tier 0 不投影 | `P_3P` 材质 + tint + 线性 grade | `L_3P` 点光/聚光，平方反比 | `gl_render3d` + `gl_render3d_scene`；真实深度光栅 |
 
 这张表是**四个完整环境**，不是可交叉选择的控制表。不能用第一行的 `S_2D` 配
 第四行的 `L_3P`，也不能在帧中间换行；换环境只能换整行。
@@ -450,9 +450,11 @@ S = ? + ? + \operatorname{func}()
   camera/renderer 内的显式公式分支，尚未拆成两个独立 env 模块；这是迁移状态，
   不是目标定义。**
 - `zcsr_scene_camera`：3D 正交 CPU 投影；`zcsr_camera3d`：3D 透视 CPU 投影。
-- GPU Light2D：已实现 2D/2.5D 的 forward 与 deferred 路径；3D 正交/透视
-  尚无深度正确的光栅化，只有 CPU 投影/projected quad。因此 3D 环境目前只有
-  CPU 投影身份，没有完整 GPU 环境。
+- GPU Light2D：已实现 2D/2.5D 的 forward 与 deferred 路径；3D 不经过
+  Light2D G-buffer。3D 走独立的 `gl_render3d` 深度帧：ortho/perspective MVP、
+  directional shadow、显式 directional/point/spot 灯列表、线性 exposure/grade，
+  以及 `gl_render3d_scene` 的实例/tint/AABB 剔除。它是真实深度光栅，但不是
+  `zcsr_scene` 的 3D carrier，也不等于完整资产/PBR 环境。
 - `LOW/MEDIUM` 是 forward，`HIGH/ULTRA` 是 deferred；四个 quality 档不等于
   四个环境。quality 只选择光照算法/分辨率/bloom，不改变环境身份。
 - 统一颜色链：`zcsr_color_pipeline` 管 `D`/`Q`；`present/read_rgba` 只编码一次。
@@ -463,8 +465,9 @@ S = ? + ? + \operatorname{func}()
 不是只把 descriptor 留在 CPU：
 
 - 只接受 `ENV_2D`、`ENV_2_5D`，且要求 `HIGH`/`ULTRA`（deferred G-buffer）。
-  `ENV_3D_ORTHO` / `ENV_3D_PERSPECTIVE` 直接拒绝；它们没有深度附件和 3D
-  阴影贴图，不能拿 2.5D 的高度剪切管线冒充。
+  `ENV_3D_ORTHO` / `ENV_3D_PERSPECTIVE` 直接拒绝；Light2D 的 G-buffer/composite
+  是 2D/2.5D 载体，3D 的深度附件和 shadow map 属于独立的 `gl_render3d`，
+  不能拿 2.5D 的高度剪切管线冒充。
 - 绑定后写入 `u_env_kind`：`0` 是旧 Light2D 公式，`1` 是 `ENV_2D`，`2` 是
   `ENV_2_5D`。shader 在该 uniform 上分支，不靠调用方手写公式。
 - `ENV_2D`：二维距离、无 `N·L`、径向 `pow(1-d/r, decay)/(d+1)`；关闭
@@ -475,18 +478,23 @@ S = ? + ? + \operatorname{func}()
 - `set_options` / `set_quality` / `add_light` 会复核上述约束，绑定不是装饰性
   标签。传 `NULL` 解除绑定，恢复旧公式。
 
-GPU 侧的 3D 基线已经落到 `include/zcsr/gl_render3d.h`：统一的 RGBA16F 线性帧
-带有深度附件，主 pass 走正交/透视 MVP，shadow pass 写方向光深度纹理。3D
-environment 的公式绑定和 `zcsr_linear_env_*` 接线仍是 TARGET；在 asset/glTF
-和环境绑定落地之前，3D 不能写成“四个环境都已 GPU 完成”，只能写成“基线渲染
-器存在，环境契约仍未全部接线”。
+GPU 侧的 3D 线性管线已经落到 `include/zcsr/gl_render3d.h`：统一的 RGBA16F
+线性帧带有深度附件，主 pass 走正交/透视 MVP，shadow pass 写方向光深度纹理；
+frame 有有界的 directional/point/spot 灯列表、线性 exposure 和 palette grade。
+`gl_render3d_scene` 在同一帧上做实例、逐实例 tint 和 AABB 剔除。3D 材质的
+DISPLAY/SRGB 纹理由采样器解码，LINEAR 纹理直通；base color/tint/light/ambient/
+clear/grade/exposure 都按线性输入。`zcsr_linear_env_3d_ortho/perspective` 仍是
+纯 C 公式契约和 CPU oracle；当前没有 `zcsr_linear_env_set` 的 3D 运行时绑定，
+调用方用 frame 的灯列表/grade 选择 3D 环境。glTF/asset/skinning/透明排序/PBR
+仍未落地，因此不能写成“四个环境都已 GPU 完成”，只能写成“3D 线性管线已落地，
+资产和高级 3D 特性仍 TARGET”。
 
 ## 9. Joy 严格模式：借纪律，不借具体代数
 
 Joy 的参考价值不是“照抄一个四环境清单”，而是它的**单环境纪律**。Joy 目前
 也主要是一条 2D 管线，尚未完成全部环境；本仓库完成了 2D/2.5D 的 GPU 载体和
-一条 GL 3D 基线渲染器，但 3D 环境公式/asset 接线仍未完成。两者都未完成，但
-可以借用同一套纪律。
+一条 GL 3D 线性管线（深度、shadow、显式灯列表、exposure/grade），但 3D
+资产/glTF 仍 TARGET。两者都未完成，但可以借用同一套纪律。
 
 本文把 **Joy 严格模式**定义为五条域纪律，而不是照抄它的每个 shader 常量：
 
