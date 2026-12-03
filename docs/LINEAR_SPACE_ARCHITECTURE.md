@@ -604,6 +604,23 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 
 公共层只保留：`zcsr_linear_compose`（外部合成）、`zcsr_shadow_pcf`（仅 3D 用）、
 `zcsr_mat4_*`（列主序变换）、`zcsr_env_config_*`（tagged config 构造）。
+
+2D 和 2.5D 还共享一个**公式代数模块** `linear_env_2d_common`。它不是 environment，
+不参与环境选择，只把两边完全相同的代数写一次：
+
+- `zcsr_linear_project_height_shear`：2D 传 `shear=0`，2.5D 传自己的 `k`；只写 x/y，
+  depth/sort_key 仍由各自环境决定。
+- `zcsr_linear_ramp_sample`：两边同一条 ramp 插值。
+- `zcsr_linear_palette_height_tint`：同一条 `base*(1+(tint-1)*mix)`；2D 传 `mix=1`，
+  2.5D 传 `clamp01(height_tint*z)`。
+- `zcsr_linear_radial_fade`：同一条 `pow(1-r/R,decay)/(r+1)`；2D 用二维距离，
+  2.5D 用三维距离。
+- `zcsr_linear_2d_view_valid` 与 `zcsr_linear_clamp01`：共享校验/钳制。
+
+2D 的 AABB 掩码阴影和 2.5D 的线段-棱柱 slab 不相交，所以阴影不合并；
+2D 无 `N·L`、2.5D 有 `N·L`，所以光照只共享衰减，不共享法线项。
+
 `tests/test_linear_env.c` 覆盖四个工厂、四套投影、错 config 拒绝、2D mask、
-2.5D slab、3D 明暗 shadow map、色板/高度 tint/距离 grade、四套光照与共享合成；
-`ctest` 中 `linear_env` 与 `header_cxx_smoke` 独立通过，全量 84 项测试通过。
+2.5D slab、3D 明暗 shadow map、色板/高度 tint/距离 grade、四套光照与共享合成，
+以及共享投影/衰减/钳制；`ctest` 中 `linear_env` 47 项检查、
+`header_cxx_smoke` 独立通过，全量 84 项测试通过。
