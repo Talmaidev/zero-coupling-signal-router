@@ -605,12 +605,12 @@ static bool zcsr_l2d_color_lut_rebuild(zcsr_gl_renderer* r,
     return true;
 }
 
-/* The geometry input contract is a hard-coded sRGB decode in the tex/nmap
- * shaders and the shared color_pipeline decoder on the CPU flat path. A custom
- * descriptor may replace the final display encode, but not the inverse curve:
- * otherwise geometry decodes with one transfer and composite encodes with
- * another, and the pair is not round-trip. Validate the decode half against
- * the built-in sRGB decoder at fixed sample points before accepting it. */
+/* The geometry input contract is the sRGB sampler for DISPLAY/SRGB textures
+ * plus the shared color_pipeline decoder on the CPU for tint and flat albedo.
+ * A custom descriptor may replace the final display encode, but not the inverse
+ * curve: otherwise geometry decodes with one transfer and composite encodes
+ * with another, and the pair is not round-trip. Validate the decode half
+ * against the built-in sRGB decoder at fixed sample points before accepting it. */
 static bool zcsr_l2d_pipeline_input_is_srgb(const zcsr_color_pipeline_desc* pipeline) {
     const zcsr_color_pipeline_desc* srgb = zcsr_color_pipeline_default();
     int i;

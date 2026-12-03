@@ -65,11 +65,11 @@ static const char* geo_fs =
 
 /* Textured variant: same shear VS plus a UV channel; FS samples the host
  * texture on unit 0. The legacy geo_tex_face entry expects a DISPLAY texture
- * (plain GL_RGBA8) and a display tint; the shader decodes the combined
- * texel×tint to linear exactly once and writes linear G0 (RGBA16F). A
- * sampler of an SRGB texture decodes automatically; the _ex
- * entry can take an explicit SRGB/LINEAR source with a linear tint. Cutout
- * rule: alpha < 0.5 discards so transparent pixels never overwrite the
+ * (the default texture stores GL_SRGB8_ALPHA8, decoded by the sampler) and a
+ * display tint (decoded on the CPU before the uniform is set). The FS only
+ * computes linear `texel * tint` and writes linear G0 (RGBA16F). The _ex
+ * entry takes an explicit SRGB/LINEAR source and a DISPLAY/LINEAR tint.
+ * Cutout rule: alpha < 0.5 discards so transparent pixels never overwrite the
  * G-buffer surface beneath (painter order supplies that surface). */
 static const char* geo_tex_vs =
     "#version 330 core\n"
