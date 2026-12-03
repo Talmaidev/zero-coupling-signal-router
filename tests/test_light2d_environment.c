@@ -1,4 +1,5 @@
 #include "zcsr/light2d.h"
+#include "zcsr/linear_space.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -121,11 +122,50 @@ static void test_parallel_shadow_length(void) {
           "horizontal light is unbounded");
 }
 
+static void test_linear_env_gpu_binding(void) {
+    const zcsr_linear_env* env2d = zcsr_linear_env_2d();
+    const zcsr_linear_env* env25 = zcsr_linear_env_2_5d();
+    const zcsr_linear_env* env3o = zcsr_linear_env_3d_ortho();
+    const zcsr_linear_env* env3p = zcsr_linear_env_3d_perspective();
+    zcsr_light point = {0};
+    zcsr_light parallel = {0};
+    zcsr_light spot = {0};
+
+    point.type = ZCSR_LIGHT_POINT;
+    parallel.type = ZCSR_LIGHT_PARALLEL;
+    spot.type = ZCSR_LIGHT_SPOT;
+
+    check(zcsr_light2d_linear_env_supported(env2d, ZCSR_LIGHT_QUALITY_HIGH),
+          "2d GPU binding accepts HIGH");
+    check(zcsr_light2d_linear_env_supported(env25, ZCSR_LIGHT_QUALITY_ULTRA),
+          "2.5d GPU binding accepts ULTRA");
+    check(!zcsr_light2d_linear_env_supported(env2d, ZCSR_LIGHT_QUALITY_LOW),
+          "2d GPU binding rejects forward path");
+    check(!zcsr_light2d_linear_env_supported(env3o, ZCSR_LIGHT_QUALITY_HIGH),
+          "3d ortho has no depth-correct GPU carrier");
+    check(!zcsr_light2d_linear_env_supported(env3p, ZCSR_LIGHT_QUALITY_HIGH),
+          "3d perspective has no depth-correct GPU carrier");
+
+    check(zcsr_light2d_linear_env_accepts_light(env2d, &point),
+          "2d accepts point");
+    check(zcsr_light2d_linear_env_accepts_light(env2d, &parallel),
+          "2d accepts parallel");
+    check(!zcsr_light2d_linear_env_accepts_light(env2d, &spot),
+          "2d rejects spot");
+    check(zcsr_light2d_linear_env_accepts_light(env25, &point),
+          "2.5d accepts point");
+    check(!zcsr_light2d_linear_env_accepts_light(env25, &parallel),
+          "2.5d rejects parallel");
+    check(!zcsr_light2d_linear_env_accepts_light(env25, &spot),
+          "2.5d rejects spot");
+}
+
 int main(void) {
     test_defaults();
     test_validation();
     test_sun_conversion();
     test_parallel_shadow_length();
+    test_linear_env_gpu_binding();
     if (failures != 0) {
         printf("%d environment contract failure(s)\n", failures);
         return 1;

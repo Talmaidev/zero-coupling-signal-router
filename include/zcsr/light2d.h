@@ -134,6 +134,7 @@ float zcsr_light2d_parallel_shadow_length_px(float occluder_height,
  * unit (one 128px reference tile). Occluders (below) are registered in the
  * same world units. */
 #include "camera.h"
+#include "linear_space/env.h"
 
 bool zcsr_light2d_set_camera(zcsr_light2d_ctx* ctx, const zcsr_camera* camera);
 void zcsr_light2d_get_camera(const zcsr_light2d_ctx* ctx, zcsr_camera* out);
@@ -237,6 +238,29 @@ bool zcsr_light2d_set_environment(zcsr_light2d_ctx* ctx,
                                   const zcsr_light2d_environment* environment);
 void zcsr_light2d_get_environment(const zcsr_light2d_ctx* ctx,
                                   zcsr_light2d_environment* out);
+
+/* ---- Linear-environment GPU binding -----------------------------------------
+ * Binds one of the four closed environments to the GPU Light2D pipeline.
+ * The GPU backend currently has depth-correct carriers for ENV_2D and
+ * ENV_2_5D only; ENV_3D_ORTHO / ENV_3D_PERSPECTIVE have no depth attachment
+ * and are rejected instead of being faked as 2.5D.
+ *
+ * Binding requires HIGH/ULTRA (the deferred G-buffer path) and updates the
+ * formula options that belong to the environment:
+ *   ENV_2D    -> ray_shadows=false, normals=false
+ *   ENV_2_5D  -> ray_shadows=true,  normals=true
+ * The light pass then uses the environment's attenuation and N.L rules:
+ *   ENV_2D    2D distance, no N.L, 1/(d+1)
+ *   ENV_2_5D  3D distance, N.L,   1/(d+1)
+ * Passing NULL unbinds and restores the legacy GPU formula. Binding is
+ * between-frames only. */
+bool zcsr_light2d_linear_env_supported(const zcsr_linear_env* env,
+                                       zcsr_light_quality quality);
+bool zcsr_light2d_linear_env_accepts_light(const zcsr_linear_env* env,
+                                           const zcsr_light* light);
+bool zcsr_light2d_set_linear_env(zcsr_light2d_ctx* ctx,
+                                 const zcsr_linear_env* env);
+const zcsr_linear_env* zcsr_light2d_get_linear_env(const zcsr_light2d_ctx* ctx);
 
 /* Optional explicit clear while the context is between frames. begin_geometry
  * also clears the list automatically. */
