@@ -66,3 +66,18 @@ diagnostics for the active ring path.
 
 Each instanced program records its own `u_ramp` uniform location. Drawing binds
 the location belonging to the program that is actually active.
+
+## Ruling 11 — Native backends are DEFERRED
+
+D3D12, VK, and Metal stay at the diagram/contract layer. No adapter code is
+written until a shipped product, a named customer, or a large team creates a
+measured large-scene/high-performance demand. GL/GLES is the implemented
+baseline; `NativeHighPerformance` is a reserved profile name, not a selectable
+backend in the tree.
+
+## Ruling 12 — Split projection formulas, share the pipeline
+
+3D orthographic and perspective are separate camera/environment formula
+modules; mesh upload, RHI, assets, and Render Graph are shared. The split keeps
+a projection/lighting/shadow update local and lowers its blast radius. It is
+not a split into two renderers, and it is not a per-map projection switch.

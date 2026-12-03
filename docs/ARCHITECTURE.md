@@ -76,7 +76,7 @@ selection.
 |---|---|---|
 | 2D / 2.5D | shipped GL 3.3 Core path; Light2D forward/deferred | keep the shipped path; no backend rewrite |
 | 3D orthographic / perspective | GL/GLES baseline API: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots (`zcsr/gl_render3d.h`); glTF loading and asset integration are next | keep the baseline; add glTF + asset cache, then measure before a native backend |
-| native backends | not implemented | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
+| native backends | not implemented; DEFERRED until a product/customer demand exists | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | not implemented | GNM/GNMX, D3D12, NVN only after platform access |
 | Web | not implemented | DEFERRED; WebGL2/WebGPU is a separate track, not in the 2026 matrix |
 
@@ -94,19 +94,20 @@ part of this API yet.
 
 | platform | primary native backend | baseline | state |
 |---|---|---|---|
-| Windows 10+ | D3D12 | GL | TARGET adapter; VK optional, not default |
-| macOS 15+ | Metal | GL (deprecated by Apple) | TARGET adapter; no native VK, MoltenVK is not the performance path |
-| Linux / SteamOS | VK | GL | TARGET adapter; SteamOS stable is the curated Linux target |
-| Android 13+ | VK | GLES | TARGET adapter; Vulkan 1.1+; vendor driver matrix |
+| Windows 10+ | D3D12 | GL | DEFERRED: diagram/adapter slot only; GL is the implemented path |
+| macOS 15+ | Metal | GL (deprecated by Apple) | DEFERRED: diagram/adapter slot only; no native Metal and no MoltenVK performance claim |
+| Linux / SteamOS | VK | GL | DEFERRED: diagram/adapter slot only; SteamOS stable remains the curated Linux target |
+| Android 13+ | VK | GLES | DEFERRED: diagram/adapter slot only; GLES is the implemented path |
 | PS5 / Xbox / Switch | GNM/GNMX, D3D12, NVN | none | DEFERRED until platform access |
 | Web | WebGL2/WebGPU | none | DEFERRED; separate maintenance track |
 
 Backend selection is a product profile chosen at build or startup, not a
-per-map or per-mode switch. GL is the default baseline but it is not a lock:
-a product may select `NativeHighPerformance` and bypass the GL path. A single
-build selects one primary backend; the engine may contain several backends.
+per-map or per-mode switch. In 1.0, GL/GLES is the only implemented baseline.
+`NativeHighPerformance` is a reserved profile name, not a built backend: a
+product cannot select an adapter that does not exist in the tree.
 
-The native backend is justified only when all three conditions hold:
+If a native backend is ever opened, it is justified only when all three
+conditions hold:
 
 ```text
 N_unique >= ~1000 distinct draws
@@ -132,8 +133,16 @@ N_threshold ≈ Gain_target * T_frame / c_draw
 
 `c_draw` is the measured net saving per unique draw, not a guaranteed constant.
 The 15% figure is a detection threshold, not a promise of a refresh-rate step.
-The policy is: GL for ordinary scenes and simple products; native only for the
-measured high-draw, CPU-bound case.
+The policy is: GL for ordinary scenes and simple products; native only for a
+measured high-draw, CPU-bound product case.
+
+The native backends are deliberately held at the diagram/contract layer. Before
+there is a shipped product, a named customer, or a large team using the engine,
+there is no real large-scene/high-performance demand to justify maintaining
+D3D12, VK, and Metal drivers, synchronization, descriptor heaps, pipeline
+caches, and platform certification. The diagram keeps the adapter slots and
+selection rules so a future product can open one slot without rewriting the
+engine; it does not pretend those slots are implemented.
 
 Two boundaries are explicit:
 
@@ -145,9 +154,10 @@ Two boundaries are explicit:
   does not change Scene, Render Graph, camera math, or material semantics.
 
 The current 1.0 platform table remains the shipping path; the native backends
-above are target adapter slots, not claims about code in this tree. Web is
-on hold: its API and browser/driver matrix change quickly, and the engine gets
-no product value from paying that maintenance cost before a Web product exists.
+above are deferred design slots, not claims about code in this tree. Web is
+held for the same economic reason: its API and browser/driver matrix change
+quickly, and the engine gets no product value from paying that maintenance cost
+before a Web product exists.
 
 The network/online layer is separate from the GPU backend decision. Transport,
 versioned protocol, lobby/matchmaking/relay, replay, telemetry, and the
@@ -232,8 +242,8 @@ The native debug overlay and 2.5D workspace live in the `zcsr_tools` repository,
 | Android | ANativeWindow | EGL + OpenGL ES | AAudio | AInputEvent |
 | macOS | Cocoa | NSOpenGL | AudioUnit | Cocoa events |
 
-This table is the current 1.0 shipping path. D3D12, VK, and Metal are TARGET
-adapter slots described in "Render architecture"; they are not implemented in
+This table is the current 1.0 shipping path. D3D12, VK, and Metal are DEFERRED
+design slots described in "Render architecture"; they are not implemented in
 this tree and must not be cited as shipped. Web is DEFERRED.
 
 The Linux render path is the same GL 3.3 Core code for Intel `iris`, AMD

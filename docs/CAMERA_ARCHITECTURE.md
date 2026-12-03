@@ -323,6 +323,35 @@ sorting, pixels-per-unit and the deferred 2D pipeline stay stable. A 2.5D
 scene must not be replaced by Joy's 3D orthographic camera without accepting
 ground compression and a different pixels-per-unit contract.
 
+### Maintenance comparison: unified camera or split formulas
+
+Joy uses one camera object with `OrthoProjection` and `PerspectiveProjection`
+variants and one render-command/RHI model. That is a unified *management*
+surface, not a single projection formula: the orthographic and perspective
+math still exist behind the same object. For a 2D-first engine this keeps the
+API small and lets 2D/UI and simple 3D share one camera and one command stream.
+
+The maintenance cost does not disappear; it moves. A unified camera plus
+several GAPI backends plus a shader cross-compiler is a larger shared surface:
+a change in projection state, command recording, or shader contract can touch
+every backend at once. Joy's real backend maintenance is driver/backend and
+shader-matrix work, not the camera enum itself.
+
+ZCSR chooses the split at the formula/contract layer: `3D ortho` and
+`3D perspective` are separate camera/environment modules, while mesh upload,
+RHI, assets, and Render Graph are shared. Updating one projection formula,
+shadow projection, or light model does not change the other. That lowers the
+update blast radius and makes the failure local, which is the cost the engine
+actually wants to reduce. It is not a split into two renderers: splitting
+mesh/RHI/assets as well would duplicate the expensive shared layer and raise
+maintenance.
+
+The rule is therefore:
+
+- split formulas and environments, because their invariants conflict;
+- share mesh/RHI/assets/Render Graph, because their contracts are common;
+- select one product profile, never a per-map or per-mode camera/backend.
+
 ## 7. Extension Contract
 
 Adding a projection family is a bundle change, not a mutation of an existing
