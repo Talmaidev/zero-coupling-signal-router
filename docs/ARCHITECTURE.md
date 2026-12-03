@@ -68,7 +68,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 |---|---|---|
 | `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
 | `docs/CAMERA_ARCHITECTURE.md` | camera/projection ownership map, four formula families, 2.5D bridge, capacity vs projection, Joy comparison | CURRENT |
-| `docs/LINEAR_SPACE_ARCHITECTURE.md` | 4×3 control matrix: four projection contexts × shadow/palette/light; transfer functions, composition, Joy linear-space reference | DEFINITION; 2D/2.5D GPU carriers exist, 3D classes are CPU math only |
+| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D GPU carriers exist, 3D classes are CPU math only |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2D/2.5D projection formula lives: single `.proj` source, restricted grammar, C/GLSL codegen, consumers and build gate | CURRENT; codegen runs at configure and feeds `camera.c` + `glrender_l2d_geo.c` + `integration/testmain.c` |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |

@@ -22,6 +22,13 @@ formula and not a GPU carrier; `k = 0` is the exact boundary between the cases,
 not the definition of the 2D case. `zcsr_scene_camera` and `zcsr_camera3d` are
 separate modules with different algebras.
 
+The four classes are also four **render-environment identities**: each
+environment owns its projection plus the shadow/palette/light formulas that are
+valid only in that environment. There is no public selector that combines a
+projection from one class with a subsystem from another; the closed environment
+is the unit of selection. The complete definition is
+`docs/LINEAR_SPACE_ARCHITECTURE.md`.
+
 **2D and 2.5D are independent linear-space computations with independent
 carriers.** 2D sprites are mapped by the CPU and submitted as screen-space path
 A quads; the 2D shader has no camera uniform. 2.5D Light2D geometry uses the

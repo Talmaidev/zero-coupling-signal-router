@@ -1,13 +1,41 @@
-# LINEAR_SPACE_ARCHITECTURE.md — 线性空间、四类投影与三子系统
+# LINEAR_SPACE_ARCHITECTURE.md — 线性空间与四渲染环境
 
-本文定义线性空间的架构与公式边界。它不是“一个线性公式管所有路径”，而是：
+本文定义线性空间的架构与公式边界。它不是“一个线性公式管所有路径”，也不是
+把投影类和阴影/色板/光照拆成可交叉选择的表；它是：
 
-- **一条共享的色彩传输链**：输入解码 → 线性域运算 → 最终显示编码。
-- **四类投影上下文**：2D、2.5D、3D 正交、3D 透视。
-- **三套独立子系统**：阴影 `S`、色板 `P`、光照 `L`。
+- **一条共享的外部线性契约**：输入解码 `D` → 线性域 → 最终显示编码 `Q`。
+- **四个封闭的渲染环境（render environment）**：`2D`、`2.5D`、`3D 正交`、
+  `3D 透视`。每个环境自带投影身份和阴影/色板/光照三套公式；环境之间不交叉
+  选择子系统。
+- **环境内部的实现可替换性**：外部只调用环境暴露的稳定函数槽；公式内部从
+  `a+b` 改成 `a*b`，外部合成式不变。
 
-四类 × 三套 = 12 个控制格。每个格有自己的几何输入、可见性定义和参数；
-共享的只有线性工作域、解码/编码函数和最终合成结构。
+## 0. 术语：什么叫“渲染环境”
+
+“环境”在这里不是进程环境，也不是运行时的画质档位。本文的
+**渲染环境（render environment，简称 env）** 是一组**封闭绑定**的渲染公式：
+
+```text
+env = 投影身份 + 阴影 S + 色板 P + 光照 L + 环境内部的特效集合
+```
+
+它的约束是：
+
+1. **一次只锁定一个 env**。场景/帧开始时选定，帧内不得切换。
+2. **四选一，不拼装**。不存在 `project=2D` 配 `light=3D`、`shadow=2.5D` 配
+   `palette=3D` 这种调用；公共 API 不提供按 `S/P/L` 单独选环境的入口。
+3. **同一个 env 内的一组公式互相定义**。2.5D 的高度剪切、棱柱阴影、高度
+   tint、带 `N·L` 的点光，只有放在 `2.5D` 环境里才成立；把它们拆到 2D 或
+   3D 环境就失去定义。
+4. **特效属于 env 内部**。一个 env 可以注册任意多特效；启动时由该 env 的
+   一次 include/工厂调用统一装载，不需要调用方逐项挑选，也不与其他 env 的
+   特效混用。
+5. **env 之间不共享公式代数**。可以共享纯工具（`D`、`Q`、采样、数学类型），
+   不能共享 `S/P/L` 的公共选择权。
+
+> 你前面说的“死锁绑定”，本文定名为**封闭绑定（closed binding）**。
+> “死锁”在并发语境里有特定含义，容易误导；这里指“同一环境内的公式不可拆开
+> 与其他环境拼装”，不是线程死锁。
 
 ## 1. 符号与域
 
@@ -23,7 +51,7 @@
 | `V_i` | 第 i 个光的可见性 | linear scalar [0,1] |
 | `S_i` | 第 i 个光的遮挡量 | scalar [0,1] |
 | `N(p)` | 表面法线 | 世界/视空间单位向量 |
-| `p` | 受光点 | 对应投影类的世界坐标 |
+| `p` | 受光点 | 对应环境的世界坐标 |
 | `e` | exposure | scalar |
 
 `alpha` 是 coverage，不参与 `D`/`Q` 的颜色解码。
@@ -33,29 +61,32 @@
 ```mermaid
 flowchart TB
     SRC["输入：纹理 / 色板索引 / tint / 光颜色 / 遮挡体"]
-    DEC["① 解码 D(x)<br/>display → linear"]
-    PROJ["② 投影上下文 P<br/>2D / 2.5D / 3D ortho / 3D perspective"]
-    SH["③ 阴影 S_P(p,i)<br/>V_i = 1 - S_i"]
-    PAL["④ 色板 P_P(...)<br/>A_lin"]
-    LGT["⑤ 光照 L_P(...)<br/>L_i"]
-    COMP["⑥ 线性合成<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
-    TONE["⑦ 曝光与 tonemap<br/>C_tm = C·e / (1 + C·e)"]
-    ENC["⑧ 最终编码 Q(C_tm)<br/>一次 LUT / sRGB"]
+    DEC["① 外部解码 D(x)<br/>display → linear"]
+    ENV["② 锁定一个渲染环境<br/>2D / 2.5D / 3D ortho / 3D perspective<br/>四选一，帧内不可切换"]
+    PROJ["env.project<br/>该环境的投影身份"]
+    SH["env.shadow<br/>S_env(p,i) → V_i"]
+    PAL["env.palette<br/>P_env(...) → A_lin"]
+    LGT["env.light<br/>L_env(...) → L_i"]
+    COMP["③ 外部线性合成<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
+    TONE["④ 曝光与 tonemap<br/>C_tm = C·e / (1 + C·e)"]
+    ENC["⑤ 外部最终编码 Q(C_tm)<br/>一次 LUT / sRGB"]
 
-    SRC --> DEC --> PROJ
-    PROJ --> SH
-    PROJ --> PAL
-    PROJ --> LGT
+    SRC --> DEC --> ENV
+    ENV --> PROJ
+    ENV --> SH
+    ENV --> PAL
+    ENV --> LGT
     SH --> COMP
     PAL --> COMP
     LGT --> COMP
     COMP --> TONE --> ENC
 ```
 
-图中 `③④⑤` 是三个独立求值分支；它们只在 `⑥` 的线性合成处汇合。
-`①` 和 `⑧` 是所有投影类、所有质量档共用的唯一解码/编码点。
+`①⑤` 是四个环境共用的唯一解码/编码点；`③④` 是共用的线性合成与 tonemap。
+`②` 是一个环境模块，不是三个可独立勾选的子系统。`env.project` 是环境身份，
+`env.shadow`/`env.palette`/`env.light` 是同一环境内部的三个公式槽。
 
-## 3. 统一传输：解码与编码
+## 3. 外部线性契约：解码与编码
 
 ### 3.1 输入解码 `D`
 
@@ -94,9 +125,12 @@ C_{out} &= \operatorname{clamp}\bigl(\operatorname{LUT}(x''), 0, 1\bigr).
 `LUT` 由 `zcsr_color_pipeline` 的 `to_display` 生成；默认是 sRGB OETF。
 `Q` 是唯一的显示编码点；`DIRECT_SRGB` 是编译期直写档，不参与这条线性帧链。
 
-## 4. 四类投影公式
+## 4. 四个环境的投影身份
 
-### 4.1 `2D`：相似变换
+投影不是公共下拉框；它属于环境身份。以下四段分别属于四个 env，不能互相
+注入。
+
+### 4.1 `2D` 环境：相似变换
 
 \[
 s_x=\frac{W}{2}+(x-c_x)\,p,\qquad
@@ -107,14 +141,15 @@ s_y=\frac{H}{2}+(y-c_y)\,p.
 - 三视图立体感来自分层、遮挡排序和美术绘制，不是几何深度计算。
 - 排序键：宿主 painter order；没有深度附件。
 
-### 4.2 `2.5D`：高度剪切
+### 4.2 `2.5D` 环境：高度剪切
 
 \[
 s_x=\frac{W}{2}+(x-c_x)\,p,\qquad
 s_y=\frac{H}{2}+\bigl((y-c_y)-kz\bigr)\,p.
 \]
 
-- `k = cot(theta)`，`theta` 是俯视夹角；`k=0` 是 2D 边界，不是 2.5D 的退化调用。
+- `k = cot(theta)`，`theta` 是俯视夹角；`k=0` 是 2D 环境的边界，不是 2.5D
+  环境调用 2D 公式的开关。
 - 逆变换：
   \[
   x=c_x+\frac{s_x-W/2}{p},\qquad
@@ -125,8 +160,9 @@ s_y=\frac{H}{2}+\bigl((y-c_y)-kz\bigr)\,p.
   q=k(y-c_y)+z.
   \]
 - 该投影是仿射拟合：地面保持度量，离地高度线性抬升；没有真实透视深度。
+  它的“立体视觉”是拟合出来的，必须和本环境的阴影/色板/光照一起使用。
 
-### 4.3 `3D ortho`：平行投影
+### 4.3 `3D ortho` 环境：平行投影
 
 \[
 \begin{bmatrix}x_c\\y_c\\z_c\\1\end{bmatrix}
@@ -142,7 +178,7 @@ s_y=\frac{H}{2}(1-y_c).
 - 深度 `d=z_c` 或视空间深度，由具体正交矩阵定义。
 - 真实几何投影；阴影/光照可以按 3D 深度计算。
 
-### 4.4 `3D perspective`：中心投影
+### 4.4 `3D perspective` 环境：中心投影
 
 \[
 \begin{bmatrix}x_c\\y_c\\z_c\\w_c\end{bmatrix}
@@ -156,9 +192,13 @@ s_y=\frac{H}{2}\left(1-\frac{y_c}{w_c}\right).
 
 - `w_c` 来自视空间深度；透视除法是真实计算，不是拟合。
 - 深度 `d=z_c/w_c`，可用于透视阴影、点光/聚光衰减。
-- 与 3D 正交共享“真实深度”，但投影矩阵和阴影贴图不同。
+- 与 3D 正交同属真实深度，但投影矩阵、阴影贴图、光照模型属于不同 env，
+  不共享选择入口。
 
-## 5. 三套子系统
+## 5. 环境内部的三套公式
+
+以下 `S/P/L` 是四个 env 的内部实现，不是公共选择项。`S_2D` 不能传给 3D
+环境，`L_3P` 也不能塞进 2D 环境；每一组只在所属 env 内成立。
 
 ### 5.1 阴影 `S` / 可见性 `V`
 
@@ -168,7 +208,7 @@ s_y=\frac{H}{2}\left(1-\frac{y_c}{w_c}\right).
 V_i(p)=1-S_i(p),\qquad S_i(p)\in[0,1].
 \]
 
-#### `S_2D`
+#### `S_2D`（仅 `2D` 环境）
 
 2D 遮挡体挤出为屏幕空间掩码：
 
@@ -176,10 +216,11 @@ V_i(p)=1-S_i(p),\qquad S_i(p)\in[0,1].
 S_{2D}(p)=\max_j M_j(p),
 \]
 
-`M_j` 是第 j 个遮挡体在 2D 掩码上的 coverage。没有深度，遮挡次序由 painter order
-决定；`reverse`、`distance`、`self_shadow` 是 2D 掩码的参数，不是 3D 深度参数。
+`M_j` 是第 j 个遮挡体在 2D 掩码上的 coverage。没有深度，遮挡次序由 painter
+order 决定；`reverse`、`distance`、`self_shadow` 是 2D 掩码的参数，不是 3D
+深度参数。
 
-#### `S_2.5D`
+#### `S_2.5D`（仅 `2.5D` 环境）
 
 2.5D 用“线段 vs 高度棱柱”的可见性：
 
@@ -205,7 +246,7 @@ S_{2.5D}(p)=\max_j \operatorname{blocked}_j(p,L_i).
 `|d_k|<ε` 时退化为“原点是否在 slab 内”的判定，避免除零。
 高度 `H` 真实参与：光越低，影子越长。
 
-#### `S_3O` 与 `S_3P`
+#### `S_3O` / `S_3P`（分别仅 `3D ortho` / `3D perspective`）
 
 3D 用阴影贴图/PCF：
 
@@ -223,9 +264,9 @@ painter-key 深度当成 3D 阴影深度。
 ### 5.2 色板 `P`
 
 色板是“进入光照前的颜色选择/映射”，不是光照，也不是阴影。
-四类投影的色板公式族不同：
+四类环境的色板公式族不同：
 
-#### `P_2D`
+#### `P_2D`（仅 `2D` 环境）
 
 索引色板或渐变带：
 
@@ -237,7 +278,7 @@ A_{2D}=D\bigl(\operatorname{Ramp}_{2D}(t(p))\bigr).
 
 `idx`/`t` 来自 2D 美术或 tile；解码一次后进入线性域。
 
-#### `P_2.5D`
+#### `P_2.5D`（仅 `2.5D` 环境）
 
 色板带 + 高度/面朝向的 tint：
 
@@ -248,7 +289,7 @@ A_{2.5D}=D\bigl(\operatorname{Ramp}_{2.5D}(t(p),z(p))\bigr)\odot D(\text{tint}).
 高度剪切只改变屏幕位置，不改变色板的线性解码；色板函数可以选择按 `z`
 选择不同 ramp 层。
 
-#### `P_3O`
+#### `P_3O`（仅 `3D ortho` 环境）
 
 材质 albedo + tint：
 
@@ -258,7 +299,7 @@ A_{3O}=D\bigl(T_{albedo}(uv)\bigr)\odot D(\text{tint}).
 
 法线、粗糙度、金属度是数据通道，不是颜色；不得做 sRGB 解码。
 
-#### `P_3P`
+#### `P_3P`（仅 `3D perspective` 环境）
 
 材质 albedo + tint + 距离/大气 grade：
 
@@ -268,15 +309,16 @@ D(T_{albedo}(uv))\odot D(\text{tint}),\,d
 \bigr).
 \]
 
-`Grade` 在线性域执行；它属于透视场景的色板/大气控制，不是最终显示编码。
-3D 正交与 3D 透视可以共享材质解码，但透视多出的距离 grade 是独立控制项。
+`Grade` 在线性域执行；它属于透视环境的色板/大气控制，不是最终显示编码。
+3D 正交与 3D 透视可以在内部共享材质解码工具，但透视多出的距离 grade 仍是
+该环境自己的实现项，不构成公共选择。
 
 ### 5.3 光照 `L`
 
 `C_i` 是光的线性颜色；若外部给的是 display 颜色，先在提交边界 `D` 一次。
 `g_i` 是 gain；`R_i` 是半径；`decay_i` 是衰减指数。
 
-#### `L_2D`
+#### `L_2D`（仅 `2D` 环境）
 
 屏幕/世界平面的径向光，不做 N·L：
 
@@ -288,7 +330,7 @@ L_{2D,i}(p)=C_i\,g_i\,
 
 2D 的立体感由色板分层和遮挡排序提供，不用 3D 法线光照伪装。
 
-#### `L_2.5D`
+#### `L_2.5D`（仅 `2.5D` 环境）
 
 含高度的点光，距离衰减 + N·L：
 
@@ -304,7 +346,7 @@ d_i=p_i-p,\qquad r_i=\|d_i\|_3,\qquad \hat d_i=d_i/\max(r_i,\epsilon).
 
 `N(p)` 为表面法线；2.5D 的法线支持域由 G-buffer 定义，斜面/曲面属于受限范围。
 
-#### `L_3O`
+#### `L_3O`（仅 `3D ortho` 环境）
 
 正交平行光：
 
@@ -315,7 +357,7 @@ L_{3O,i}(p)=C_i\,g_i\,
 
 没有距离衰减；平行光覆盖全屏。阴影由 `S_3O` 提供。
 
-#### `L_3P`
+#### `L_3P`（仅 `3D perspective` 环境）
 
 透视点光/聚光：
 
@@ -327,15 +369,24 @@ L_{3P,i}(p)=C_i\,g_i\,
 
 `1/d_i^2` 是物理平方反比；`Spot` 是聚光锥窗。阴影由 `S_3P` 提供。
 
-## 6. 合成与编码
+## 6. 外部合成：公式替换不影响调用方
 
-Path B 的线性合成式（阴影、色板、光在此汇合）：
+外部合成式不接收“投影类”参数，也不接收三个子系统的独立选择。它接收一个
+已锁定的 env：
 
 \[
 C_B=A_{lin}\odot
 \left(
 E_{self}+\sum_i L_i V_i+L_{amb}
-\right).
+\right),
+\]
+
+其中：
+
+\[
+A_{lin}=P_{env}(\ldots),\qquad
+L_i=L_{env}(\ldots),\qquad
+V_i=1-S_{env}(\ldots).
 \]
 
 曝光与 tonemap：
@@ -358,42 +409,59 @@ C_A=A_{lin}\odot D(\text{tint})\quad\text{(线性域)},\qquad
 C_{out}=Q(C_A).
 \]
 
-注意：`Q` 是唯一显示编码点；`C_tm` 的 tonemap 在合成阶段完成，不写进
+**替换规则**：外部只依赖“函数名 + 输入/输出契约”，不依赖函数内部的代数。
+例如外部式子是
+
+\[
+S = ? + ? + \operatorname{func}()
+\]
+
+`func` 内部从 `a+b` 改成 `a*b`，只要仍返回同一域、同一量纲的线性值，外部
+`S` 的式子、调用点、合成顺序都不变。公式实现可以换，函数名和契约不能换。
+
+`Q` 是唯一显示编码点；`C_tm` 的 tonemap 在合成阶段完成，不写进
 `to_display` LUT 之外的另一套 gamma。Path A/B 共享 `D` 与 `Q`，但不共享
 阴影、色板、光的求值公式。
 
-## 7. 4×3 控制矩阵
+## 7. 四环境清单（不可交叉拼装）
 
-| 投影类 | 阴影 `S` | 色板 `P` | 光照 `L` |
-|---|---|---|---|
-| `2D` | `S_2D`：2D 掩码/挤出 | `P_2D`：索引色板/ramp | `L_2D`：径向光，无 N·L |
-| `2.5D` | `S_2.5D`：高度棱柱 ray/mask | `P_2.5D`：ramp + 高度 tint | `L_2.5D`：三维距离 + N·L |
-| `3D ortho` | `S_3O`：ortho shadow map | `P_3O`：材质 albedo + tint | `L_3O`：平行光，无距离衰减 |
-| `3D perspective` | `S_3P`：perspective/spot shadow | `P_3P`：材质 albedo + tint + 距离 grade | `L_3P`：点光/聚光，平方反比 |
+| 环境 | 投影身份 | 阴影 `S` | 色板 `P` | 光照 `L` | 当前载体 |
+|---|---|---|---|---|---|
+| `ENV_2D` | 相似变换，无深度 | `S_2D` 2D 掩码/挤出 | `P_2D` 索引色板/ramp | `L_2D` 径向光，无 N·L | path A sprite；2D camera |
+| `ENV_2_5D` | height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | Light2D 2.5D |
+| `ENV_3D_ORTHO` | 平行投影，真实深度 | `S_3O` ortho shadow map | `P_3O` 材质 albedo + tint | `L_3O` 平行光，无距离衰减 | CPU 投影；无深度正确光栅 |
+| `ENV_3D_PERSP` | 中心投影，真实深度 | `S_3P` perspective/spot shadow | `P_3P` 材质 + tint + 距离 grade | `L_3P` 点光/聚光，平方反比 | CPU 投影；无深度正确光栅 |
 
-这不是 12 条重复公式：
+这张表是**四个完整环境**，不是可交叉选择的控制表。不能用第一行的 `S_2D` 配
+第四行的 `L_3P`，也不能在帧中间换行；换环境只能换整行。
 
 - `2D`/`2.5D` 的阴影和光照必然不同：一个没有真实深度，一个高度棱柱近似。
 - `3D ortho`/`3D perspective` 的阴影投影矩阵不同；光照一个是平行光，一个是
   平方反比点光/聚光。
-- `P_3O` 与 `P_3P` 可以共享材质解码，但透视的 `Grade` 是独立项；共享是显式
-  允许的，不是把两格混成一个公式。
-- 所有格共享 `D`、`Q` 和 `⑥` 的合成结构，不共享三个子系统的具体代数。
+- `P_3O` 与 `P_3P` 可以在内部共享材质解码工具，但透视的 `Grade` 是该环境
+  自己的实现项；共享工具不等于共享环境入口。
+- 所有环境共享 `D`、`Q`、`③` 的合成结构和 `④` 的 tonemap，不共享三个子系统
+  的具体代数。
 
 ## 8. 当前载体与边界
 
 - `zcsr_camera`：2D/2.5D 投影；2D 走 `height_shear=0` 显式分支，2.5D 走
-  height_shear。公式由 `projection/height_shear.proj` 单源生成。
+  height_shear。公式由 `projection/height_shear.proj` 单源生成。**当前仍是同一
+  camera/renderer 内的显式公式分支，尚未拆成两个独立 env 模块；这是迁移状态，
+  不是目标定义。**
 - `zcsr_scene_camera`：3D 正交 CPU 投影；`zcsr_camera3d`：3D 透视 CPU 投影。
 - GPU Light2D：已实现 2D/2.5D 的 forward 与 deferred 路径；3D 正交/透视
-  尚无深度正确的光栅化，只有 CPU 投影/projected quad。
+  尚无深度正确的光栅化，只有 CPU 投影/projected quad。因此 3D 环境目前只有
+  CPU 投影身份，没有完整 GPU 环境。
 - `LOW/MEDIUM` 是 forward，`HIGH/ULTRA` 是 deferred；四个 quality 档不等于
-  四类投影。quality 只选择光照算法/分辨率/bloom，不改变 4×3 投影定义。
+  四个环境。quality 只选择光照算法/分辨率/bloom，不改变环境身份。
 - 统一颜色链：`zcsr_color_pipeline` 管 `D`/`Q`；`present/read_rgba` 只编码一次。
 
 ## 9. Joy 线性空间做法的参考
 
-Joy 的参考价值不是“照抄 4×3 矩阵”，而是它的线性域纪律：
+Joy 的参考价值不是“照抄一个四环境清单”，而是它的**单环境纪律**。Joy 目前
+也主要是一条 2D 管线，尚未完成全部环境；本仓库同样只完成到 2D/2.5D，
+3D 还停留在 CPU 投影。两者都未完成，但可以借用同一套纪律：
 
 1. `Renderer::Color` 在进入着色器前转换到线性空间，作为 `JE_COLOR`。
 2. G-buffer 存漫反射、自发光、视空间位置、视空间法线；光照缓冲也是 16F 线性。
@@ -403,30 +471,66 @@ Joy 的参考价值不是“照抄 4×3 矩阵”，而是它的线性域纪律�
    `hdr = mixed / (mixed + 1)`，
    注释明确“G-buffer 和光缓冲是线性，swapchain 的 sRGB 格式做最终编码”。
 4. 阴影在独立 ShadowBuffer 中以逐光强度/深度 key 合成，不塞进颜色公式。
-5. 它的 Light2D 只有一条 2D 延迟管线；没有 3D 正交/透视的四类公式。其
+5. 它的 Light2D 只有一条 2D 延迟管线；没有 3D 正交/透视的四环境公式。其
    painter-key 阴影不能直接搬进 3D。
 
 可借用：输入先线性化、G-buffer 分通道、阴影/光/色板分离、合成只做一次
-tonemap、最终只编码一次。不可借用：把 Joy 的单条 2D 光照公式当成四类投影的
-统一公式。
+tonemap、最终只编码一次。不可借用：把 Joy 的单条 2D 公式当成四环境通用公式；
+也不可把 Joy 的 2D 阴影 key 搬到 2.5D 或 3D 环境。
 
-## 10. 与代码的接口边界
+## 10. 模块接口定义（下一步代码的边界）
 
-后续四组代码只需围绕以下四个纯函数族实现，不需要把 12 个格写成 12 个巨型
-shader：
+目标接口不是按子系统拆成可拼装 shader，也不是运行时可改的 `S/P/L` 选择器，而是四个
+环境工厂 + 一个外部合成器。每个环境头文件只暴露一个工厂；三个公式函数是
+环境内部的稳定实现，不单独导出给调用方拼装。
 
-```text
-project(P, world) -> screen, depth, sort_key
-shadow(P, light, world) -> V        # [0,1]
-palette(P, material, uv, t) -> A_lin
-light(P, light, world, normal) -> L_lin
+```c
+/* include/zcsr/linear_space/env_2d.h */
+const zcsr_linear_env* zcsr_linear_env_2d(void);
+
+/* include/zcsr/linear_space/env_2_5d.h */
+const zcsr_linear_env* zcsr_linear_env_2_5d(void);
+
+/* include/zcsr/linear_space/env_3d_ortho.h */
+const zcsr_linear_env* zcsr_linear_env_3d_ortho(void);
+
+/* include/zcsr/linear_space/env_3d_perspective.h */
+const zcsr_linear_env* zcsr_linear_env_3d_perspective(void);
 ```
 
-`P` 是投影类；`shadow`/`palette`/`light` 是三个独立子系统。组合器只负责：
-
-```text
-C = palette(P) ⊙ (self + Σ light(P) * shadow(P) + ambient)
+```c
+typedef struct zcsr_linear_env {
+    const char* id;
+    void (*project)(const zcsr_linear_env*, const zcsr_world_point*, zcsr_screen_point*);
+    void (*shadow)(const zcsr_linear_env*, const zcsr_light*, const zcsr_world_point*, float* V);
+    void (*palette)(const zcsr_linear_env*, const zcsr_material*, const zcsr_uv*, zcsr_linear_rgb* A);
+    void (*light)(const zcsr_linear_env*, const zcsr_light*, const zcsr_world_point*, const zcsr_normal*, zcsr_linear_rgb* L);
+} zcsr_linear_env;
 ```
 
-这样四组代码的边界由公式定义，不会在实现时把 2D 的拟合公式和 3D 的真算公式
-混在同一个分支里。
+使用方式：
+
+```c
+#include "zcsr/linear_space/env_2_5d.h"
+
+const zcsr_linear_env* env = zcsr_linear_env_2_5d();
+zcsr_linear_frame_begin(env);   /* 锁定；帧内不可换 env */
+/* renderer 内部自动调用 env->project / shadow / palette / light */
+zcsr_linear_frame_end();
+```
+
+规则：
+
+- `zcsr_linear_env_2_5d()` 返回的 descriptor 绑定 `2.5D` 的 `project`、`shadow`、
+  `palette`、`light`；调用方不能把其中任一槽替换成别的环境。
+- 公式实现改名/改代数时，只改 `env_2_5d.c` 内部；工厂名、descriptor 槽名、
+  输入/输出契约不变。外部 `zcsr_linear_frame_*` 与合成式不需要改。
+- 共享的 `D/Q`、线性类型、采样和数学工具可以放在公共层；它们不携带
+  `S/P/L` 的环境选择。
+- 特效注册在 env 内部；一个 env 可以有多个特效，但都在同一次
+  `zcsr_linear_frame_begin(env)` 下运行。调用方不逐项挑选，也不跨 env 混用。
+- 帧内切换 env 是未定义行为；需要换环境时结束当前帧，重新 `begin` 另一个 env。
+
+这样四组代码的边界是“四个完整环境”，不是可拼装的控制格。2D 的拟合公式
+和 3D 的真算公式不会在同一个公共分支里，也不会出现调用方拿 2D 的 shadow 配
+3D 的 light 的接口。
