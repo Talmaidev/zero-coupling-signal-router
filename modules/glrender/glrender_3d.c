@@ -20,6 +20,27 @@
 
 #define ZCSR_GL_3D_DEFAULT_SHADOW_SIZE 1024
 
+/* Resource creation is not the per-draw hot path; check GL errors here so a
+ * failed VBO/depth-texture allocation cannot be returned as a usable handle.
+ * Drain stale errors before an allocation so the check reports only the
+ * operation just performed. The drain is bounded: a lost context can report
+ * GL_CONTEXT_LOST repeatedly, and this must not spin the render thread. */
+static void zcsr_gl_3d_drain_gl_errors(void) {
+    int guard;
+    for (guard = 0; guard < 8; ++guard) {
+        if (glGetError() == GL_NO_ERROR) return;
+    }
+}
+
+static bool zcsr_gl_3d_take_gl_error(const char* what) {
+    GLenum error = glGetError();
+    if (error == GL_NO_ERROR) return false;
+    ZCSR_LOG_ERROR("glrender", "%s failed (GL error 0x%04x)",
+                   what, (unsigned)error);
+    zcsr_gl_3d_drain_gl_errors();
+    return true;
+}
+
 static const char* zcsr_gl_3d_main_vs =
     ZCSR_GL_GLSL_VERSION
     "layout(location = 0) in vec3 a_pos;\n"
@@ -149,6 +170,7 @@ static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
     }
     zcsr_gl_3d_destroy_shadow(r);
 
+    zcsr_gl_3d_drain_gl_errors();
     glGenTextures(1, &tex);
     if (tex == 0u) return false;
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -158,14 +180,27 @@ static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, ZCSR_GL_DEPTH_TEX_FORMAT, size, size, 0,
                  GL_DEPTH_COMPONENT, ZCSR_GL_DEPTH_TEX_TYPE, NULL);
+    if (zcsr_gl_3d_take_gl_error("3D shadow depth texture allocation")) {
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteTextures(1, &tex);
+        return false;
+    }
     glGenFramebuffers(1, &fbo);
     if (fbo == 0u) {
+        glBindTexture(GL_TEXTURE_2D, 0);
         glDeleteTextures(1, &tex);
         return false;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, ZCSR_GL_DEPTH_ATTACHMENT,
                            GL_TEXTURE_2D, tex, 0);
+    if (zcsr_gl_3d_take_gl_error("3D shadow depth attachment")) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &tex);
+        return false;
+    }
     {
         static const GLenum none = GL_NONE;
         glDrawBuffers(1, &none);
@@ -173,11 +208,13 @@ static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
     glReadBuffer(GL_NONE);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
         glDeleteFramebuffers(1, &fbo);
         glDeleteTextures(1, &tex);
         return false;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
     r->g3d_shadow_fbo = fbo;
     r->g3d_shadow_tex = tex;
     r->g3d_shadow_size = size;
@@ -386,9 +423,11 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
         return 0;
     }
 
+    zcsr_gl_3d_drain_gl_errors();
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
-    if (vao == 0u || vbo == 0u) {
+    if (vao == 0u || vbo == 0u ||
+        zcsr_gl_3d_take_gl_error("3D mesh buffer creation")) {
         if (vao) glDeleteVertexArrays(1, &vao);
         if (vbo) glDeleteBuffers(1, &vbo);
         return 0;
@@ -398,6 +437,13 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     glBufferData(GL_ARRAY_BUFFER,
                  (GLsizeiptr)(desc->vertex_count * sizeof(zcsr_gl_3d_vertex)),
                  desc->vertices, GL_STATIC_DRAW);
+    if (zcsr_gl_3d_take_gl_error("3D mesh VBO upload")) {
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glDeleteVertexArrays(1, &vao);
+        glDeleteBuffers(1, &vbo);
+        return 0;
+    }
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
                           (GLsizei)sizeof(zcsr_gl_3d_vertex),
@@ -415,6 +461,7 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
         glGenBuffers(1, &ebo);
         if (ebo == 0u) {
             glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
             glDeleteVertexArrays(1, &vao);
             glDeleteBuffers(1, &vbo);
             return 0;
@@ -423,6 +470,14 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
         glBufferData(GL_ELEMENT_ARRAY_BUFFER,
                      (GLsizeiptr)(desc->index_count * sizeof(uint32_t)),
                      desc->indices, GL_STATIC_DRAW);
+        if (zcsr_gl_3d_take_gl_error("3D mesh EBO upload")) {
+            glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            glDeleteVertexArrays(1, &vao);
+            glDeleteBuffers(1, &vbo);
+            glDeleteBuffers(1, &ebo);
+            return 0;
+        }
     }
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
