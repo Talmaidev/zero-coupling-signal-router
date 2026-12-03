@@ -6,8 +6,8 @@
  * ZCSR_INSTANCE_LAYOUT is an assembly-time choice (render_tier.h). No other
  * glrender translation unit compares it to ZCSR_LAYOUT_* directly; they use
  * the semantic flags and stride/attribute table selected here. Switching the
- * axis therefore changes this header, not the VAO, upload, cull, or draw
- * functions. */
+ * axis changes this mapping, not the VAO/upload/cull/draw source files; those
+ * functions still contain compile-time branches on the semantic flags. */
 
 #include "zcsr/render_tier.h"
 

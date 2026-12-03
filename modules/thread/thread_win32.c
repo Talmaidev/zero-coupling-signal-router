@@ -101,6 +101,9 @@ static DWORD WINAPI win_thread_trampoline(LPVOID arg)
     win_thread_id_store(&thread->opaque[2],
                         (uintptr_t)GetCurrentThreadId());
     fn(user);
+    /* Clear the worker id before the thread exits; otherwise a recycled
+     * thread id can make join see the owner as the worker and skip the wait. */
+    win_thread_id_clear(&thread->opaque[2]);
     return 0;
 }
 
@@ -142,8 +145,14 @@ void zcsr_thread_join(zcsr_thread* thread)
     }
     handle = (HANDLE)thread->opaque[0];
     if (handle != NULL) {
-        WaitForSingleObject(handle, INFINITE);
-        CloseHandle(handle);
+        if (WaitForSingleObject(handle, INFINITE) != WAIT_OBJECT_0) {
+            /* Leave the handle and state in place; a failed wait is not a
+             * completed join and must not be reported as one. */
+            return;
+        }
+        if (!CloseHandle(handle)) {
+            return;
+        }
         thread->opaque[0] = 0;
         thread->opaque[1] = 0;
         win_thread_id_clear(&thread->opaque[2]);
