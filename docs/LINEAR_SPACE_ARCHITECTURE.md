@@ -534,13 +534,26 @@ const zcsr_linear_env* zcsr_linear_env_3d_perspective(void);
 ```
 
 ```c
-typedef struct zcsr_linear_env {
+/* include/zcsr/linear_space/env.h — actual contract */
+typedef struct zcsr_linear_env zcsr_linear_env;
+struct zcsr_linear_env {
     const char* id;
-    void (*project)(const zcsr_linear_env*, const zcsr_world_point*, zcsr_screen_point*);
-    void (*shadow)(const zcsr_linear_env*, const zcsr_light*, const zcsr_world_point*, float* V);
-    void (*palette)(const zcsr_linear_env*, const zcsr_material*, const zcsr_uv*, zcsr_linear_rgb* A);
-    void (*light)(const zcsr_linear_env*, const zcsr_light*, const zcsr_world_point*, const zcsr_normal*, zcsr_linear_rgb* L);
-} zcsr_linear_env;
+    bool (*config_valid)(const zcsr_env_config* config);
+    void (*project)(const zcsr_linear_env* env,
+                    const zcsr_env_config* config,
+                    const zcsr_vec3* world,
+                    zcsr_screen_point* out_screen);
+    float (*shadow)(const zcsr_linear_env* env,
+                    const zcsr_shadow_query* query);
+    void (*palette)(const zcsr_linear_env* env,
+                    const zcsr_palette_query* query,
+                    zcsr_linear_rgb* out_linear);
+    void (*light)(const zcsr_linear_env* env,
+                  const zcsr_light_query* query,
+                  const zcsr_vec3* surface,
+                  const zcsr_vec3* normal,
+                  zcsr_linear_rgb* out_linear);
+};
 ```
 
 使用方式：
@@ -549,9 +562,15 @@ typedef struct zcsr_linear_env {
 #include "zcsr/linear_space/env_2_5d.h"
 
 const zcsr_linear_env* env = zcsr_linear_env_2_5d();
-zcsr_linear_frame_begin(env);   /* 锁定；帧内不可换 env */
-/* renderer 内部自动调用 env->project / shadow / palette / light */
-zcsr_linear_frame_end();
+zcsr_env_config cfg;
+zcsr_env_config_2_5d(&cfg, width, height, center_x, center_y, px_per_unit,
+                     height_shear);
+
+/* 调用方只经由 env 的四个槽；帧内锁定同一个 env。 */
+env->project(env, &cfg, &world, &screen);
+float v = env->shadow(env, &shadow_query);
+env->palette(env, &palette_query, &albedo_linear);
+env->light(env, &light_query, &surface, &normal, &light_linear);
 ```
 
 规则：
@@ -559,12 +578,14 @@ zcsr_linear_frame_end();
 - `zcsr_linear_env_2_5d()` 返回的 descriptor 绑定 `2.5D` 的 `project`、`shadow`、
   `palette`、`light`；调用方不能把其中任一槽替换成别的环境。
 - 公式实现改名/改代数时，只改 `env_2_5d.c` 内部；工厂名、descriptor 槽名、
-  输入/输出契约不变。外部 `zcsr_linear_frame_*` 与合成式不需要改。
-- 共享的 `D/Q`、线性类型、采样和数学工具可以放在公共层；它们不携带
-  `S/P/L` 的环境选择。
-- 特效注册在 env 内部；一个 env 可以有多个特效，但都在同一次
-  `zcsr_linear_frame_begin(env)` 下运行。调用方不逐项挑选，也不跨 env 混用。
-- 帧内切换 env 是未定义行为；需要换环境时结束当前帧，重新 `begin` 另一个 env。
+  输入/输出契约不变。外部合成式 `zcsr_linear_compose` 不需要改。
+- 共享的 `D/Q`、线性类型、采样和数学工具放在公共层；它们不携带
+  `S/P/L` 的环境选择。`zcsr_shadow_pcf` 只被 3D 环境调用，2D/2.5D 不用它。
+- 特效注册在 env 内部；一个 env 可以有多个特效，但都在该 env 的工厂返回后
+  一起运行。调用方不逐项挑选，也不跨 env 混用。
+- 帧内切换 env 是未定义行为；需要换环境时结束当前场景，重新取另一个工厂。
+- 游戏开发者可以复制一个 env 源文件做自定义环境，但自定义环境仍必须自带
+  投影 + `S/P/L` + 特效；不能只替换其中一个槽后继续冒充原 env。
 
 这样四组代码的边界是“四个完整环境”，不是可拼装的控制格。2D 的拟合公式
 和 3D 的真算公式不会在同一个公共分支里，也不会出现调用方拿 2D 的 shadow 配
