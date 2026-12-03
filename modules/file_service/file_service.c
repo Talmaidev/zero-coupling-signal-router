@@ -11,22 +11,23 @@
  */
 #include "zcsr/file_service.h"
 #include "zcsr/diagnostics.h"
+#include "zcsr/platform_predicates.h"
 #include "file_service_internal.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 
-/* Path containment compares mount roots and children. Windows paths are
- * case-insensitive; POSIX paths are case-sensitive in principle, but the
- * mount roots and segments this service compares are ASCII scheme/path names,
- * so an ASCII-only case fold keeps this TU portable without pulling in either
- * <strings.h> (POSIX) or <string.h> Win32 wrappers. Non-ASCII bytes compare
- * byte-for-byte, matching the previous per-platform behavior for those names. */
+/* Path containment compares mount roots and children. Windows filenames are
+ * case-insensitive; POSIX paths are compared exactly. The exact POSIX rule is
+ * fail-closed on case-insensitive macOS volumes: a case variant is denied,
+ * never treated as the same directory. It also prevents /tmp/base from
+ * accepting /tmp/BASE/secret on Linux. Keep the ASCII fold only for Windows. */
+#if ZCSR_PLATFORM_IS_WINDOWS
 static int zcsr_path_ascii_lower(unsigned char c) {
     return (c >= 'A' && c <= 'Z') ? (int)(c - 'A' + 'a') : (int)c;
 }
 
-static int zcsr_path_stricmp(const char* a, const char* b) {
+static int zcsr_path_cmp(const char* a, const char* b) {
     size_t i = 0u;
     for (;;) {
         int ca = zcsr_path_ascii_lower((unsigned char)a[i]);
@@ -38,7 +39,7 @@ static int zcsr_path_stricmp(const char* a, const char* b) {
     return 0;
 }
 
-static int zcsr_path_strnicmp(const char* a, const char* b, size_t n) {
+static int zcsr_path_ncmp(const char* a, const char* b, size_t n) {
     size_t i = 0u;
     while (i < n) {
         int ca = zcsr_path_ascii_lower((unsigned char)a[i]);
@@ -49,6 +50,15 @@ static int zcsr_path_strnicmp(const char* a, const char* b, size_t n) {
     }
     return 0;
 }
+#else
+static int zcsr_path_cmp(const char* a, const char* b) {
+    return strcmp(a, b);
+}
+
+static int zcsr_path_ncmp(const char* a, const char* b, size_t n) {
+    return strncmp(a, b, n);
+}
+#endif
 
 #define ZCSR_MAX_MOUNTS 16
 #define ZCSR_MAX_URI_LEN 512
@@ -169,11 +179,11 @@ static bool normalize_path(char* path, size_t cap) {
 }
 
 /* 词法 containment：child（已规范化）必须等于 mount 根 root，或以 "root/" 开头。
- * Windows 路径比较大小写不敏感；POSIX 保持大小写敏感。盘根（如 "C:"）与
- * POSIX 根 "/" 走同一套“相等或根前缀 + 分隔符”规则，不会退化成永远通过或
- * 永远失败。前缀比较必须落在段边界上："/roo" 不能命中 "/root"；root 自身已带
- * 尾部分隔符时，边界由 root 提供。POSIX 根 "/" 特判：任意绝对路径（以 '/'
- * 开头）都在其下。注意：这只是词法边界，symlink/junction 逃逸不在本函数覆盖范围内。 */
+ * 比较精度跟随宿主文件系统：Windows 大小写不敏感，POSIX 大小写敏感。盘根
+ * （如 "C:"）与 POSIX 根 "/" 走同一套“相等或根前缀 + 分隔符”规则，不会退化成
+ * 永远通过或永远失败。前缀比较必须落在段边界上："/roo" 不能命中 "/root"；root
+ * 自身已带尾部分隔符时，边界由 root 提供。POSIX 根 "/" 特判：任意绝对路径（以
+ * '/' 开头）都在其下。注意：这只是词法边界，symlink/junction 逃逸不在本函数覆盖范围内。 */
 static bool path_within_root(const char* root, const char* child) {
     size_t rl, cl;
     if (!root || !child) return false;
@@ -186,10 +196,10 @@ static bool path_within_root(const char* root, const char* child) {
         return child[0] == '/';
     }
 
-    if (cl == rl) return zcsr_path_stricmp(root, child) == 0;
+    if (cl == rl) return zcsr_path_cmp(root, child) == 0;
     if (cl < rl) return false;
 
-    if (zcsr_path_strnicmp(root, child, rl) != 0) return false;
+    if (zcsr_path_ncmp(root, child, rl) != 0) return false;
     /* Segment boundary: either root already ends with a separator, or the
      * next child character is one. This rejects "/roo" matching "/root". */
     if (root[rl - 1u] == '/') return true;
