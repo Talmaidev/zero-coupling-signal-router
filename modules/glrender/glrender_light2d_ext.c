@@ -316,7 +316,7 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "uniform vec2 u_viewpos;\n"
         "uniform vec2 u_shadowres;\n"  /* mask size, for the bias tap step */
         "uniform int u_ray_shadows;\n" /* 1: per-pixel ray test vs u_Boxes */
-        "uniform vec4 u_Boxes[16];\n"  /* 2 per box: (minx,miny,maxx,maxy),(H,0,0,0) */
+        "uniform vec4 u_Boxes[128];\n"  /* 2 per box, up to 64 occluders */
         "uniform int u_BoxCount;\n"
         "uniform sampler2D u_Position; /* unit 5, world 3D, air = far */\n"
         "uniform sampler2D u_Normal;  /* unit 6, G-buffer */\n"
@@ -328,7 +328,7 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "bool zcsr_ray_blocked(vec3 P){\n"
         "  vec3 L = vec3(u_light, u_light_z);\n"
         "  vec3 d = P - L;\n"
-        "  for (int i = 0; i < 8; ++i) {\n"
+        "  for (int i = 0; i < 64; ++i) {\n"
         "    if (i >= u_BoxCount) break;\n"
         "    vec4 b = u_Boxes[i * 2];\n"
         "    float hgt = u_Boxes[i * 2 + 1].x;\n"

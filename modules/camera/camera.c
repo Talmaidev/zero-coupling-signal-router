@@ -1,5 +1,7 @@
-/* modules/camera/camera.c — 2D orthographic camera, pure float math.
- * Zero heap, no GL, no platform calls: a plain coordinate-space helper. */
+/* modules/camera/camera.c — 2D/2.5D camera, pure float math.
+ * Two explicit formula cases: 2D similarity (height_shear = 0) and 2.5D
+ * affine height-shear (height_shear != 0). Zero heap, no GL, no platform
+ * calls: a plain coordinate-space helper. */
 #include "zcsr/camera.h"
 
 #include <stddef.h> /* NULL */
