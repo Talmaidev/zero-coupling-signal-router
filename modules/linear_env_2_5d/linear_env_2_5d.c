@@ -189,7 +189,6 @@ static void env25_light(const zcsr_linear_env* env,
     dz = query->position.z - surface->z;
     r = sqrtf(dx * dx + dy * dy + dz * dz);
     if (r <= 1e-6f || r >= query->radius) return;
-    inv_r = 1.0f / r;
     len = sqrtf(normal->x * normal->x + normal->y * normal->y +
                 normal->z * normal->z);
     if (len <= 1e-6f) return;
