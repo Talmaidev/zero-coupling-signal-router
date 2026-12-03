@@ -450,4 +450,4 @@ bool zcsr_log_os_file_remove(const char* path)
     return unlink(path) == 0;
 }
 
-#endif /* _WIN32 */
+#endif /* ZCSR_PLATFORM_IS_WINDOWS */

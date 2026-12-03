@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
 #include <string.h>
 #include <time.h>
 
@@ -13,8 +14,6 @@ _Static_assert(sizeof(pthread_mutex_t) <= sizeof(zcsr_mutex),
                "zcsr_mutex storage is too small for pthread_mutex_t");
 _Static_assert(sizeof(pthread_cond_t) <= sizeof(zcsr_cond),
                "zcsr_cond storage is too small for pthread_cond_t");
-_Static_assert(sizeof(pthread_once_t) <= sizeof(zcsr_once_state),
-               "zcsr_once_state storage is too small for pthread_once_t");
 _Static_assert(sizeof(pthread_t) <= sizeof(uintptr_t),
                "zcsr_thread storage cannot hold a pthread_t");
 
@@ -101,6 +100,14 @@ bool zcsr_cond_timedwait(zcsr_cond* cond,
     rc = pthread_cond_timedwait((pthread_cond_t*)(void*)cond->opaque,
                                 (pthread_mutex_t*)(void*)mutex->opaque,
                                 &deadline);
+    while (rc == EINTR) {
+        /* A signal interrupted the wait before the absolute deadline. Re-enter
+         * the same timed wait; pthread_cond_timedwait checks the deadline
+         * against the current clock, so no timeout extension is introduced. */
+        rc = pthread_cond_timedwait((pthread_cond_t*)(void*)cond->opaque,
+                                    (pthread_mutex_t*)(void*)mutex->opaque,
+                                    &deadline);
+    }
     return rc == 0;
 }
 
@@ -121,6 +128,10 @@ static void* posix_thread_trampoline(void* arg)
     void* user = thread->arg;
     posix_self_store(&thread->opaque[2], pthread_self());
     fn(user);
+    /* The worker may exit before the owner joins. Clear the recorded id here
+     * so a recycled pthread_t cannot make zcsr_thread_is_current() report the
+     * owner as the worker and turn join into a no-op. */
+    posix_self_clear(&thread->opaque[2]);
     return NULL;
 }
 
@@ -159,7 +170,11 @@ void zcsr_thread_join(zcsr_thread* thread)
         return;
     }
     memcpy(&handle, thread->opaque, sizeof(handle));
-    pthread_join(handle, NULL);
+    if (pthread_join(handle, NULL) != 0) {
+        /* Do not discard a joinable handle on EDEADLK/ESRCH. The public API is
+         * void, so the caller keeps the object and can diagnose the failure. */
+        return;
+    }
     thread->opaque[0] = 0;
     thread->opaque[1] = 0;
     posix_self_clear(&thread->opaque[2]);
@@ -176,23 +191,26 @@ bool zcsr_thread_is_current(const zcsr_thread* thread)
                          pthread_self()) != 0;
 }
 
-static _Thread_local void (*posix_once_fn)(void);
-
-static void posix_once_trampoline(void)
-{
-    void (*fn)(void) = posix_once_fn;
-    if (fn != NULL) {
-        fn();
-    }
-}
-
+/* The public object is zero-initializable. pthread_once_t is not: Darwin's
+ * PTHREAD_ONCE_INIT carries a non-zero signature, so a zeroed pthread_once_t
+ * is not a valid once control block. This POSIX implementation therefore owns
+ * the state itself: 0 = uninitialized, 1 = running, 2 = complete. */
 void zcsr_once(zcsr_once_state* once, void (*fn)(void))
 {
+    uintptr_t expected = 0;
+
     if (once == NULL || fn == NULL) {
         return;
     }
-    posix_once_fn = fn;
-    pthread_once((pthread_once_t*)(void*)once->opaque, posix_once_trampoline);
+    if (__atomic_compare_exchange_n(&once->opaque[0], &expected, 1, false,
+                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        fn();
+        __atomic_store_n(&once->opaque[0], 2, __ATOMIC_RELEASE);
+        return;
+    }
+    while (__atomic_load_n(&once->opaque[0], __ATOMIC_ACQUIRE) != 2) {
+        sched_yield();
+    }
 }
 
 void zcsr_thread_sleep_ms(uint32_t ms)
