@@ -757,6 +757,19 @@ else()
       ${CMAKE_CURRENT_SOURCE_DIR}/modules/inputext/inputext_android.c
       PROPERTIES HEADER_FILE_ONLY TRUE)
 endif()
+zcsr_module(linear_env_common) # shared linear env types, matrices, PCF, compose
+if(UNIX AND NOT APPLE)
+  target_link_libraries(zcsr_linear_env_common PUBLIC m)
+endif()
+zcsr_module(linear_env_2d)
+target_link_libraries(zcsr_linear_env_2d PUBLIC zcsr_linear_env_common)
+zcsr_module(linear_env_2_5d)
+target_link_libraries(zcsr_linear_env_2_5d PUBLIC zcsr_linear_env_common)
+zcsr_module(linear_env_3d_ortho)
+target_link_libraries(zcsr_linear_env_3d_ortho PUBLIC zcsr_linear_env_common)
+zcsr_module(linear_env_3d_perspective)
+target_link_libraries(zcsr_linear_env_3d_perspective PUBLIC zcsr_linear_env_common)
+
 zcsr_module(light2d_environment) # pure environment/sun/ambient contract (no GL calls)
 if(UNIX AND NOT APPLE)
   # sqrtf in sun normalization/shadow length; MSVC links it via the CRT.
