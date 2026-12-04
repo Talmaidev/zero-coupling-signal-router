@@ -68,6 +68,11 @@ static const char* zcsr_gl_3d_main_fs =
     "uniform vec3 u_ambient;\n"
     "uniform vec3 u_albedo;\n"
     "uniform vec3 u_tint;\n"
+    "uniform vec3 u_camera_pos;\n"
+    "uniform int u_pbr;\n"
+    "uniform float u_metallic;\n"
+    "uniform float u_roughness;\n"
+    "uniform float u_opacity;\n"
     "uniform float u_exposure;\n"
     "uniform float u_grade_amount;\n"
     "uniform vec3 u_grade_color;\n"
@@ -108,7 +113,15 @@ static const char* zcsr_gl_3d_main_fs =
     "  vec3 base = u_albedo * u_tint;\n"
     "  if (u_has_tex != 0) base *= texture(u_tex, v_uv).rgb;\n"
     "  base = mix(base, u_grade_color, clamp(u_grade_amount, 0.0, 1.0));\n"
-    "  vec3 lit = u_ambient;\n"
+    "  vec3 V = normalize(u_camera_pos - v_world);\n"
+    "  float NdotV = max(dot(n, V), 0.001);\n"
+    "  float metallic = clamp(u_metallic, 0.0, 1.0);\n"
+    "  float roughness = clamp(u_roughness, 0.04, 1.0);\n"
+    "  float a = roughness * roughness;\n"
+    "  float a2 = max(a * a, 0.002);\n"
+    "  vec3 F0 = mix(vec3(0.04), base, metallic);\n"
+    "  vec3 light_sum = vec3(0.0);\n"
+    "  vec3 pbr_sum = vec3(0.0);\n"
     "  for (int i = 0; i < 8; ++i) {\n"
     "    if (i >= u_light_count) break;\n"
     "    int kind = int(u_light_dir[i].w + 0.5);\n"
@@ -136,10 +149,28 @@ static const char* zcsr_gl_3d_main_fs =
     "    }\n"
     "    float ndl = max(dot(n, lvec), 0.0);\n"
     "    float shadow = (u_shadows != 0 && kind == 0) ? shadow_factor(v_world) : 1.0;\n"
-    "    lit += lcol * (ndl * atten * spot * shadow);\n"
+    "    light_sum += lcol * (ndl * atten * spot * shadow);\n"
+    "    if (u_pbr != 0 && ndl > 0.0) {\n"
+    "      vec3 H = normalize(lvec + V);\n"
+    "      float NdotH = max(dot(n, H), 0.0);\n"
+    "      float VdotH = max(dot(V, H), 0.0);\n"
+    "      float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;\n"
+    "      float D = a2 / (3.14159265 * denom * denom);\n"
+    "      float k = (roughness + 1.0) * (roughness + 1.0) / 8.0;\n"
+    "      float G = (ndl / (ndl * (1.0 - k) + k)) *\n"
+    "                (NdotV / (NdotV * (1.0 - k) + k));\n"
+    "      vec3 F = F0 + (vec3(1.0) - F0) * pow(1.0 - VdotH, 5.0);\n"
+    "      vec3 spec = (D * G * F) / max(4.0 * ndl * NdotV, 0.001);\n"
+    "      vec3 diffuse = base * (1.0 - metallic) / 3.14159265;\n"
+    "      pbr_sum += (diffuse + spec) * lcol * (ndl * atten * spot * shadow);\n"
+    "    }\n"
     "  }\n"
-    "  lit *= base * max(u_exposure, 0.0);\n"
-    "  o_color = vec4(max(lit, vec3(0.0)), 1.0);\n"
+    "  vec3 lit = base * (u_ambient + light_sum);\n"
+    "  if (u_pbr != 0) {\n"
+    "    lit = base * (1.0 - metallic) * u_ambient + pbr_sum;\n"
+    "  }\n"
+    "  lit *= max(u_exposure, 0.0);\n"
+    "  o_color = vec4(max(lit, vec3(0.0)), clamp(u_opacity, 0.0, 1.0));\n"
     "}\n";
 
 static const char* zcsr_gl_3d_shadow_vs =
@@ -293,6 +324,11 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     r->g3d_loc_light_dir = glGetUniformLocation(r->g3d_prog, "u_light_dir[0]");
     r->g3d_loc_light_color = glGetUniformLocation(r->g3d_prog, "u_light_color[0]");
     r->g3d_loc_light_params = glGetUniformLocation(r->g3d_prog, "u_light_params[0]");
+    r->g3d_loc_camera_pos = glGetUniformLocation(r->g3d_prog, "u_camera_pos");
+    r->g3d_loc_pbr = glGetUniformLocation(r->g3d_prog, "u_pbr");
+    r->g3d_loc_metallic = glGetUniformLocation(r->g3d_prog, "u_metallic");
+    r->g3d_loc_roughness = glGetUniformLocation(r->g3d_prog, "u_roughness");
+    r->g3d_loc_opacity = glGetUniformLocation(r->g3d_prog, "u_opacity");
     r->g3d_shadow_loc_light_mvp =
         glGetUniformLocation(r->g3d_shadow_prog, "u_light_mvp");
     if (r->g3d_loc_mvp < 0 || r->g3d_loc_model < 0 ||
@@ -305,6 +341,9 @@ bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
         r->g3d_loc_grade_color < 0 || r->g3d_loc_light_count < 0 ||
         r->g3d_loc_light_pos < 0 || r->g3d_loc_light_dir < 0 ||
         r->g3d_loc_light_color < 0 || r->g3d_loc_light_params < 0 ||
+        r->g3d_loc_camera_pos < 0 || r->g3d_loc_pbr < 0 ||
+        r->g3d_loc_metallic < 0 || r->g3d_loc_roughness < 0 ||
+        r->g3d_loc_opacity < 0 ||
         r->g3d_shadow_loc_light_mvp < 0) {
         ZCSR_LOG_ERROR("glrender", "3D init: one or more uniforms were optimized out");
         glDeleteProgram(r->g3d_prog);
@@ -349,6 +388,13 @@ void zcsr_gl_3d_mat4_identity(float out[16]) {
     out[5] = 1.0f;
     out[10] = 1.0f;
     out[15] = 1.0f;
+}
+
+/* Camera eye from a column-major world->view matrix: eye = -R^T * t. */
+static void zcsr_gl_3d_view_eye(const float view[16], float out[3]) {
+    out[0] = -(view[0] * view[12] + view[1] * view[13] + view[2] * view[14]);
+    out[1] = -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]);
+    out[2] = -(view[8] * view[12] + view[9] * view[13] + view[10] * view[14]);
 }
 
 void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16]) {
@@ -462,6 +508,8 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     float bounds_max[3];
     if (r == NULL || desc == NULL || desc->vertices == NULL ||
         desc->vertex_count == 0u) return 0;
+    if (!isfinite(desc->metallic) || !isfinite(desc->roughness) ||
+        !isfinite(desc->opacity)) return 0;
     if (desc->indices != NULL) {
         if (desc->index_count == 0u || (desc->index_count % 3u) != 0u) return 0;
     } else if (desc->index_count != 0u) {
@@ -561,6 +609,15 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     r->g3d_meshes[i].base_color[0] = desc->base_color[0];
     r->g3d_meshes[i].base_color[1] = desc->base_color[1];
     r->g3d_meshes[i].base_color[2] = desc->base_color[2];
+    r->g3d_meshes[i].pbr = desc->pbr;
+    r->g3d_meshes[i].metallic = desc->metallic;
+    r->g3d_meshes[i].roughness = desc->roughness;
+    r->g3d_meshes[i].opacity = desc->opacity > 0.0f ? desc->opacity : 1.0f;
+    if (r->g3d_meshes[i].opacity > 1.0f) r->g3d_meshes[i].opacity = 1.0f;
+    if (r->g3d_meshes[i].roughness <= 0.0f) r->g3d_meshes[i].roughness = 0.5f;
+    if (r->g3d_meshes[i].metallic < 0.0f) r->g3d_meshes[i].metallic = 0.0f;
+    if (r->g3d_meshes[i].metallic > 1.0f) r->g3d_meshes[i].metallic = 1.0f;
+    if (r->g3d_meshes[i].roughness > 1.0f) r->g3d_meshes[i].roughness = 1.0f;
     r->g3d_meshes[i].bounds_min[0] = bounds_min[0];
     r->g3d_meshes[i].bounds_min[1] = bounds_min[1];
     r->g3d_meshes[i].bounds_min[2] = bounds_min[2];
@@ -648,6 +705,7 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     float exposure;
     float grade_amount;
     float grade_color[3];
+    float eye[3];
     if (r == NULL || frame == NULL) return false;
     if (r->target != 0) {
         ZCSR_LOG_ERROR("glrender", "3D begin: only the linear frame target is supported");
@@ -657,6 +715,7 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     if (!zcsr_gl_3d_init(r)) return false;
 
     zcsr_gl_3d_mat4_multiply(r->g3d_view_proj, frame->projection, frame->view);
+    zcsr_gl_3d_view_eye(frame->view, eye);
     memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
     light_count = zcsr_gl_3d_prepare_lights(frame, light_pos, light_dir,
                                             light_color, light_params);
@@ -708,6 +767,7 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     glUniform1f(r->g3d_loc_grade_amount, grade_amount);
     glUniform3f(r->g3d_loc_grade_color, grade_color[0], grade_color[1],
                 grade_color[2]);
+    glUniform3f(r->g3d_loc_camera_pos, eye[0], eye[1], eye[2]);
     glUniform1i(r->g3d_loc_light_count, (GLint)light_count);
     glUniform4fv(r->g3d_loc_light_pos, ZCSR_GL_3D_MAX_LIGHTS, light_pos);
     glUniform4fv(r->g3d_loc_light_dir, ZCSR_GL_3D_MAX_LIGHTS, light_dir);
@@ -773,11 +833,13 @@ void zcsr_gl_3d_end_shadow(zcsr_gl_renderer* r) {
     zcsr_gl_state_cache_invalidate(r);
 }
 
-void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
-                                 const float model[16], const float tint[3]) {
+void zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+                                   const float model[16], const float tint[3],
+                                   float opacity) {
     zcsr_gl_3d_mesh_slot* s;
     float mvp[16];
     float tint_value[3];
+    float material_opacity;
     zcsr_gl_tex_entry* tex_entry;
     unsigned int tex_id;
     if (r == NULL || mesh == 0u || mesh > ZCSR_GL_3D_MAX_MESHES ||
@@ -785,6 +847,10 @@ void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
     if (!r->g3d_active && !r->g3d_shadow_active) return;
     s = &r->g3d_meshes[mesh - 1u];
     if (!s->in_use) return;
+    material_opacity = isfinite(opacity) && opacity > 0.0f ? opacity : 1.0f;
+    if (material_opacity > 1.0f) material_opacity = 1.0f;
+    material_opacity *= s->opacity;
+    if (material_opacity > 1.0f) material_opacity = 1.0f;
     if (tint == NULL || !isfinite(tint[0]) || !isfinite(tint[1]) ||
         !isfinite(tint[2])) {
         tint_value[0] = 1.0f;
@@ -806,6 +872,10 @@ void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
         glUniform3f(r->g3d_loc_albedo, s->base_color[0], s->base_color[1],
                     s->base_color[2]);
         glUniform3f(r->g3d_loc_tint, tint_value[0], tint_value[1], tint_value[2]);
+        glUniform1i(r->g3d_loc_pbr, s->pbr ? 1 : 0);
+        glUniform1f(r->g3d_loc_metallic, s->metallic);
+        glUniform1f(r->g3d_loc_roughness, s->roughness);
+        glUniform1f(r->g3d_loc_opacity, material_opacity);
         tex_entry = s->texture != 0u ? zcsr_gl_find_tex(r, s->texture) : NULL;
         tex_id = tex_entry != NULL ? tex_entry->id : r->white_tex;
         glUniform1i(r->g3d_loc_has_tex, tex_entry != NULL ? 1 : 0);
@@ -818,6 +888,11 @@ void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)s->vertex_count);
     }
     glBindVertexArray(0);
+}
+
+void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+                                 const float model[16], const float tint[3]) {
+    zcsr_gl_3d_draw_mesh_material(r, mesh, model, tint, 1.0f);
 }
 
 void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
