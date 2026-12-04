@@ -481,13 +481,15 @@ S = ? + ? + \operatorname{func}()
 GPU 侧的 3D 线性管线已经落到 `include/zcsr/gl_render3d.h`：统一的 RGBA16F
 线性帧带有深度附件，主 pass 走正交/透视 MVP，shadow pass 写方向光深度纹理；
 frame 有有界的 directional/point/spot 灯列表、线性 exposure 和 palette grade。
-`gl_render3d_scene` 在同一帧上做实例、逐实例 tint 和 AABB 剔除。3D 材质的
-DISPLAY/SRGB 纹理由采样器解码，LINEAR 纹理直通；base color/tint/light/ambient/
-clear/grade/exposure 都按线性输入。`zcsr_linear_env_3d_ortho/perspective` 仍是
-纯 C 公式契约和 CPU oracle；当前没有 `zcsr_linear_env_set` 的 3D 运行时绑定，
-调用方用 frame 的灯列表/grade 选择 3D 环境。glTF/asset/skinning/透明排序/PBR
-仍未落地，因此不能写成“四个环境都已 GPU 完成”，只能写成“3D 线性管线已落地，
-资产和高级 3D 特性仍 TARGET”。
+`gl_render3d_scene` 在同一帧上做实例、逐实例 tint、opacity/透明排序、最多
+3 级距离 LOD 和 AABB 剔除；mesh 可选 metallic-roughness 直接光 PBR-lite，
+默认仍走 legacy Lambert。3D 材质的 DISPLAY/SRGB 纹理由采样器解码，LINEAR
+纹理直通；base color/tint/light/ambient/clear/grade/exposure 都按线性输入。
+`zcsr_linear_env_3d_ortho/perspective` 仍是纯 C 公式契约和 CPU oracle；当前
+没有 `zcsr_linear_env_set` 的 3D 运行时绑定，调用方用 frame 的灯列表/grade
+选择 3D 环境。glTF/asset/skinning/完整 PBR/IBL/后处理/GPU instancing 仍未落地，
+因此不能写成“四个环境都已 GPU 完成”，只能写成“3D 线性管线已落地，资产和
+高级 3D 特性仍 TARGET”。
 
 ## 9. Joy 严格模式：借纪律，不借具体代数
 

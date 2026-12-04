@@ -38,7 +38,7 @@ ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头�
 | 3D orthographic | `zcsr_scene_camera` | path A projected quad；path B 转 Light2D shear shader（yaw=0/roll=0，depth 近似）；scene path 无专用 3D shader | camera math + `scene_render` projected-quad path + editor authoring；另有独立 `gl_render3d` Tier 0 depth-correct baseline |
 | perspective | `zcsr_camera3d` | scene path 无 shader；CPU point/billboard 生成 path A quad | CPU point/billboard only；另有独立 `gl_render3d` perspective MVP + shadow baseline，不是把 `zcsr_scene` 改成 3D scene |
 
-表格描述的是 `zcsr_scene` 的 projected-quad 路径；它不是 3D model scene 的替代品。独立 3D 线性管线的契约是 `include/zcsr/gl_render3d.h`：depth frame、ortho/perspective MVP、方向光 shadow map、immutable mesh slots、线性 RGB 的 directional/point/spot 光列表、线性 exposure 和 palette grade；固定容量场景实例、逐实例线性 tint、主 pass/shadow pass 的 AABB 剔除在 `include/zcsr/gl_render3d_scene.h`。sRGB/DISPLAY 3D 纹理由采样器解码，LINEAR 3D 纹理直通；3D 最终只经统一帧编码一次。glTF import、asset cache、skinned mesh、透明排序、PBR 和 asset streaming 仍不在该 API 内。
+表格描述的是 `zcsr_scene` 的 projected-quad 路径；它不是 3D model scene 的替代品。独立 3D 线性管线的契约是 `include/zcsr/gl_render3d.h`：depth frame、ortho/perspective MVP、方向光 shadow map、immutable mesh slots、线性 RGB 的 directional/point/spot 光列表、线性 exposure 和 palette grade；mesh 可选 metallic-roughness 直接光 PBR-lite，instance 可选 opacity/透明排序和最多 3 级距离 LOD。固定容量场景实例、逐实例线性 tint、主 pass/shadow pass 的 AABB 剔除在 `include/zcsr/gl_render3d_scene.h`。sRGB/DISPLAY 3D 纹理由采样器解码，LINEAR 3D 纹理直通；3D 最终只经统一帧编码一次。glTF import、asset cache、skinned mesh、完整 PBR/IBL、后处理和 asset streaming 仍不在该 API 内。
 
 2D 与 2.5D 共用 `zcsr_camera` 的 CPU 数学，不共用 GPU carrier；同一模块不等于同一条 render path。
 

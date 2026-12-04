@@ -76,7 +76,7 @@ selection.
 | layer | current | P0 target |
 |---|---|---|
 | 2D / 2.5D | shipped GL 3.3 Core path; Light2D forward/deferred | keep the shipped path; no backend rewrite |
-| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, and AABB culling (`zcsr/gl_render3d_scene.h`); glTF loading and asset integration are next | keep the pipeline; add glTF + asset cache, then measure before a native backend |
+| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, ortho/persp MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`); glTF loading and asset integration are next | keep the pipeline; add glTF + asset cache, then measure before a native backend |
 | native backends | not implemented; DEFERRED until a product/customer demand exists | adapter slots: D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | not implemented | GNM/GNMX, D3D12, NVN only after platform access |
 | Web | not implemented | DEFERRED; WebGL2/WebGPU is a separate track, not in the 2026 matrix |
@@ -88,16 +88,20 @@ GPU slots, the frame owns a depth renderbuffer, the shadow pass owns a depth
 texture, and both passes write the existing RGBA16F linear frame before
 `zcsr_gl_present` applies the color pipeline once. `gl_render3d_scene.h` adds a
 caller-owned, fixed-capacity instance list over the same draws: per-instance
-column-major model, linear RGB tint, cast-shadow flag, and CPU clip-space AABB
-culling for the main and shadow passes. The 3D material path decodes
-DISPLAY/SRGB textures in the sampler and leaves LINEAR textures untouched;
-base color, tint, lights, ambient, clear color, grade, and exposure are linear
-inputs. The frame exposes a bounded directional/point/spot light list and a
-linear palette grade. The one shadow map is directional; point and spot lights
-are unshadowed in Tier 0. The pipeline is not a claim of AAA 3D: it does not add
-open-world streaming, ray tracing, mesh shaders, transparency sorting, PBR, or a
-high-end post stack. glTF import, skinned meshes, and asset streaming are not
-part of this API yet.
+column-major model, linear RGB tint, cast-shadow flag, opacity/blend intent, up
+to three distance LOD meshes, and CPU clip-space AABB culling for the main and
+shadow passes. The 3D material path decodes DISPLAY/SRGB textures in the
+sampler and leaves LINEAR textures untouched; base color, tint, lights, ambient,
+clear color, grade, and exposure are linear inputs. The frame exposes a bounded
+directional/point/spot light list and a linear palette grade. Meshes may opt
+into a metallic-roughness direct-light PBR-lite path; the default remains the
+legacy Lambert path. Transparent instances are blended after opaque instances
+and sorted back-to-front by view depth; this is per-instance sorting, not
+per-triangle order-independent transparency. The one shadow map is directional;
+point and spot lights are unshadowed in Tier 0. The pipeline is not a claim of
+AAA 3D: it does not add open-world streaming, ray tracing, mesh shaders, full
+PBR/IBL, GPU instancing, or a high-end post stack. glTF import, skinned meshes,
+and asset streaming are not part of this API yet.
 
 ### Backend matrix and selection
 
@@ -183,7 +187,7 @@ documents look like they disagree, the axis each owns decides, not the wording.
 |---|---|---|
 | `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
 | `docs/CAMERA_ARCHITECTURE.md` | camera/projection ownership map, four formula families, 2.5D bridge, capacity vs projection, Joy comparison | CURRENT |
-| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D GPU Light2D binding exists, GL 3D linear pipeline exists (depth/shadow/lights/exposure/grade), 3D asset/glTF integration is TARGET |
+| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D GPU Light2D binding exists, GL 3D linear pipeline exists (depth/shadow/lights/exposure/grade/PBR-lite/transparency/LOD), 3D asset/glTF integration is TARGET |
 | `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2D/2.5D projection formula lives: single `.proj` source, restricted grammar, C/GLSL codegen, consumers and build gate | CURRENT; codegen runs at configure and feeds `camera.c` + `glrender_l2d_geo.c` + `integration/testmain.c` |
 | `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
 | `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |

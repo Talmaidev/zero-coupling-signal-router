@@ -156,13 +156,21 @@ working frame and final `Q`:
 - Exposure is a positive linear multiplier before the single encode. Palette
   grade mixes linear albedo/tint with a linear grade color; it is not a
   per-object gamma branch.
+- The optional PBR-lite path is metallic-roughness direct-light only: base
+  color is linear, F0 uses a linear dielectric constant, and ambient remains a
+  linear diffuse term. There is no IBL, no environment map, and no per-pixel
+  texture set for metallic/roughness in Tier 0.
+- Transparent instances blend after opaque instances and are sorted
+  back-to-front by view-space instance depth. This is per-instance sorting,
+  not per-triangle order-independent transparency.
 - `zcsr_linear_env_3d_ortho/perspective` remain the pure C formula contract and
   CPU oracle. The GL frame selects the 3D behavior through its light kinds and
   grade values; there is no 2D/3D cross-assembly.
 
 Acceptance for this addendum is in `glrender3d_test`: sRGB/linear 3D texture
 roundtrip, exposure, per-instance tint, palette grade, point/spot contribution,
-directional shadow, depth, and scene culling.
+directional shadow, depth, scene culling, PBR-lite shading, transparent blend,
+and distance LOD selection.
 
 ## 8. 验收
 

@@ -103,6 +103,12 @@ spot lights are unshadowed. The pixel gate covers sRGB/linear 3D texture
 roundtrip, exposure, tint, grade, point/spot contribution, directional shadow,
 and scene culling.
 
-glTF/asset import, skinning, transparency sorting, PBR, and post-processing are
-asset or feature layers, not prerequisites for the linear color pipeline, and
-remain TARGET. They must not be reported as part of "3D linear pipeline done".
+Tier 0 also includes an optional metallic-roughness direct-light PBR-lite
+material, per-instance opacity with a back-to-front transparent pass, and up to
+three distance LOD meshes per instance. These are bounded Tier 0 features, not
+full PBR/IBL, per-triangle order-independent transparency, or screen-size LOD.
+
+glTF/asset import, skinning, full PBR/IBL, post-processing, and GPU instancing
+are asset or feature layers, not prerequisites for the linear color pipeline,
+and remain TARGET. They must not be reported as part of "3D linear pipeline
+done".

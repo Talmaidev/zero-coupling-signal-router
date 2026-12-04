@@ -154,6 +154,10 @@ typedef struct {
     float base_color[3];
     float bounds_min[3];
     float bounds_max[3];
+    bool pbr;
+    float metallic;
+    float roughness;
+    float opacity;
     bool in_use;
 } zcsr_gl_3d_mesh_slot;
 
@@ -298,6 +302,11 @@ struct zcsr_gl_renderer {
     int g3d_loc_light_dir;
     int g3d_loc_light_color;
     int g3d_loc_light_params;
+    int g3d_loc_camera_pos;
+    int g3d_loc_pbr;
+    int g3d_loc_metallic;
+    int g3d_loc_roughness;
+    int g3d_loc_opacity;
     int g3d_shadow_loc_light_mvp;
     unsigned int g3d_shadow_fbo;
     unsigned int g3d_shadow_tex;

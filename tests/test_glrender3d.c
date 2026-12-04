@@ -213,6 +213,17 @@ static bool render_mesh_center(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
     return zcsr_gl_read_rgba(renderer, pixels, pixel_bytes, out_w, out_h);
 }
 
+static bool render_scene_center(zcsr_gl_renderer* renderer,
+                                const zcsr_gl_3d_scene* scene,
+                                zcsr_gl_3d_frame* frame,
+                                unsigned char* pixels, size_t pixel_bytes,
+                                int* out_w, int* out_h) {
+    if (!zcsr_gl_3d_begin(renderer, frame)) return false;
+    zcsr_gl_3d_draw_scene(renderer, scene, frame);
+    zcsr_gl_3d_end(renderer);
+    return zcsr_gl_read_rgba(renderer, pixels, pixel_bytes, out_w, out_h);
+}
+
 static int test_render(void) {
     static unsigned char renderer_buf[16 * 1024 * 1024];
     static unsigned char pixels[W * H * 4];
@@ -534,6 +545,133 @@ static int test_render(void) {
             ++failures;
         }
         frame.grade_amount = 0.0f;
+    }
+
+    /* Metallic-roughness PBR must change direct-light shading; the legacy
+     * Lambert path must remain the default. */
+    {
+        zcsr_gl_3d_mesh_desc pbr_desc = mesh_desc;
+        zcsr_gl_3d_mesh pbr_mesh;
+        unsigned char legacy_value;
+        unsigned char pbr_value;
+        float model[16];
+        pbr_desc.pbr = true;
+        pbr_desc.metallic = 0.0f;
+        pbr_desc.roughness = 1.0f;
+        pbr_mesh = zcsr_gl_3d_mesh_create(renderer, &pbr_desc);
+        frame_ambient_only(&frame, 0.02f);
+        frame.light_count = 1u;
+        frame.lights[0].kind = ZCSR_GL_3D_LIGHT_DIRECTIONAL;
+        frame.lights[0].direction[0] = 0.0f;
+        frame.lights[0].direction[1] = 0.0f;
+        frame.lights[0].direction[2] = -1.0f;
+        frame.lights[0].color[0] = 1.0f;
+        frame.lights[0].color[1] = 1.0f;
+        frame.lights[0].color[2] = 1.0f;
+        frame.lights[0].intensity = 3.0f;
+        if (pbr_mesh == 0u ||
+            !render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: PBR baseline draw/readback failed\n");
+            ++failures;
+        } else {
+            legacy_value = pixels[center];
+            if (!render_mesh_center(renderer, pbr_mesh, &frame, model, pixels,
+                                    sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: PBR draw/readback failed\n");
+                ++failures;
+            } else {
+                pbr_value = pixels[center];
+                if (!(pbr_value < legacy_value)) {
+                    printf("FAIL: PBR diffuse path did not change shading (%u vs %u)\n",
+                           (unsigned)legacy_value, (unsigned)pbr_value);
+                    ++failures;
+                }
+            }
+        }
+        if (pbr_mesh != 0u) zcsr_gl_3d_mesh_destroy(renderer, pbr_mesh);
+        frame.light_count = 0u;
+    }
+
+    /* Sorted transparent instances must blend after opaque geometry, with
+     * depth writes disabled for the transparent pass. */
+    {
+        zcsr_gl_3d_scene transparent_scene;
+        unsigned char opaque_value;
+        unsigned char transparent_value;
+        float model[16];
+        zcsr_gl_3d_scene_init(&transparent_scene);
+        frame_ambient_only(&frame, 1.0f);
+        if (zcsr_gl_3d_scene_add_ex(&transparent_scene, mesh, identity, tint,
+                                    false, 0.5f, true) != 0 ||
+            !render_mesh_center(renderer, mesh, &frame, model, pixels,
+                                sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: transparent scene setup failed\n");
+            ++failures;
+        } else {
+            opaque_value = pixels[center];
+            if (!render_scene_center(renderer, &transparent_scene, &frame,
+                                     pixels, sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: transparent scene draw/readback failed\n");
+                ++failures;
+            } else {
+                transparent_value = pixels[center];
+                if (!(transparent_value > 0u &&
+                      transparent_value < opaque_value)) {
+                    printf("FAIL: transparent pass did not blend (%u vs %u)\n",
+                           (unsigned)opaque_value, (unsigned)transparent_value);
+                    ++failures;
+                }
+            }
+        }
+    }
+
+    /* Distance LOD must select a different mesh at a far instance position. */
+    {
+        zcsr_gl_3d_mesh_desc red_desc = mesh_desc;
+        zcsr_gl_3d_mesh red_mesh;
+        zcsr_gl_3d_mesh lod_meshes[2];
+        float lod_distances[2] = { 6.0f, 20.0f };
+        zcsr_gl_3d_scene lod_scene;
+        float model[16];
+        unsigned char near_value;
+        unsigned char far_value;
+        red_desc.base_color[0] = 1.0f;
+        red_desc.base_color[1] = 0.05f;
+        red_desc.base_color[2] = 0.05f;
+        red_mesh = zcsr_gl_3d_mesh_create(renderer, &red_desc);
+        lod_meshes[0] = mesh;
+        lod_meshes[1] = red_mesh;
+        zcsr_gl_3d_scene_init(&lod_scene);
+        frame_ambient_only(&frame, 1.0f);
+        if (red_mesh == 0u ||
+            zcsr_gl_3d_scene_add_lod(&lod_scene, mesh, identity, tint, false,
+                                     lod_meshes, lod_distances, 2u) != 0 ||
+            !render_scene_center(renderer, &lod_scene, &frame, pixels,
+                                 sizeof pixels, &out_w, &out_h)) {
+            printf("FAIL: LOD near draw/readback failed\n");
+            ++failures;
+        } else {
+            near_value = pixels[center];
+            lod_scene.instances[0].model[12] = -2.56f;
+            lod_scene.instances[0].model[13] = -1.92f;
+            lod_scene.instances[0].model[14] = -3.20f;
+            if (!render_scene_center(renderer, &lod_scene, &frame, pixels,
+                                     sizeof pixels, &out_w, &out_h)) {
+                printf("FAIL: LOD far draw/readback failed\n");
+                ++failures;
+            } else {
+                far_value = pixels[center];
+                if (!(far_value > near_value + 10u &&
+                      pixels[center] > pixels[center + 2] + 10u)) {
+                    printf("FAIL: LOD did not select the far red mesh (%u vs %u)\n",
+                           (unsigned)near_value, (unsigned)far_value);
+                    ++failures;
+                }
+            }
+        }
+        if (red_mesh != 0u) zcsr_gl_3d_mesh_destroy(renderer, red_mesh);
+        (void)model;
     }
 
     /* A point light must add a linear contribution, not just take the legacy

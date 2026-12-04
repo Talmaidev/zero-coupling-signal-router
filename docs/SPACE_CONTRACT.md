@@ -121,10 +121,11 @@ preconditions only.
 The table describes `zcsr_scene` and the `zcsr_space` registry. The separate
 `gl_render3d` Tier 0 linear pipeline consumes camera matrices and owns a depth
 frame, a directional shadow map, a bounded directional/point/spot light list,
-linear exposure/grade, and a tested sRGB/linear 3D texture gate. Its
-`gl_render3d_scene` layer adds caller-owned instances, per-instance tint, and
-AABB culling for the main and shadow passes. It does not register a space bundle
-and is not a perspective scene.
+linear exposure/grade, optional metallic-roughness PBR-lite, and a tested
+sRGB/linear 3D texture gate. Its `gl_render3d_scene` layer adds caller-owned
+instances, per-instance tint, opacity with a sorted transparent pass, up to
+three distance LOD meshes, and AABB culling for the main and shadow passes. It
+does not register a space bundle and is not a perspective scene.
 
 | space | CPU map | GPU carrier | pipeline needs declared | scene rendering |
 |---|---|---|---|---|
