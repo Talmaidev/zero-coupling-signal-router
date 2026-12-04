@@ -1,11 +1,12 @@
 #ifndef ZCSR_GL_RENDER3D_SCENE_H
 #define ZCSR_GL_RENDER3D_SCENE_H
-/* Tier 0 3D scene list for the GL/GLES baseline.
+/* Tier 0 3D scene list for the GL/GLES linear pipeline.
  *
  * This is not a second renderer: it is a fixed-capacity instance list on top of
  * zcsr_gl_3d_draw_mesh. Mesh upload, depth, shadow, and material semantics stay
  * in gl_render3d.h. The scene layer only adds model transforms, per-instance
- * tint, and clip-space AABB culling for the main and shadow passes.
+ * tint/opacity with a sorted transparent pass, distance LOD selection, and
+ * clip-space AABB culling for the main and shadow passes.
  *
  * The caller owns the scene storage. A scene is valid for one render thread;
  * mesh handles remain owned by the caller and are not destroyed with it.
@@ -28,6 +29,17 @@ typedef struct zcsr_gl_3d_scene_instance {
     float tint[3];    /* linear RGB multiplied with the mesh base color */
     bool cast_shadow;
     bool visible;
+    /* Transparent instance. opacity is multiplied by the mesh opacity;
+     * alpha_blend=true or a resulting opacity below 1 routes the instance to
+     * the sorted back-to-front pass. */
+    bool alpha_blend;
+    float opacity;    /* 0..1; <= 0 means 1.0 */
+    /* Optional distance LOD. lod_mesh[0] is the nearest level; each entry is
+     * used while distance <= lod_distance[i]. A zero mesh falls back to the
+     * base mesh. lod_count==0 keeps the base mesh. */
+    uint32_t lod_count;
+    zcsr_gl_3d_mesh lod_mesh[ZCSR_GL_3D_MAX_LOD];
+    float lod_distance[ZCSR_GL_3D_MAX_LOD];
 } zcsr_gl_3d_scene_instance;
 
 typedef struct zcsr_gl_3d_scene {
@@ -43,6 +55,19 @@ void zcsr_gl_3d_scene_init(zcsr_gl_3d_scene* scene);
 int zcsr_gl_3d_scene_add(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
                          const float model[16], const float tint[3],
                          bool cast_shadow);
+
+/* Add an instance with explicit opacity and blend intent. */
+int zcsr_gl_3d_scene_add_ex(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
+                            const float model[16], const float tint[3],
+                            bool cast_shadow, float opacity, bool alpha_blend);
+
+/* Add an instance with up to three distance LOD meshes. `lod_count` is clamped
+ * to 3; distances must be positive and non-decreasing. The base mesh is used
+ * when no LOD level matches. */
+int zcsr_gl_3d_scene_add_lod(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
+                             const float model[16], const float tint[3],
+                             bool cast_shadow, const zcsr_gl_3d_mesh* lod_meshes,
+                             const float* lod_distances, uint32_t lod_count);
 
 /* Draw visible instances into the active main pass. The frame supplies the
  * view-projection used for culling. Returns the number of instances sent. */

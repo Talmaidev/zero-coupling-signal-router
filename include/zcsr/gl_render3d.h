@@ -4,11 +4,11 @@
  *
  * This is the Tier 0 3D path: one depth-correct forward renderer with a
  * directional shadow map, instanced mesh upload, a small explicit light list,
- * linear exposure/grade, and a linear-frame output. It is deliberately small.
- * Native explicit backends (D3D12/VK/Metal) are separate adapter slots and are
- * not implemented here. glTF import and asset streaming are a later asset-layer
- * step; this header accepts only immutable mesh data the caller has already
- * decoded.
+ * optional metallic-roughness PBR-lite, linear exposure/grade, and a
+ * linear-frame output. It is deliberately small. Native explicit backends
+ * (D3D12/VK/Metal) are separate adapter slots and are not implemented here.
+ * glTF import and asset streaming are a later asset-layer step; this header
+ * accepts only immutable mesh data the caller has already decoded.
  *
  * Contract:
  *   - a mesh is immutable GPU data; create/destroy on the render thread;
@@ -29,6 +29,7 @@ extern "C" {
 typedef uint32_t zcsr_gl_3d_mesh; /* 0 = invalid; slot handle */
 
 #define ZCSR_GL_3D_MAX_LIGHTS 8
+#define ZCSR_GL_3D_MAX_LOD 3
 
 typedef enum zcsr_gl_3d_light_kind {
     ZCSR_GL_3D_LIGHT_DIRECTIONAL = 0,
@@ -64,6 +65,12 @@ typedef struct zcsr_gl_3d_mesh_desc {
     uint32_t index_count;
     zcsr_gl_texture texture; /* 0 = use base_color only */
     float base_color[3];     /* linear RGB; usually {1,1,1} */
+    /* Optional metallic-roughness direct-light material. pbr=false keeps the
+     * legacy Lambert path byte-for-byte; pbr=true adds GGX direct specular. */
+    bool pbr;
+    float metallic;  /* 0..1, pbr only */
+    float roughness; /* 0..1, pbr only; <= 0 means 0.5 */
+    float opacity;   /* 0..1; <= 0 means 1.0 */
 } zcsr_gl_3d_mesh_desc;
 
 typedef struct zcsr_gl_3d_frame {
@@ -140,6 +147,15 @@ void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
 /* Same draw, with a linear RGB tint multiplied by the mesh base color. */
 void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
                                  const float model[16], const float tint[3]);
+
+/* Same draw with an explicit opacity in [0,1]. The caller owns blend state:
+ * the scene layer enables the sorted transparent pass; a standalone caller
+ * that wants blending must enable it before this call. */
+void zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* renderer,
+                                   zcsr_gl_3d_mesh mesh,
+                                   const float model[16],
+                                   const float tint[3],
+                                   float opacity);
 void zcsr_gl_3d_end(zcsr_gl_renderer* renderer);
 
 /* Shadow pass. Draw the same meshes with this pass active before the main
