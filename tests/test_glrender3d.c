@@ -94,6 +94,12 @@ static void test_scene_cull(void) {
     float far_max[3] = { 102.0f, 102.0f, 1.0f };
     float behind_min[3] = { -1.0f, -1.0f, 18.0f };
     float behind_max[3] = { 1.0f, 1.0f, 20.0f };
+    float side_min[3] = { 2.0f, -1.0f, -1.0f };
+    float side_max[3] = { 4.0f, 1.0f, 1.0f };
+    float near_min[3] = { -1.0f, -1.0f, 3.5f };
+    float near_max[3] = { 1.0f, 1.0f, 5.0f };
+    float floor_min[3] = { -100.0f, -0.1f, -100.0f };
+    float floor_max[3] = { 100.0f, 0.0f, 100.0f };
 
     zcsr_camera_3d_persp_init(&camera, W, H, 0.0f, 0.0f, 4.0f,
                               0.0f, 0.0f, 51.6f);
@@ -112,6 +118,15 @@ static void test_scene_cull(void) {
     expect_true(!zcsr_gl_3d_clip_aabb_visible(view_projection,
                                               behind_min, behind_max),
                 "behind-camera box culled");
+    expect_true(zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                             side_min, side_max),
+                "box crossing side plane stays visible");
+    expect_true(zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                             near_min, near_max),
+                "box crossing near plane stays visible");
+    expect_true(zcsr_gl_3d_clip_aabb_visible(view_projection,
+                                             floor_min, floor_max),
+                "wide floor box intersecting frustum stays visible");
 }
 
 static void test_scene_add(void) {

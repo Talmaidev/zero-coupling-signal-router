@@ -119,9 +119,9 @@ bool zcsr_gl_3d_clip_aabb_visible(const float view_projection[16],
     float clip_x;
     float clip_y;
     float clip_z;
-    float planes[6];
+    float p0, p1, p2, p3, p4, p5;
+    float e0, e1, e2, e3, e4, e5;
     int axis;
-    int corner;
     if (view_projection == NULL || world_min == NULL || world_max == NULL) {
         return false;
     }
@@ -153,34 +153,36 @@ bool zcsr_gl_3d_clip_aabb_visible(const float view_projection[16],
              view_projection[14];
 
     /* Clip-space planes: x+w, w-x, y+w, w-y, z+w, w-z. A box is outside when
-     * every corner is negative for one plane. */
-    planes[0] = clip_x + clip_w;
-    planes[1] = clip_w - clip_x;
-    planes[2] = clip_y + clip_w;
-    planes[3] = clip_w - clip_y;
-    planes[4] = clip_z + clip_w;
-    planes[5] = clip_w - clip_z;
-    for (corner = 0; corner < 8; ++corner) {
-        float px = (corner & 1) ? half[0] : -half[0];
-        float py = (corner & 2) ? half[1] : -half[1];
-        float pz = (corner & 4) ? half[2] : -half[2];
-        float v0 = view_projection[0] * px +
-                   view_projection[4] * py +
-                   view_projection[8] * pz;
-        float v1 = view_projection[1] * px +
-                   view_projection[5] * py +
-                   view_projection[9] * pz;
-        float v2 = view_projection[2] * px +
-                   view_projection[6] * py +
-                   view_projection[10] * pz;
-        float v3 = view_projection[3] * px +
-                   view_projection[7] * py +
-                   view_projection[11] * pz;
-        if (planes[0] + v0 + v3 < 0.0f || planes[1] - v0 + v3 < 0.0f ||
-            planes[2] + v1 + v3 < 0.0f || planes[3] - v1 + v3 < 0.0f ||
-            planes[4] + v2 + v3 < 0.0f || planes[5] - v2 + v3 < 0.0f) {
-            return false;
-        }
+     * the maximum plane value over all eight corners is negative; a box that
+     * crosses a plane is still visible. */
+    p0 = clip_x + clip_w;
+    p1 = clip_w - clip_x;
+    p2 = clip_y + clip_w;
+    p3 = clip_w - clip_y;
+    p4 = clip_z + clip_w;
+    p5 = clip_w - clip_z;
+    e0 = fabsf(view_projection[0] + view_projection[3]) * half[0] +
+         fabsf(view_projection[4] + view_projection[7]) * half[1] +
+         fabsf(view_projection[8] + view_projection[11]) * half[2];
+    e1 = fabsf(view_projection[3] - view_projection[0]) * half[0] +
+         fabsf(view_projection[7] - view_projection[4]) * half[1] +
+         fabsf(view_projection[11] - view_projection[8]) * half[2];
+    e2 = fabsf(view_projection[1] + view_projection[3]) * half[0] +
+         fabsf(view_projection[5] + view_projection[7]) * half[1] +
+         fabsf(view_projection[9] + view_projection[11]) * half[2];
+    e3 = fabsf(view_projection[3] - view_projection[1]) * half[0] +
+         fabsf(view_projection[7] - view_projection[5]) * half[1] +
+         fabsf(view_projection[11] - view_projection[9]) * half[2];
+    e4 = fabsf(view_projection[2] + view_projection[3]) * half[0] +
+         fabsf(view_projection[6] + view_projection[7]) * half[1] +
+         fabsf(view_projection[10] + view_projection[11]) * half[2];
+    e5 = fabsf(view_projection[3] - view_projection[2]) * half[0] +
+         fabsf(view_projection[7] - view_projection[6]) * half[1] +
+         fabsf(view_projection[11] - view_projection[10]) * half[2];
+    if (p0 + e0 < 0.0f || p1 + e1 < 0.0f ||
+        p2 + e2 < 0.0f || p3 + e3 < 0.0f ||
+        p4 + e4 < 0.0f || p5 + e5 < 0.0f) {
+        return false;
     }
     return true;
 }
