@@ -171,7 +171,8 @@ void              zcsr_gl_set_vsync(zcsr_gl_renderer*, bool on);
 /* Encode the unified linear frame through the color-pipeline LUT and swap.
  * Call after drawing; no path writes display-encoded pixels before this. */
 void              zcsr_gl_present(zcsr_gl_renderer*);
-/* Read the encoded frame as tightly packed RGBA8, top-to-bottom rows.
+/* Read the encoded frame as tightly packed RGBA8, bottom-to-top rows
+ * (OpenGL window row order, matching glReadPixels).
  * Intended for deterministic editor/tool screenshots taken before present().
  * Caller supplies at least width*height*4 bytes; out_w/out_h may be NULL.
  * Readback only: this is not a replay mechanism. It produces no frame hash,
