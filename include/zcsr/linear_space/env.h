@@ -51,11 +51,22 @@ typedef struct zcsr_mat4 {
     float m[16];
 } zcsr_mat4;
 
+/* Closed environment catalog. The X-list is the single source for both the
+ * enum below and the coordinator's static identity table, so adding an
+ * environment cannot leave the table/count out of sync. Values are stable and
+ * must not be renumbered. ZCSR_LINEAR_ENV_COUNT is the terminal count and is
+ * not a valid environment id. */
+#define ZCSR_LINEAR_ENV_LIST(X) \
+    X(ZCSR_LINEAR_ENV_2D, "2d", "zcsr.linear.env.2d", "zcsr_camera_2d") \
+    X(ZCSR_LINEAR_ENV_2_5D, "2_5d", "zcsr.linear.env.2_5d", "zcsr_camera_2_5d") \
+    X(ZCSR_LINEAR_ENV_3D_ORTHO, "3d_ortho", "zcsr.linear.env.3d_ortho", "zcsr_camera_3d_ortho") \
+    X(ZCSR_LINEAR_ENV_3D_PERSPECTIVE, "3d_perspective", "zcsr.linear.env.3d_perspective", "zcsr_camera_3d_persp")
+
 typedef enum zcsr_linear_env_id {
-    ZCSR_LINEAR_ENV_2D = 0,
-    ZCSR_LINEAR_ENV_2_5D,
-    ZCSR_LINEAR_ENV_3D_ORTHO,
-    ZCSR_LINEAR_ENV_3D_PERSPECTIVE
+#define ZCSR_LINEAR_ENV_ENUM_MEMBER(id, env_name, descriptor_id, camera_type) id,
+    ZCSR_LINEAR_ENV_LIST(ZCSR_LINEAR_ENV_ENUM_MEMBER)
+#undef ZCSR_LINEAR_ENV_ENUM_MEMBER
+    ZCSR_LINEAR_ENV_COUNT
 } zcsr_linear_env_id;
 
 typedef struct zcsr_env_2d_config {

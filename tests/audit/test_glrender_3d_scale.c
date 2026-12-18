@@ -152,6 +152,112 @@ static void test_matrix_layer(void) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* CPU mat4 helper layer: order, alias safety, extreme scale boundaries      */
+/* ------------------------------------------------------------------------- */
+
+static void build_trs(float out[16], float sx, float sy, float sz,
+                      float tx, float ty, float tz) {
+    zcsr_gl_3d_mat4_identity(out);
+    out[0] = sx;
+    out[5] = sy;
+    out[10] = sz;
+    out[12] = tx;
+    out[13] = ty;
+    out[14] = tz;
+}
+
+static void test_matrix_helpers(void) {
+    float I[16], A[16], B[16], AB[16], BA[16], ref[16], alias[16];
+    float m[16];
+    int i;
+
+    zcsr_gl_3d_mat4_identity(I);
+    for (i = 0; i < 16; ++i) {
+        expect_true(I[i] == ((i % 5 == 0) ? 1.0f : 0.0f),
+                    "identity diagonal layout");
+    }
+
+    /* A = translate(1,2,3), B = 90 deg rotation about Z (column-major). */
+    build_trs(A, 1.0f, 1.0f, 1.0f, 1.0f, 2.0f, 3.0f);
+    zcsr_gl_3d_mat4_identity(B);
+    B[0] = 0.0f; B[1] = 1.0f;
+    B[4] = -1.0f; B[5] = 0.0f;
+
+    /* Identity is neutral on both sides. */
+    zcsr_gl_3d_mat4_multiply(AB, I, A);
+    for (i = 0; i < 16; ++i) expect_true(AB[i] == A[i], "I*A == A");
+    zcsr_gl_3d_mat4_multiply(AB, A, I);
+    for (i = 0; i < 16; ++i) expect_true(AB[i] == A[i], "A*I == A");
+
+    /* Order is out = a*b (applied to a column vector as a*(b*v)). */
+    zcsr_gl_3d_mat4_multiply(AB, A, B);
+    zcsr_gl_3d_mat4_multiply(BA, B, A);
+    expect_true(AB[0] == 0.0f && AB[1] == 1.0f && AB[4] == -1.0f &&
+                    AB[5] == 0.0f,
+                "A*B rotation block");
+    expect_true(AB[12] == 1.0f && AB[13] == 2.0f && AB[14] == 3.0f,
+                "A*B translation is A's translation");
+    expect_true(BA[12] == -2.0f && BA[13] == 1.0f && BA[14] == 3.0f,
+                "B*A rotates A's translation");
+    expect_true(AB[12] != BA[12] || AB[13] != BA[13],
+                "A*B and B*A are distinct (order matters)");
+
+    /* Alias safety: out may alias either or both operands. */
+    memcpy(ref, AB, sizeof ref);
+    memcpy(alias, A, sizeof alias);
+    zcsr_gl_3d_mat4_multiply(alias, alias, B);
+    for (i = 0; i < 16; ++i) expect_true(alias[i] == ref[i], "out==a alias");
+    memcpy(alias, B, sizeof alias);
+    zcsr_gl_3d_mat4_multiply(alias, A, alias);
+    for (i = 0; i < 16; ++i) expect_true(alias[i] == ref[i], "out==b alias");
+    zcsr_gl_3d_mat4_multiply(ref, A, A);
+    memcpy(alias, A, sizeof alias);
+    zcsr_gl_3d_mat4_multiply(alias, alias, alias);
+    for (i = 0; i < 16; ++i) expect_true(alias[i] == ref[i], "out==a==b alias");
+
+    /* Extreme uniform scales: validity is scale-independent up to the
+     * finite/positive length floor; scaled determinant must not overflow into
+     * a false verdict. */
+    build_trs(m, 1e-10f, 1e-10f, 1e-10f, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_gl_3d_validate_model_matrix(m),
+                "uniform 1e-10 accepted");
+    build_trs(m, 1e12f, 1e12f, 1e12f, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_gl_3d_validate_model_matrix(m),
+                "uniform 1e12 accepted");
+    build_trs(m, 1e18f, 1e18f, 1e18f, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_gl_3d_validate_model_matrix(m),
+                "uniform 1e18 accepted (det computed from unit columns)");
+    build_trs(m, 1e-20f, 1e-20f, 1e-20f, 0.0f, 0.0f, 0.0f);
+    expect_true(!zcsr_gl_3d_validate_model_matrix(m),
+                "uniform 1e-20 rejected below length floor");
+    build_trs(m, 1e12f, 1e12f * (1.0f + 2e-5f), 1e12f, 0.0f, 0.0f, 0.0f);
+    expect_true(!zcsr_gl_3d_validate_model_matrix(m),
+                "non-uniform scale rejected at 1e12 magnitude");
+    build_trs(m, 1e12f, 1e12f * (1.0f + 1e-6f), 1e12f, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_gl_3d_validate_model_matrix(m),
+                "near-uniform scale accepted within 1e-5 relative tolerance");
+
+    /* Translation entries must be finite. */
+    build_trs(m, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    m[12] = NAN;
+    expect_true(!zcsr_gl_3d_validate_model_matrix(m),
+                "NaN translation rejected");
+    build_trs(m, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    m[13] = INFINITY;
+    expect_true(!zcsr_gl_3d_validate_model_matrix(m),
+                "Inf translation rejected");
+
+    /* Raw scale layer extremes. */
+    expect_true(zcsr_gl_3d_validate_scale(1e-10f, 1e-10f, 1e-10f),
+                "scale layer accepts 1e-10 uniform");
+    expect_true(zcsr_gl_3d_validate_scale(1e12f, 1e12f, 1e12f),
+                "scale layer accepts 1e12 uniform");
+    expect_true(!zcsr_gl_3d_validate_scale(1e12f, 1e12f * (1.0f + 2e-5f),
+                                           1e12f),
+                "scale layer rejects 2e-5 relative mismatch");
+}
+
+/* ------------------------------------------------------------------------- */
 /* Real GL context: submit + draw boundary                                   */
 /* ------------------------------------------------------------------------- */
 
@@ -374,6 +480,7 @@ static int run_gl(void) {
 int main(void) {
     test_scale_layer();
     test_matrix_layer();
+    test_matrix_helpers();
 
     int gl_rc = run_gl();
     if (gl_rc == 77) {

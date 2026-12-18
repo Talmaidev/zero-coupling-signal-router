@@ -66,6 +66,31 @@ static void test_limits_and_buffers(void)
     limits.max_occluder_verts = 300u;
     CHECK(zcsr_light2d_buffer_bytes_required_ex(&limits) == 0u,
           "oversized occluder verts rejected");
+
+    /* Exact uint8 boundary: 255 vertices is the largest storable count. */
+    limits.max_lights = 4u;
+    limits.max_occluders = 2u;
+    limits.max_occluder_verts = 255u;
+    CHECK(zcsr_light2d_buffer_bytes_required_ex(&limits) > 0u,
+          "255 occluder verts accepted");
+    limits.max_occluder_verts = 256u;
+    CHECK(zcsr_light2d_buffer_bytes_required_ex(&limits) == 0u,
+          "256 occluder verts rejected at uint8 boundary");
+
+    /* Capacity arithmetic must reject overflow instead of wrapping to a small
+     * byte count. */
+    limits.max_lights = (size_t)-1;
+    limits.max_occluders = 0u;
+    limits.max_occluder_verts = 0u;
+    CHECK(zcsr_light2d_buffer_bytes_required_ex(&limits) == 0u,
+          "oversized max_lights rejected without wraparound");
+    limits.max_lights = 4u;
+    limits.max_occluders = (size_t)-1;
+    limits.max_occluder_verts = 16u;
+    CHECK(zcsr_light2d_buffer_bytes_required_ex(&limits) == 0u,
+          "oversized max_occluders rejected without wraparound");
+    CHECK(zcsr_light2d_buffer_bytes_required_ex(NULL) == 0u,
+          "NULL limits rejected");
 }
 
 static void make_point(zcsr_light* out)

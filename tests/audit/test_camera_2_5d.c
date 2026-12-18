@@ -288,6 +288,33 @@ static void null_out_and_invalid_view(void) {
     CHECK_MSG(!zcsr_camera_2_5d_view_make(&c, &v), "invalid: view_make rejects W = 0");
 }
 
+/* World length -> pixel length is the isotropic p scale (no shear factor);
+ * invalid, negative, non-finite or overflowing inputs fail closed to 0. */
+static void pixel_size(void) {
+    zcsr_camera_2_5d c;
+    zcsr_camera_2_5d bad;
+    CHECK_MSG(zcsr_camera_2_5d_init(&c, 800, 600, 100.0f, 200.0f, 2.0f, 0.5f),
+              "size: init accepted");
+    CHECK_MSG(near_f(zcsr_camera_2_5d_world_to_px_size(&c, 3.5f), 7.0f, 1e-3f),
+              "size: 3.5 world units = 7 px");
+    CHECK_MSG(near_f(zcsr_camera_2_5d_world_to_px_size(&c, 0.0f), 0.0f, 1e-3f),
+              "size: zero world size = zero px");
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(&c, -1.0f) == 0.0f,
+              "size: negative world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(&c, NAN) == 0.0f,
+              "size: NaN world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(&c, INFINITY) == 0.0f,
+              "size: +Inf world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(&c, 3.0e38f) == 0.0f,
+              "size: overflowing scaled result fails closed to 0");
+    bad = c;
+    bad.px_per_unit = 0.0f;
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(&bad, 1.0f) == 0.0f,
+              "size: invalid camera returns 0");
+    CHECK_MSG(zcsr_camera_2_5d_world_to_px_size(NULL, 1.0f) == 0.0f,
+              "size: NULL camera returns 0");
+}
+
 int main(void) {
     anchor_numeric();
     inverse_at_height();
@@ -296,6 +323,7 @@ int main(void) {
     pitch_conversion();
     pitch_clamp_and_reject();
     k_zero_boundary();
+    pixel_size();
     view_fields();
     rejection_init();
     rejection_setters();

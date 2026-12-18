@@ -13,8 +13,10 @@
 #include "zcsr/linear_space/env_3d_ortho.h"
 #include "zcsr/linear_space/env_3d_perspective.h"
 
-#define ZCSR_LINEAR_SPACE_ENV_COUNT 4
-#define ZCSR_LINEAR_SPACE_BACKEND_COUNT 4
+/* Counts come from the public enum terminal members (the X-lists in
+ * env.h / coordinator.h generate both the enums and the tables below). */
+#define ZCSR_LINEAR_SPACE_ENV_COUNT ZCSR_LINEAR_ENV_COUNT
+#define ZCSR_LINEAR_SPACE_BACKEND_COUNT ZCSR_LINEAR_BACKEND_COUNT
 
 /* The descriptor tables and cell_status are indexed by enum value; keep the
  * public enums pinned to their table order so a renumbering cannot silently
@@ -27,62 +29,35 @@ _Static_assert(ZCSR_LINEAR_BACKEND_GL == 0 && ZCSR_LINEAR_BACKEND_VULKAN == 1 &&
                    ZCSR_LINEAR_BACKEND_D3D12 == 2 &&
                    ZCSR_LINEAR_BACKEND_METAL == 3,
                "linear backend enum order must match the static tables");
+/* Terminal counts must stay in lock-step with the enum values. */
+_Static_assert(ZCSR_LINEAR_ENV_COUNT == ZCSR_LINEAR_ENV_3D_PERSPECTIVE + 1,
+               "linear env COUNT must be the terminal enum member");
+_Static_assert(ZCSR_LINEAR_BACKEND_COUNT == ZCSR_LINEAR_BACKEND_METAL + 1,
+               "linear backend COUNT must be the terminal enum member");
 
 /* ---- static descriptor tables ------------------------------------------- */
 
 static const zcsr_linear_env_identity env_identities[ZCSR_LINEAR_SPACE_ENV_COUNT] = {
-    {
-        ZCSR_LINEAR_ENV_2D,
-        "2d",
-        "zcsr.linear.env.2d",
-        "zcsr_camera_2d"
-    },
-    {
-        ZCSR_LINEAR_ENV_2_5D,
-        "2_5d",
-        "zcsr.linear.env.2_5d",
-        "zcsr_camera_2_5d"
-    },
-    {
-        ZCSR_LINEAR_ENV_3D_ORTHO,
-        "3d_ortho",
-        "zcsr.linear.env.3d_ortho",
-        "zcsr_camera_3d_ortho"
-    },
-    {
-        ZCSR_LINEAR_ENV_3D_PERSPECTIVE,
-        "3d_perspective",
-        "zcsr.linear.env.3d_perspective",
-        "zcsr_camera_3d_persp"
-    }
+#define ZCSR_LINEAR_ENV_TABLE_ROW(id, env_name, descriptor_id, camera_type) \
+    { id, env_name, descriptor_id, camera_type },
+    ZCSR_LINEAR_ENV_LIST(ZCSR_LINEAR_ENV_TABLE_ROW)
+#undef ZCSR_LINEAR_ENV_TABLE_ROW
 };
 
+_Static_assert(sizeof(env_identities) / sizeof(env_identities[0]) ==
+                   (size_t)ZCSR_LINEAR_ENV_COUNT,
+               "env_identities row count must equal the env enum count");
+
 static const zcsr_linear_backend_slot backend_slots[ZCSR_LINEAR_SPACE_BACKEND_COUNT] = {
-    {
-        ZCSR_LINEAR_BACKEND_GL,
-        "gl",
-        ZCSR_LINEAR_BACKEND_IMPLEMENTED,
-        "IMPLEMENTED"
-    },
-    {
-        ZCSR_LINEAR_BACKEND_VULKAN,
-        "vulkan",
-        ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED,
-        "TARGET_UNIMPLEMENTED"
-    },
-    {
-        ZCSR_LINEAR_BACKEND_D3D12,
-        "d3d12",
-        ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED,
-        "TARGET_UNIMPLEMENTED"
-    },
-    {
-        ZCSR_LINEAR_BACKEND_METAL,
-        "metal",
-        ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED,
-        "TARGET_UNIMPLEMENTED"
-    }
+#define ZCSR_LINEAR_BACKEND_TABLE_ROW(id, token, status, status_name) \
+    { id, token, status, status_name },
+    ZCSR_LINEAR_BACKEND_LIST(ZCSR_LINEAR_BACKEND_TABLE_ROW)
+#undef ZCSR_LINEAR_BACKEND_TABLE_ROW
 };
+
+_Static_assert(sizeof(backend_slots) / sizeof(backend_slots[0]) ==
+                   (size_t)ZCSR_LINEAR_BACKEND_COUNT,
+               "backend_slots row count must equal the backend enum count");
 
 /* ---- per-cell implementation status ---------------------------------------
  * Rows: the four closed environments. Columns: the four carrier slots.
@@ -148,8 +123,9 @@ static const zcsr_linear_env* env_factory(zcsr_linear_env_id id)
             return zcsr_linear_env_3d_ortho();
         case ZCSR_LINEAR_ENV_3D_PERSPECTIVE:
             return zcsr_linear_env_3d_perspective();
+        default:
+            return NULL;
     }
-    return NULL;
 }
 
 /* ---- public API ----------------------------------------------------------- */

@@ -114,8 +114,13 @@ bool zcsr_camera_2_5d_px_to_world_ground(const zcsr_camera_2_5d* c,
                                         float px, float py,
                                         float* out_wx, float* out_wy);
 
-/* World length -> pixel length (scales world sizes to screen). Returns 0 when
- * the camera is invalid. */
+/* World length -> pixel length (scales world sizes to screen):
+ * px = world_size * px_per_unit. world_size is a non-negative scalar length in
+ * the screen-parallel plane (X / ground Y); the isotropic px_per_unit applies,
+ * there is no height_shear factor — projected height uses k = height_shear
+ * through world_to_px separately. Returns 0 when the camera is invalid,
+ * world_size is negative or non-finite, or the scaled result is non-finite
+ * (fail-closed, same posture as zcsr_camera_2_5d_world_to_px). */
 float zcsr_camera_2_5d_world_to_px_size(const zcsr_camera_2_5d* c,
                                        float world_size);
 

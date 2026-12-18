@@ -86,8 +86,11 @@ bool zcsr_camera_2d_px_to_world(const zcsr_camera_2d* c,
                                 float px, float py,
                                 float* out_wx, float* out_wy);
 
-/* World length -> pixel length (scales sprite world sizes to screen). Returns
- * 0 when the camera is invalid. */
+/* World length -> pixel length (scales sprite world sizes to screen):
+ * px = world_size * px_per_unit. world_size is a non-negative length.
+ * Returns 0 when the camera is invalid, world_size is negative or non-finite,
+ * or the scaled result is non-finite (fail-closed, same posture as
+ * zcsr_camera_2d_world_to_px). */
 float zcsr_camera_2d_world_to_px_size(const zcsr_camera_2d* c,
                                       float world_size);
 

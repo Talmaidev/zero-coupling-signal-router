@@ -28,13 +28,21 @@
 extern "C" {
 #endif
 
-/* Renderer carrier slots. The enum order matches the static descriptor table;
- * values are stable and must not be renumbered. */
+/* Renderer carrier slots. The X-list is the single source for both the enum
+ * and the static descriptor table; values are stable and must not be
+ * renumbered. ZCSR_LINEAR_BACKEND_COUNT is the terminal count and is not a
+ * valid backend. */
+#define ZCSR_LINEAR_BACKEND_LIST(X) \
+    X(ZCSR_LINEAR_BACKEND_GL, "gl", ZCSR_LINEAR_BACKEND_IMPLEMENTED, "IMPLEMENTED") \
+    X(ZCSR_LINEAR_BACKEND_VULKAN, "vulkan", ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED, "TARGET_UNIMPLEMENTED") \
+    X(ZCSR_LINEAR_BACKEND_D3D12, "d3d12", ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED, "TARGET_UNIMPLEMENTED") \
+    X(ZCSR_LINEAR_BACKEND_METAL, "metal", ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED, "TARGET_UNIMPLEMENTED")
+
 typedef enum zcsr_linear_backend {
-    ZCSR_LINEAR_BACKEND_GL = 0,
-    ZCSR_LINEAR_BACKEND_VULKAN,
-    ZCSR_LINEAR_BACKEND_D3D12,
-    ZCSR_LINEAR_BACKEND_METAL
+#define ZCSR_LINEAR_BACKEND_ENUM_MEMBER(id, token, status, status_name) id,
+    ZCSR_LINEAR_BACKEND_LIST(ZCSR_LINEAR_BACKEND_ENUM_MEMBER)
+#undef ZCSR_LINEAR_BACKEND_ENUM_MEMBER
+    ZCSR_LINEAR_BACKEND_COUNT
 } zcsr_linear_backend;
 
 /* Real implementation status of a carrier slot. Reserved targets are never
