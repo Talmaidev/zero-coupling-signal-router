@@ -1,9 +1,12 @@
 #ifndef ZCSR_VALUE_H
 #define ZCSR_VALUE_H
 /* Zero-Coupling Signal Router — shared value type (core data primitive).
- * ONLY string / int / bool, per spec. No heap. C11/C17. */
+ * ONLY string / int / bool, per spec. No heap. C17. */
 #include <stdint.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef enum { ZCSR_NONE = 0, ZCSR_BOOL, ZCSR_INT, ZCSR_STR } zcsr_value_type;
 
@@ -21,4 +24,7 @@ static inline zcsr_value zcsr_bool(bool x)       { zcsr_value v = { ZCSR_BOOL, x
 static inline zcsr_value zcsr_int(int64_t x)     { zcsr_value v = { ZCSR_INT,  false, x, 0 }; return v; }
 static inline zcsr_value zcsr_str(const char* x) { zcsr_value v = { ZCSR_STR,  false, 0, x }; return v; }
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_VALUE_H */

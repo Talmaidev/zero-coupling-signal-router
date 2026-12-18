@@ -1,0 +1,20 @@
+{
+  "schema": "zcsr.projection.v1",
+  "id": "camera_2d",
+  "struct_type": "zcsr_camera_2d",
+  "title": "CAM_2D 2D orthographic similarity camera",
+  "world_args": ["wx", "wy"],
+  "uniforms": [
+    {"name": "center_x", "cpu_field": "center_x", "glsl": "u_cam.x"},
+    {"name": "center_y", "cpu_field": "center_y", "glsl": "u_cam.y"},
+    {"name": "px_per_unit", "cpu_field": "px_per_unit", "glsl": "u_ppu"},
+    {"name": "view_w", "cpu_field": "view_w", "cpu_as": "float", "glsl": "u_view.x"},
+    {"name": "view_h", "cpu_field": "view_h", "cpu_as": "float", "glsl": "u_view.y"}
+  ],
+  "forward": [
+    ["u", "wx - center_x"],
+    ["v", "wy - center_y"],
+    ["sx", "view_w * 0.5 + px_per_unit * u"],
+    ["sy", "view_h * 0.5 + px_per_unit * v"]
+  ]
+}

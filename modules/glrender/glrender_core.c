@@ -21,6 +21,81 @@
 #include <string.h>
 #include <math.h>
 
+/* Bounded error drain used by creation and teardown (§8.1). Every consumed
+ * non-GL_NO_ERROR code is logged. OOM and context loss are terminal: record
+ * the class and return immediately without another glGetError call. */
+zcsr_gl_error_report zcsr_gl_drain_errors(const char* phase) {
+    zcsr_gl_error_report rep;
+    unsigned int guard;
+    rep.any = false;
+    rep.out_of_memory = false;
+    rep.context_lost = false;
+    rep.drain_exhausted = false;
+    for (guard = 0u; guard < ZCSR_GL_ERROR_DRAIN_MAX; ++guard) {
+        GLenum err = glGetError();
+        if (err == GL_NO_ERROR) return rep;
+        rep.any = true;
+        ZCSR_LOG_ERROR("glrender", "GL error 0x%04x during %s",
+                       (unsigned int)err, phase ? phase : "drain");
+        if (err == GL_OUT_OF_MEMORY) {
+            rep.out_of_memory = true;
+            return rep;
+        }
+        if (err == ZCSR_GL_CONTEXT_LOST) {
+            rep.context_lost = true;
+            return rep;
+        }
+    }
+    rep.drain_exhausted = true;
+    ZCSR_LOG_ERROR("glrender",
+                   "GL error drain exhausted after %u entries during %s; treating context as unusable",
+                   ZCSR_GL_ERROR_DRAIN_MAX, phase ? phase : "drain");
+    return rep;
+}
+
+/* Probe once per renderer/context lifecycle (core_init resets the fields):
+ * glClipControl is only wired when the context is desktop GL advertising core
+ * 4.5 or GL_ARB_clip_control. Legacy desktop and GLES keep the fixed
+ * LOWER_LEFT / [-1,1] convention without calling a missing entry. */
+static void zcsr_gl_probe_clip_control(zcsr_gl_renderer* r) {
+    if (!r || r->clip_control_probed) return;
+    r->clip_control_probed = true;
+    r->clip_control_slot = NULL;
+    r->clip_control_available = false;
+    if (!r->context_validated || r->context_is_gles) return;
+    r->clip_control_slot = (zcsr_internal_gl_clip_control_fn)
+        zcsr_gl_resolve("glClipControl");
+    if (!r->clip_control_slot) return;
+    if (zcsr_gl_has_extension("GL_ARB_clip_control") ||
+        r->context_version_major > 4 ||
+        (r->context_version_major == 4 && r->context_version_minor >= 5)) {
+        r->clip_control_available = true;
+    } else {
+        r->clip_control_slot = NULL;
+    }
+}
+
+void zcsr_gl_depth_baseline_apply(zcsr_gl_renderer* r) {
+    if (!r) return;
+    zcsr_gl_probe_clip_control(r);
+    zcsr_gl_depth_range(0.0f, 1.0f);
+    zcsr_gl_clear_depth(1.0f);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    if (r->clip_control_available && r->clip_control_slot) {
+        r->clip_control_slot(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+    }
+}
+
+bool zcsr_gl_depth_clip_control_available(const zcsr_gl_renderer* r) {
+    if (!r) return false;
+    if (!r->clip_control_probed) {
+        zcsr_gl_probe_clip_control((zcsr_gl_renderer*)r);
+    }
+    return r->clip_control_available;
+}
+
 /* ===========================================================================================
  * Shader / program helpers
  * =========================================================================================== */
@@ -259,6 +334,11 @@ bool zcsr_gl_tex_path_a_compatible(const zcsr_gl_renderer* r, zcsr_gl_texture t)
  * =========================================================================================== */
 
 bool zcsr_gl_core_init(zcsr_gl_renderer* r) {
+    /* Clip Control entry/probe state is owned by this renderer's context
+     * lifetime; never inherit a previous context's resolved address. */
+    r->clip_control_slot = NULL;
+    r->clip_control_available = false;
+    r->clip_control_probed = false;
     r->program = zcsr_gl_make_program();
     if (!r->program) return false;
     r->uniform_view = glGetUniformLocation(r->program, "u_view");
@@ -290,6 +370,9 @@ bool zcsr_gl_core_init(zcsr_gl_renderer* r) {
     r->font_tex = zcsr_gl_create_font_texture();
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    /* Fixed depth baseline: Normal-Z, clip [-1,1], LOWER_LEFT, range [0,1],
+     * clear depth 1.0, GL_LESS, depth write TRUE. */
+    zcsr_gl_depth_baseline_apply(r);
     return r->vao != 0 && r->vbo != 0 && r->fbo != 0 && r->white_tex != 0 && r->font_tex != 0;
 }
 
@@ -306,6 +389,9 @@ void zcsr_gl_core_destroy(zcsr_gl_renderer* r) {
     if (r->program) glDeleteProgram(r->program);
     /* lazily-created light2d geometry submission resources (no-op if unused) */
     zcsr_gl_l2d_geo_cleanup(r);
+    r->clip_control_slot = NULL;
+    r->clip_control_available = false;
+    r->clip_control_probed = false;
 }
 
 /* ===========================================================================================
@@ -394,7 +480,9 @@ static bool zcsr_gl_frame_resize(zcsr_gl_renderer* r, int w, int h) {
         if (scissor) glEnable(GL_SCISSOR_TEST);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    zcsr_gl_state_cache_invalidate(r); /* dimensions / target rebuilt */
+    /* Resize binds its own frame textures on the current active unit; program,
+     * VAO and drawable-dependent domains stay valid. */
+    zcsr_gl_state_cache_invalidate_textures(r);
     return true;
 }
 
@@ -433,6 +521,11 @@ bool zcsr_gl_frame_init(zcsr_gl_renderer* r) {
         "  o_color = vec4(display_encode(linear), 1.0);\n"
         "}\n";
     if (r == NULL) return false;
+    if (!r->cap_float_color) {
+        ZCSR_LOG_ERROR("glrender",
+            "linear frame init: RGBA16F color-renderable probe failed; refusing RGBA8 fallback");
+        return false;
+    }
     if (r->frame_prog != 0u && r->frame_vao != 0u) return true;
     v = zcsr_gl_compile(GL_VERTEX_SHADER, vs);
     f = zcsr_gl_compile(GL_FRAGMENT_SHADER, fs);
@@ -485,15 +578,38 @@ void zcsr_gl_frame_destroy(zcsr_gl_renderer* r) {
     r->frame_prog = 0;
     r->frame_w = 0;
     r->frame_h = 0;
+    zcsr_gl_state_cache_invalidate(r);
 }
 
 bool zcsr_gl_frame_bind(zcsr_gl_renderer* r) {
+    int old_w;
+    int old_h;
     if (r == NULL) return false;
+    old_w = r->width;
+    old_h = r->height;
     zcsr_gl_update_size(r);
+    if (r->width != old_w || r->height != old_h ||
+        (r->st_uview_valid &&
+         (r->st_uniform_view_w != r->width ||
+          r->st_uniform_view_h != r->height))) {
+        zcsr_gl_state_cache_invalidate_drawable(r);
+    }
     if (!zcsr_gl_frame_resize(r, r->width, r->height)) return false;
     glBindFramebuffer(GL_FRAMEBUFFER, r->frame_fbo);
     zcsr_gl_set_framebuffer_srgb(false);
-    glViewport(0, 0, r->width, r->height);
+    /* 2D/frame passes use painter's order and must not depend on the frame's
+     * depth attachment: its contents are only defined after a 3D main pass
+     * clears depth. 3D begin re-applies the depth baseline after binding. */
+    if (!r->g3d_active && !r->g3d_shadow_active) {
+        glDisable(GL_DEPTH_TEST);
+    }
+    if (!(r->st_vp_valid && r->st_cache_vp_w == r->width &&
+          r->st_cache_vp_h == r->height)) {
+        glViewport(0, 0, r->width, r->height);
+        r->st_cache_vp_w = r->width;
+        r->st_cache_vp_h = r->height;
+        r->st_vp_valid = true;
+    }
     return true;
 }
 
@@ -514,9 +630,22 @@ bool zcsr_gl_bind_active_target(zcsr_gl_renderer* r) {
     } else {
         zcsr_gl_set_framebuffer_srgb(true);
     }
-    r->width = e->w;
-    r->height = e->h;
-    glViewport(0, 0, r->width, r->height);
+    {
+        int old_w = r->width;
+        int old_h = r->height;
+        r->width = e->w;
+        r->height = e->h;
+        if (r->width != old_w || r->height != old_h) {
+            zcsr_gl_state_cache_invalidate_drawable(r);
+        }
+    }
+    if (!(r->st_vp_valid && r->st_cache_vp_w == r->width &&
+          r->st_cache_vp_h == r->height)) {
+        glViewport(0, 0, r->width, r->height);
+        r->st_cache_vp_w = r->width;
+        r->st_cache_vp_h = r->height;
+        r->st_vp_valid = true;
+    }
     return true;
 }
 
@@ -525,6 +654,9 @@ bool zcsr_gl_frame_encode(zcsr_gl_renderer* r) {
     if (r == NULL || r->frame_tex == 0u || r->frame_prog == 0u ||
         r->l2d_color_lut_tex == 0u) return false;
     zcsr_gl_state_cache_invalidate(r); /* encode pass binds its own program/VAO/tex */
+    /* The default framebuffer is used only by this final full-screen encode
+     * pass, which disables depth/blend/scissor before drawing. Platform pixel
+     * formats intentionally request depth/stencil 0. */
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     zcsr_gl_update_size(r);
     if (r->width <= 0 || r->height <= 0) return false;
@@ -630,7 +762,7 @@ static GLint zcsr_gl_internal_format(zcsr_texture_color_space cs) {
 }
 
 static void zcsr_gl_drain_gl_errors(void) {
-    while (glGetError() != GL_NO_ERROR) { }
+    (void)zcsr_gl_drain_errors("core pre-call drain");
 }
 
 static bool zcsr_gl_take_gl_error(const char* what) {

@@ -6,6 +6,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef enum { ZCSR_KEY_UP = 0, ZCSR_KEY_DOWN = 1 } zcsr_key_action;
 
@@ -105,4 +108,7 @@ bool        zcsr_input_is_down(const zcsr_input*, zcsr_keycode);
  * this function. Returns false for an invalid key or a missing input. */
 bool        zcsr_input_inject_key(zcsr_input*, zcsr_keycode key, zcsr_key_action action);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_INPUT_H */

@@ -10,6 +10,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_font zcsr_font;
 
@@ -58,4 +61,7 @@ bool zcsr_font_rasterize(const zcsr_font*, uint32_t codepoint,
 bool zcsr_font_get_kerning(const zcsr_font*, uint32_t left, uint32_t right,
                            float* out_advance);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_FONT_H */

@@ -98,7 +98,7 @@ int zcsr_light2d_box_get_geometry(const zcsr_light2d_box* box,
     return 0;
 }
 
-/* 提交 box 五面到 G-buffer。必须在 zcsr_gl_l2d_geo_begin/end 之间调用。
+/* 提交 box 五面到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。
  * 五面按 painter order：前面→左面→右面→后面→顶面。每面用 tint 乘以亮度系数
  * 保持视觉层次（前暗、侧中、后亮、顶最亮）。 */
 void zcsr_light2d_box_render(zcsr_light2d_box* box, zcsr_gl_renderer* r) {

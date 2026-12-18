@@ -14,8 +14,8 @@ static void check(int condition, const char* what) {
 }
 
 static void test_camera_adapter(void) {
-    zcsr_scene_camera scene_cam;
-    zcsr_camera camera;
+    zcsr_camera_3d_ortho scene_cam;
+    zcsr_camera_2_5d camera;
 
     memset(&scene_cam, 0, sizeof(scene_cam));
     scene_cam.target_x = 4.0f;
@@ -25,7 +25,7 @@ static void test_camera_adapter(void) {
     scene_cam.ortho_size = 5.0f;
     scene_cam.view_w = 1280;
     scene_cam.view_h = 720;
-    check(zcsr_scene_camera_to_camera(&scene_cam, &camera), "45deg camera adapts");
+    check(zcsr_scene_submit_camera_2_5d(&scene_cam, &camera), "45deg camera adapts");
     check(fabsf(camera.px_per_unit - 72.0f) < 1e-4f, "ppu = view_h/(2*ortho)");
     check(fabsf(camera.height_shear - 1.0f) < 1e-4f, "45deg shear = 1");
     check(camera.center_x == 4.0f, "center_x = target_x");
@@ -34,18 +34,187 @@ static void test_camera_adapter(void) {
     check(camera.view_w == 1280 && camera.view_h == 720, "viewport copied");
 
     scene_cam.yaw_deg = 30.0f;
-    check(!zcsr_scene_camera_to_camera(&scene_cam, &camera),
+    check(!zcsr_scene_submit_camera_2_5d(&scene_cam, &camera),
           "yaw rejected");
     scene_cam.yaw_deg = 0.0f;
 
     scene_cam.roll_deg = 10.0f;
-    check(!zcsr_scene_camera_to_camera(&scene_cam, &camera),
+    check(!zcsr_scene_submit_camera_2_5d(&scene_cam, &camera),
           "roll rejected");
     scene_cam.roll_deg = 0.0f;
 
     scene_cam.pitch_deg = 0.0f;
-    check(!zcsr_scene_camera_to_camera(&scene_cam, &camera),
+    check(!zcsr_scene_submit_camera_2_5d(&scene_cam, &camera),
           "zero pitch rejected");
+}
+
+static void make_base_ortho(zcsr_camera_3d_ortho* cam, float pitch_deg) {
+    memset(cam, 0, sizeof(*cam));
+    cam->target_x = 4.0f;
+    cam->target_y = 2.0f;
+    cam->target_z = 7.0f;
+    cam->pitch_deg = pitch_deg;
+    cam->distance = 20.0f;
+    cam->ortho_size = 5.0f;
+    cam->view_w = 1280;
+    cam->view_h = 720;
+}
+
+/* Double-precision analytic cot(theta) for the bridge's float k reference. */
+static double ref_cot_deg(double deg) {
+    const double pi = 3.14159265358979323846;
+    double rad = deg * pi / 180.0;
+    return cos(rad) / sin(rad);
+}
+
+static void check_untouched(const zcsr_camera_2_5d* camera,
+                           const zcsr_camera_2_5d* sentinel,
+                           const char* what) {
+    check(memcmp(camera, sentinel, sizeof(*camera)) == 0, what);
+}
+
+/* Fill both the output slot and the reference sentinel with the same pattern
+ * before a rejected call, so an untouched check proves the bridge wrote
+ * nothing to *out on its failure path. */
+static void arm_sentinel(zcsr_camera_2_5d* camera,
+                         zcsr_camera_2_5d* sentinel) {
+    memset(camera, 0xA5, sizeof(*camera));
+    memset(sentinel, 0xA5, sizeof(*sentinel));
+}
+
+static void test_camera_adapter_pitch_bounds(void) {
+    struct { float pitch; double rel_tol; } cases[] = {
+        { 20.0f, 1e-4 }, { 45.0f, 1e-4 }, { 89.9f, 1e-3 },
+        { 89.999f, 1e-2 }, { 89.9999f, 1e-1 }
+    };
+    zcsr_camera_3d_ortho cam;
+    zcsr_camera_2_5d camera;
+    zcsr_camera_2_5d cam25;
+    size_t i;
+    float k[5];
+
+    for (i = 0; i < 5; ++i) {
+        double ref;
+        double err;
+        make_base_ortho(&cam, cases[i].pitch);
+        check(zcsr_scene_submit_camera_2_5d(&cam, &camera),
+              "positive pitch adapts");
+        ref = ref_cot_deg(cases[i].pitch);
+        err = fabs((double)camera.height_shear - ref);
+        check(err <= cases[i].rel_tol * fabs(ref),
+              "shear matches analytic cot");
+        check(fabsf(camera.px_per_unit - 72.0f) < 1e-4f,
+              "ppu = view_h/(2*ortho)");
+        check(camera.center_x == 4.0f, "center_x = target_x");
+        check(camera.view_w == 1280 && camera.view_h == 720, "viewport copied");
+        check(fabsf(camera.center_y -
+                    (cam.target_z - camera.height_shear * cam.target_y)) < 1e-4f,
+              "center_y = target_z - k*target_y");
+        k[i] = camera.height_shear;
+    }
+    /* cot decreases as pitch grows: 20 > 45 > 89.9 > 89.999 > 89.9999 > 0. */
+    check(k[0] > k[1] && k[1] > k[2] && k[2] > k[3] && k[3] > k[4] &&
+          k[4] > 0.0f,
+          "shear monotonically decreases toward 0");
+
+    /* 90°: exact top-down, shear = 0, center_y = target_z. */
+    make_base_ortho(&cam, 90.0f);
+    check(zcsr_scene_submit_camera_2_5d(&cam, &camera), "90deg adapts");
+    check(camera.height_shear == 0.0f, "90deg shear exactly 0");
+    check(camera.center_y == 7.0f, "90deg center_y = target_z");
+
+    /* Consistency with the camera-side setter at 90° and near 90°: the two
+     * sides share the same near-90 cosine residue threshold, so their k values
+     * agree within tolerance. */
+    check(zcsr_camera_2_5d_init(&cam25, 1280, 720, 0.0f, 0.0f, 72.0f, 1.0f),
+          "2.5d init");
+    check(zcsr_camera_2_5d_set_pitch_deg(&cam25, 90.0f),
+          "2.5d set pitch 90");
+    check(cam25.height_shear == 0.0f, "camera-side 90 shear 0");
+    for (i = 2; i < 5; ++i) {
+        check(zcsr_camera_2_5d_set_pitch_deg(&cam25, cases[i].pitch),
+              "setter accepts near-90 pitch");
+        check(fabsf(cam25.height_shear - k[i]) <=
+                  cases[i].rel_tol * fabsf((float)k[i]) + 1e-7f,
+              "bridge and setter near-90 shear agree");
+    }
+}
+
+static void test_camera_adapter_reject(void) {
+    zcsr_camera_3d_ortho cam;
+    zcsr_camera_2_5d camera;
+    zcsr_camera_2_5d sentinel;
+    size_t i;
+    const float bad_pitch[] = { 0.0f, -1.0f, 90.0001f };
+    const float bad_yaw[] = { 1e-3f, -30.0f };
+    const float bad_roll[] = { 1e-3f, 10.0f };
+    const int bad_view_w[] = { 0, -1 };
+    const float bad_size[] = { 0.0f, -2.0f };
+
+    for (i = 0; i < 3; ++i) {
+        make_base_ortho(&cam, bad_pitch[i]);
+        arm_sentinel(&camera, &sentinel);
+        check(!zcsr_scene_submit_camera_2_5d(&cam, &camera),
+              "out-of-domain pitch rejected");
+        check_untouched(&camera, &sentinel, "bad pitch leaves out untouched");
+    }
+
+    make_base_ortho(&cam, 45.0f);
+    cam.pitch_deg = NAN;
+    arm_sentinel(&camera, &sentinel);
+    check(!zcsr_scene_submit_camera_2_5d(&cam, &camera), "NaN pitch rejected");
+    check_untouched(&camera, &sentinel, "NaN pitch leaves out untouched");
+
+    make_base_ortho(&cam, 45.0f);
+    cam.pitch_deg = INFINITY;
+    arm_sentinel(&camera, &sentinel);
+    check(!zcsr_scene_submit_camera_2_5d(&cam, &camera), "Inf pitch rejected");
+    check_untouched(&camera, &sentinel, "Inf pitch leaves out untouched");
+
+    for (i = 0; i < 2; ++i) {
+        make_base_ortho(&cam, 45.0f);
+        cam.yaw_deg = bad_yaw[i];
+        arm_sentinel(&camera, &sentinel);
+        check(!zcsr_scene_submit_camera_2_5d(&cam, &camera), "nonzero yaw rejected");
+        check_untouched(&camera, &sentinel, "yaw leaves out untouched");
+    }
+    for (i = 0; i < 2; ++i) {
+        make_base_ortho(&cam, 45.0f);
+        cam.roll_deg = bad_roll[i];
+        arm_sentinel(&camera, &sentinel);
+        check(!zcsr_scene_submit_camera_2_5d(&cam, &camera),
+              "nonzero roll rejected");
+        check_untouched(&camera, &sentinel, "roll leaves out untouched");
+    }
+
+    make_base_ortho(&cam, 45.0f);
+    cam.target_y = NAN;
+    arm_sentinel(&camera, &sentinel);
+    check(!zcsr_scene_submit_camera_2_5d(&cam, &camera), "NaN target rejected");
+    check_untouched(&camera, &sentinel, "target leaves out untouched");
+
+    make_base_ortho(&cam, 45.0f);
+    arm_sentinel(&camera, &sentinel);
+    check(!zcsr_scene_submit_camera_2_5d(NULL, &camera), "NULL ortho rejected");
+    check_untouched(&camera, &sentinel, "NULL ortho leaves out untouched");
+    check(!zcsr_scene_submit_camera_2_5d(&cam, NULL), "NULL out rejected");
+
+    for (i = 0; i < 2; ++i) {
+        make_base_ortho(&cam, 45.0f);
+        cam.view_w = bad_view_w[i];
+        arm_sentinel(&camera, &sentinel);
+        check(!zcsr_scene_submit_camera_2_5d(&cam, &camera),
+              "degenerate viewport rejected");
+        check_untouched(&camera, &sentinel, "viewport leaves out untouched");
+    }
+    for (i = 0; i < 2; ++i) {
+        make_base_ortho(&cam, 45.0f);
+        cam.ortho_size = bad_size[i];
+        arm_sentinel(&camera, &sentinel);
+        check(!zcsr_scene_submit_camera_2_5d(&cam, &camera),
+              "degenerate ortho_size rejected");
+        check_untouched(&camera, &sentinel, "ortho_size leaves out untouched");
+    }
 }
 
 static void test_world_quad(void) {
@@ -125,14 +294,14 @@ static void test_lit_order(void) {
     zcsr_scene scene;
     zcsr_scene_entity far_e, raised_e, near_e, light_e;
     zcsr_entity_id far_id, raised_id, near_id, light_id;
-    zcsr_camera camera;
+    zcsr_camera_2_5d camera;
     size_t order[ZCSR_SCENE_MAX_ENTITIES];
     size_t count;
 
     zcsr_scene_init(&scene);
-    zcsr_scene_camera_init(&scene.camera, 1280, 720, 0.0f, 45.0f, 0.0f,
+    zcsr_camera_3d_ortho_init(&scene.camera, 1280, 720, 0.0f, 45.0f, 0.0f,
                            20.0f, 5.0f);
-    check(zcsr_scene_camera_to_camera(&scene.camera, &camera),
+    check(zcsr_scene_submit_camera_2_5d(&scene.camera, &camera),
           "lit-order camera adapts");
 
     /* Same layer/order: q = shear*(scene_z - center_y) + scene_y.
@@ -177,14 +346,14 @@ static void test_lit_order_cross_layer(void) {
     zcsr_scene scene;
     zcsr_scene_entity near_top, far_low;
     zcsr_entity_id near_id, far_id;
-    zcsr_camera camera;
+    zcsr_camera_2_5d camera;
     size_t order[ZCSR_SCENE_MAX_ENTITIES];
     size_t count;
 
     zcsr_scene_init(&scene);
-    zcsr_scene_camera_init(&scene.camera, 1280, 720, 0.0f, 45.0f, 0.0f,
+    zcsr_camera_3d_ortho_init(&scene.camera, 1280, 720, 0.0f, 45.0f, 0.0f,
                            20.0f, 5.0f);
-    check(zcsr_scene_camera_to_camera(&scene.camera, &camera),
+    check(zcsr_scene_submit_camera_2_5d(&scene.camera, &camera),
           "cross-layer camera adapts");
 
     /* q = shear*(scene_z - center_y) + scene_y; at 45 deg shear=1,
@@ -211,6 +380,8 @@ static void test_lit_order_cross_layer(void) {
 
 int main(void) {
     test_camera_adapter();
+    test_camera_adapter_pitch_bounds();
+    test_camera_adapter_reject();
     test_world_quad();
     test_lit_order();
     test_lit_order_cross_layer();

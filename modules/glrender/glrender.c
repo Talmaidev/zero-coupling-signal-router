@@ -16,22 +16,79 @@
 #include "glrender_internal.h"
 #include "glrender_gl.h"
 #include "zcsr/diagnostics.h"
+#include "zcsr/platform_predicates.h"
 
 #include <string.h> /* memset: zero the renderer buffer */
+
+/* MSVC's C headers do not define C11 max_align_t; provide the equivalent
+ * fundamental-alignment type for the compile-time check below. */
+#if ZCSR_COMPILER_IS_MSVC && !defined(__cplusplus)
+typedef union {
+    void* p;
+    long double ld;
+    long long ll;
+} max_align_t;
+#endif
 
 /* The contract publishes ZCSR_GL_RENDERER_BYTES so hosts stop guessing. If the
  * struct ever outgrows it, fail the build here instead of returning NULL in the
  * field with only "no renderer" to show for it. */
 _Static_assert(sizeof(struct zcsr_gl_renderer) <= ZCSR_GL_RENDERER_BYTES,
                "zcsr_gl_renderer outgrew ZCSR_GL_RENDERER_BYTES; update the contract size");
+_Static_assert(_Alignof(struct zcsr_gl_renderer) <= _Alignof(max_align_t),
+               "renderer alignment exceeds malloc alignment");
 
 size_t zcsr_gl_renderer_bytes_required(void) {
     return sizeof(struct zcsr_gl_renderer);
 }
 
+bool zcsr_gl_renderer_failed(const zcsr_gl_renderer* r) {
+    return r ? r->render_failed : false;
+}
+
 /* ===========================================================================================
- * Lifecycle: platform_init → core_init → instanced_init (reverse on failure / destroy)
+ * Lifecycle: platform_init → actual-context validation → capability gate →
+ * core_init → instanced_init → l2d_init → frame_init (reverse on failure/destroy)
  * =========================================================================================== */
+
+static const char* zcsr_gl_failure_kind_name(zcsr_gl_platform_failure kind) {
+    switch (kind) {
+    case ZCSR_GL_PLATFORM_FAIL_DISPLAY_INIT: return "display/window-init";
+    case ZCSR_GL_PLATFORM_FAIL_CONFIG: return "config/pixel-format";
+    case ZCSR_GL_PLATFORM_FAIL_BOOTSTRAP_CONTEXT: return "bootstrap-context";
+    case ZCSR_GL_PLATFORM_FAIL_CREATE_CONTEXT_EXT: return "create-context-extension";
+    case ZCSR_GL_PLATFORM_FAIL_CONTEXT_REQUEST: return "context-request-rejected";
+    case ZCSR_GL_PLATFORM_FAIL_MAKE_CURRENT: return "make-current";
+    case ZCSR_GL_PLATFORM_FAIL_GLAD_LOAD: return "glad-load";
+    case ZCSR_GL_PLATFORM_FAIL_CONTEXT_VALIDATION: return "context-validation";
+    case ZCSR_GL_PLATFORM_FAIL_CAPABILITY: return "capability-gate";
+    case ZCSR_GL_PLATFORM_FAIL_MODULE_INIT: return "module-init";
+    case ZCSR_GL_PLATFORM_FAIL_NONE:
+    default: return "unspecified";
+    }
+}
+
+static void zcsr_gl_log_create_failure(const zcsr_gl_renderer* r,
+                                       const char* fallback_stage,
+                                       const char* fallback_detail) {
+    const char* stage = (r && r->platform_failure_stage)
+                            ? r->platform_failure_stage : fallback_stage;
+    const char* detail = (r && r->platform_failure_detail)
+                             ? r->platform_failure_detail : fallback_detail;
+    const char* api = (r && r->expected_api_gles) ? "OpenGL ES" : "OpenGL desktop";
+    const char* profile = (r && r->expected_core_profile && !r->expected_api_gles)
+                              ? " core" : "";
+    zcsr_gl_platform_failure kind = r ? r->platform_failure
+                                      : ZCSR_GL_PLATFORM_FAIL_NONE;
+    long code = r ? r->platform_failure_code : 0;
+    int major = r ? r->expected_version_major : 0;
+    int minor = r ? r->expected_version_minor : 0;
+    ZCSR_LOG_ERROR("glrender",
+        "create failed: backend=%s expected_api=%s requested=%d.%d%s "
+        "stage=%s kind=%s detail=%s platform_error=%ld",
+        zcsr_gl_platform_backend_name(), api, major, minor, profile,
+        stage, zcsr_gl_failure_kind_name(kind), detail, code);
+}
 
 zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t bytes) {
     zcsr_gl_renderer* r;
@@ -40,7 +97,23 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
     memset(r, 0, sizeof(*r));
     r->surface = surface;
     if (!zcsr_gl_platform_init(r, surface)) {
-        ZCSR_LOG_ERROR("glrender", "create: platform init failed (no GL 3.3 core context)");
+        if (r->platform_failure == ZCSR_GL_PLATFORM_FAIL_NONE) {
+            zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_DISPLAY_INIT,
+                                  "platform-init", "platform init failed", 0);
+        }
+        zcsr_gl_log_create_failure(r, "platform-init", "platform init failed");
+        /* platform_destroy is partial-state safe and idempotent: it releases
+         * every handle the leaf recorded and leaves no current context. */
+        zcsr_gl_platform_destroy(r);
+        memset(r, 0, sizeof(*r));
+        return 0;
+    }
+    /* Final context is current and the base GLAD loader succeeded. Validate
+     * the actual API family/version/profile/GLSL before GPU or capability
+     * probing and before any renderer module initialization. */
+    if (!zcsr_gl_validate_context(r)) {
+        zcsr_gl_log_create_failure(r, "context-validation", "actual context validation failed");
+        zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
         return 0;
     }
@@ -49,32 +122,46 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
      * Mesa driver visible on Intel/AMD iGPU machines. */
     zcsr_gl_detect_gpu(r);
     zcsr_gl_detect_capabilities(r);
+    if (!(r->context_is_gles ? r->cap_gles3 : r->cap_core_33)) {
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_CAPABILITY,
+                              "capability-version", "validated version did not satisfy capability gate", 0);
+        zcsr_gl_log_create_failure(r, "capability-version", "capability gate failed");
+        zcsr_gl_platform_destroy(r);
+        memset(r, 0, sizeof(*r));
+        return 0;
+    }
+    if (!r->cap_float_color) {
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_CAPABILITY,
+                              "capability-float-color", "RGBA16F color-renderable FBO probe failed", 0);
+        zcsr_gl_log_create_failure(r, "capability-float-color", "RGBA16F unavailable");
+        zcsr_gl_platform_destroy(r);
+        memset(r, 0, sizeof(*r));
+        return 0;
+    }
     if (!zcsr_gl_core_init(r)) {
-        /* core_init may have created partial GL resources (program/vao/vbo/fbo/white_tex/font_tex)
-         * before failing — release them before tearing down platform. */
-        ZCSR_LOG_ERROR("glrender", "create: core init failed (sprite program/VAO/FBO)");
-        zcsr_gl_core_destroy(r);
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_MODULE_INIT,
+                              "core-init", "sprite program/VAO/FBO init failed", 0);
+        zcsr_gl_log_create_failure(r, "core-init", "core init failed");
+        /* Fail-closed: the renderer-owned context is unshared; destroying it
+         * reclaims every partial object without any module GL cleanup calls. */
         zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
         return 0;
     }
     if (!zcsr_gl_instanced_init(r)) {
-        /* N3 fix: instanced_init may have created partial GL resources (program/VAO/VBOs)
-         * before failing — release them before tearing down core/platform. */
-        ZCSR_LOG_ERROR("glrender", "create: instanced init failed (instanced program/VAO/VBO)");
-        zcsr_gl_instanced_destroy(r);
-        zcsr_gl_core_destroy(r);
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_MODULE_INIT,
+                              "instanced-init", "instanced program/VAO/VBO init failed", 0);
+        zcsr_gl_log_create_failure(r, "instanced-init", "instanced init failed");
+        /* Creation-phase errors (including terminal OOM/context loss) make no
+         * further GL calls and take no module GL destroy path. */
         zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
         return 0;
     }
     if (!zcsr_gl_l2d_init(r)) {
-        /* Same rollback shape as the instanced_init failure above: l2d_init may have created
-         * partial GL resources (programs/VAO/VBO/MRT slots) before failing. */
-        ZCSR_LOG_ERROR("glrender", "create: light2d init failed (programs/MRT)");
-        zcsr_gl_l2d_destroy(r);
-        zcsr_gl_instanced_destroy(r);
-        zcsr_gl_core_destroy(r);
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_MODULE_INIT,
+                              "light2d-init", "light2d programs/MRT init failed", 0);
+        zcsr_gl_log_create_failure(r, "light2d-init", "light2d init failed");
         zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
         return 0;
@@ -83,11 +170,9 @@ zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t byt
      * RGBA16F color attachment; creation fails loudly if the device cannot
      * provide one instead of silently falling back to display-domain writes. */
     if (!zcsr_gl_frame_init(r)) {
-        ZCSR_LOG_ERROR("glrender", "create: linear frame init failed (RGBA16F attachment)");
-        zcsr_gl_frame_destroy(r);
-        zcsr_gl_l2d_destroy(r);
-        zcsr_gl_instanced_destroy(r);
-        zcsr_gl_core_destroy(r);
+        zcsr_gl_platform_fail(r, ZCSR_GL_PLATFORM_FAIL_MODULE_INIT,
+                              "frame-init", "linear RGBA16F frame init failed", 0);
+        zcsr_gl_log_create_failure(r, "frame-init", "linear frame init failed");
         zcsr_gl_platform_destroy(r);
         memset(r, 0, sizeof(*r));
         return 0;
@@ -113,15 +198,34 @@ zcsr_gl_renderer* zcsr_gl_create_with_backend(zcsr_surface* surface, void* buffe
 }
 
 void zcsr_gl_destroy(zcsr_gl_renderer* r) {
+    bool gl_cleanup;
     if (!r) return;
-    zcsr_gl_make_current(r);
-    zcsr_gl_3d_destroy(r);
-    zcsr_gl_frame_destroy(r);
-    zcsr_gl_l2d_destroy(r);
-    zcsr_gl_gpu_timer_destroy(r);
-    zcsr_gl_instanced_destroy(r);
-    zcsr_gl_core_destroy(r);
+    gl_cleanup = zcsr_gl_make_current(r) && !r->render_failed;
+    if (gl_cleanup) {
+        zcsr_gl_error_report rep = zcsr_gl_drain_errors("teardown preflight");
+        if (rep.any) {
+            gl_cleanup = false;
+        } else if (r->inst_persist_ready) {
+            glFinish();
+            rep = zcsr_gl_drain_errors("teardown after glFinish");
+            if (rep.any) {
+                gl_cleanup = false;
+            } else {
+                zcsr_gl_ring_teardown_gl(r);
+            }
+        }
+    }
+    if (gl_cleanup) {
+        zcsr_gl_3d_destroy(r);
+        zcsr_gl_frame_destroy(r);
+        zcsr_gl_l2d_destroy(r);
+        zcsr_gl_gpu_timer_destroy(r);
+        zcsr_gl_instanced_destroy(r);
+        zcsr_gl_core_destroy(r);
+    }
     zcsr_gl_platform_destroy(r);
+    zcsr_gl_context_state_reset();
+    zcsr_gl_gpu_timer_reset();
     memset(r, 0, sizeof(*r));
 }
 

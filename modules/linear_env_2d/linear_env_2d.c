@@ -1,5 +1,6 @@
 #include "zcsr/linear_space/env_2d.h"
 #include "zcsr/linear_space/detail_2d_common.h"
+#include "zcsr/generated/camera_2d_forward.h"
 
 #include <math.h>
 
@@ -17,6 +18,8 @@ static void env2d_project(const zcsr_linear_env* env,
                           const zcsr_vec3* world,
                           zcsr_screen_point* out_screen) {
     const zcsr_env_2d_config* c;
+    zcsr_camera_2d cam;
+    float sx, sy;
     (void)env;
     if (out_screen == NULL) return;
     out_screen->x = 0.0f;
@@ -25,14 +28,16 @@ static void env2d_project(const zcsr_linear_env* env,
     out_screen->sort_key = 0.0f;
     if (!env2d_config_valid(config) || world == NULL) return;
     c = &config->u.two_d;
-    zcsr_linear_project_height_shear(c->view_w,
-                                     c->view_h,
-                                     c->center_x,
-                                     c->center_y,
-                                     c->px_per_unit,
-                                     0.0f,
-                                     world,
-                                     out_screen);
+    cam.center_x = c->center_x;
+    cam.center_y = c->center_y;
+    cam.px_per_unit = c->px_per_unit;
+    cam.view_w = c->view_w;
+    cam.view_h = c->view_h;
+    /* 2D similarity forward: the single CPU arithmetic source generated from
+     * projection/camera_2d.proj.json. */
+    zcsr_generated_camera_2d_forward(&cam, world->x, world->y, &sx, &sy);
+    out_screen->x = sx;
+    out_screen->y = sy;
     /* The 2D identity has no geometric depth and no 2.5D sort key. */
     out_screen->depth = 0.0f;
     out_screen->sort_key = 0.0f;

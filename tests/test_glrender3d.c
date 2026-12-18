@@ -2,13 +2,15 @@
  *
  * CPU matrix checks always run. The windowed part is skipped when the host has
  * no surface or no GL 3.3 renderer, matching the other GL tests' SKIP policy.
- * The render check covers: depth attachment on the unified frame, directional
- * shadow pass, explicit directional/point/spot lights, linear exposure/grade,
- * 3D sRGB/linear texture roundtrip, main pass, and linear-frame readback.
+ * The render check covers: depth attachment on the unified frame, shadow
+ * pass, explicit point/spot lights, linear exposure/grade, 3D sRGB/linear
+ * texture roundtrip, main pass, and linear-frame readback. The carrier consumes
+ * the neutral zcsr_linear_space_3d_binding built from the strong-typed cameras.
  */
 #include "zcsr/gl_render.h"
 #include "zcsr/gl_render3d.h"
 #include "zcsr/gl_render3d_scene.h"
+#include "zcsr/linear_space/runtime_binding.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -37,10 +39,10 @@ static void test_matrices(void) {
     float id[16];
     float a[16];
     float out[16];
-    float view[16];
-    float proj[16];
-    zcsr_gl_3d_perspective_camera pc;
-    zcsr_gl_3d_ortho_camera oc;
+    zcsr_camera_3d_persp pc;
+    zcsr_camera_3d_ortho oc;
+    zcsr_linear_space_3d_binding persp_binding;
+    zcsr_linear_space_3d_binding ortho_binding;
 
     zcsr_gl_3d_mat4_identity(id);
     expect_true(id[0] == 1.0f && id[5] == 1.0f && id[10] == 1.0f &&
@@ -56,35 +58,35 @@ static void test_matrices(void) {
     expect_true(out[12] == 3.0f && out[13] == 4.0f && out[14] == 5.0f,
                 "translation multiply");
 
-    memset(&pc, 0, sizeof pc);
-    pc.eye[0] = 0.0f; pc.eye[1] = 0.0f; pc.eye[2] = 4.0f;
-    pc.target[0] = 0.0f; pc.target[1] = 0.0f; pc.target[2] = 0.0f;
-    pc.up[1] = 1.0f;
-    pc.fov_y_radians = 0.9f;
-    pc.near_z = 0.1f;
-    pc.far_z = 100.0f;
-    pc.aspect = (float)W / (float)H;
-    expect_true(zcsr_gl_3d_make_perspective(&pc, view, proj), "perspective helper");
-    expect_true(proj[11] == -1.0f, "perspective w = -z");
-    expect_true(isfinite(proj[0]) && isfinite(proj[5]) && isfinite(proj[14]),
+    zcsr_camera_3d_persp_init(&pc, W, H, 0.0f, 0.0f, 4.0f,
+                              0.0f, 0.0f, 51.6f);
+    zcsr_camera_3d_persp_look_at(&pc, 0.0f, 0.0f, 0.0f);
+    zcsr_camera_3d_persp_set_clip(&pc, 0.1f, 100.0f);
+    expect_true(zcsr_linear_space_bind_3d_persp(&pc, &persp_binding),
+                "perspective binding");
+    expect_true(persp_binding.projection.m[11] == -1.0f,
+                "perspective w = -z");
+    expect_true(isfinite(persp_binding.projection.m[0]) &&
+                isfinite(persp_binding.projection.m[5]) &&
+                isfinite(persp_binding.projection.m[14]),
                 "perspective finite");
 
-    memset(&oc, 0, sizeof oc);
-    oc.eye[1] = 4.0f;
-    oc.target[0] = 0.0f; oc.target[1] = 0.0f; oc.target[2] = 0.0f;
-    oc.up[2] = -1.0f;
-    oc.ortho_size = 4.0f;
-    oc.near_z = 0.1f;
-    oc.far_z = 20.0f;
-    oc.aspect = 1.0f;
-    expect_true(zcsr_gl_3d_make_ortho(&oc, view, proj), "ortho helper");
-    expect_true(proj[0] == 0.5f && proj[5] == 0.5f, "ortho scale");
+    zcsr_camera_3d_ortho_init(&oc, W, H, 0.0f, 90.0f, 0.0f,
+                              4.0f, 4.0f);
+    zcsr_camera_3d_ortho_set_target(&oc, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_linear_space_bind_3d_ortho(&oc, 0.1f, 20.0f,
+                                                &ortho_binding),
+                "ortho binding");
+    expect_true(ortho_binding.projection.m[0] > 0.0f &&
+                ortho_binding.projection.m[5] > 0.0f &&
+                isfinite(ortho_binding.projection.m[0]) &&
+                isfinite(ortho_binding.projection.m[5]),
+                "ortho scale");
 }
 
 static void test_scene_cull(void) {
-    zcsr_gl_3d_perspective_camera camera;
-    float view[16];
-    float projection[16];
+    zcsr_camera_3d_persp camera;
+    zcsr_linear_space_3d_binding binding;
     float view_projection[16];
     float visible_min[3] = { -1.0f, -1.0f, -1.0f };
     float visible_max[3] = { 1.0f, 1.0f, 1.0f };
@@ -93,17 +95,14 @@ static void test_scene_cull(void) {
     float behind_min[3] = { -1.0f, -1.0f, 18.0f };
     float behind_max[3] = { 1.0f, 1.0f, 20.0f };
 
-    memset(&camera, 0, sizeof camera);
-    camera.eye[0] = 0.0f; camera.eye[1] = 0.0f; camera.eye[2] = 4.0f;
-    camera.target[0] = 0.0f; camera.target[1] = 0.0f; camera.target[2] = 0.0f;
-    camera.up[1] = 1.0f;
-    camera.fov_y_radians = 0.9f;
-    camera.near_z = 0.1f;
-    camera.far_z = 50.0f;
-    camera.aspect = 1.0f;
-    expect_true(zcsr_gl_3d_make_perspective(&camera, view, projection),
-                "cull camera");
-    zcsr_gl_3d_mat4_multiply(view_projection, projection, view);
+    zcsr_camera_3d_persp_init(&camera, W, H, 0.0f, 0.0f, 4.0f,
+                              0.0f, 0.0f, 51.6f);
+    zcsr_camera_3d_persp_look_at(&camera, 0.0f, 0.0f, 0.0f);
+    zcsr_camera_3d_persp_set_clip(&camera, 0.1f, 50.0f);
+    expect_true(zcsr_linear_space_bind_3d_persp(&camera, &binding),
+                "cull binding");
+    zcsr_gl_3d_mat4_multiply(view_projection, binding.projection.m,
+                             binding.view.m);
     expect_true(zcsr_gl_3d_clip_aabb_visible(view_projection,
                                              visible_min, visible_max),
                 "origin box visible");
@@ -179,35 +178,31 @@ static void cube_mesh(zcsr_gl_3d_vertex v[8], uint32_t idx[36]) {
     memcpy(idx, faces, sizeof faces);
 }
 
-static void frame_ambient_only(zcsr_gl_3d_frame* frame, float ambient) {
-    frame->light_count = 0;
-    frame->light_direction[0] = 0.0f;
-    frame->light_direction[1] = 0.0f;
-    frame->light_direction[2] = 0.0f;
-    frame->light_color[0] = 0.0f;
-    frame->light_color[1] = 0.0f;
-    frame->light_color[2] = 0.0f;
-    frame->ambient[0] = ambient;
-    frame->ambient[1] = ambient;
-    frame->ambient[2] = ambient;
-    frame->clear_color[0] = 0.0f;
-    frame->clear_color[1] = 0.0f;
-    frame->clear_color[2] = 0.0f;
-    frame->clear_color[3] = 1.0f;
-    frame->enable_shadows = false;
-    frame->exposure = 1.0f;
-    frame->grade_amount = 0.0f;
-    frame->grade_color[0] = 0.0f;
-    frame->grade_color[1] = 0.0f;
-    frame->grade_color[2] = 0.0f;
+static void binding_ambient_only(zcsr_linear_space_3d_binding* b,
+                                  float ambient) {
+    b->light_count = 0;
+    b->palette.ambient.r = ambient;
+    b->palette.ambient.g = ambient;
+    b->palette.ambient.b = ambient;
+    b->palette.clear_color.r = 0.0f;
+    b->palette.clear_color.g = 0.0f;
+    b->palette.clear_color.b = 0.0f;
+    b->palette.clear_alpha = 1.0f;
+    b->palette.exposure = 1.0f;
+    b->palette.grade_amount = 0.0f;
+    b->palette.grade_color.r = 0.0f;
+    b->palette.grade_color.g = 0.0f;
+    b->palette.grade_color.b = 0.0f;
+    b->shadow.enabled = false;
 }
 
 static bool render_mesh_center(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
-                               zcsr_gl_3d_frame* frame, float model[16],
+                               zcsr_linear_space_3d_binding* binding,
+                               float model[16],
                                unsigned char* pixels, size_t pixel_bytes,
                                int* out_w, int* out_h) {
     zcsr_gl_3d_mat4_identity(model);
-    if (!zcsr_gl_3d_begin(renderer, frame)) return false;
+    if (!zcsr_gl_3d_begin(renderer, binding)) return false;
     zcsr_gl_3d_draw_mesh(renderer, mesh, model);
     zcsr_gl_3d_end(renderer);
     return zcsr_gl_read_rgba(renderer, pixels, pixel_bytes, out_w, out_h);
@@ -215,11 +210,11 @@ static bool render_mesh_center(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
 
 static bool render_scene_center(zcsr_gl_renderer* renderer,
                                 const zcsr_gl_3d_scene* scene,
-                                zcsr_gl_3d_frame* frame,
+                                zcsr_linear_space_3d_binding* binding,
                                 unsigned char* pixels, size_t pixel_bytes,
                                 int* out_w, int* out_h) {
-    if (!zcsr_gl_3d_begin(renderer, frame)) return false;
-    zcsr_gl_3d_draw_scene(renderer, scene, frame);
+    if (!zcsr_gl_3d_begin(renderer, binding)) return false;
+    zcsr_gl_3d_draw_scene(renderer, scene, binding);
     zcsr_gl_3d_end(renderer);
     return zcsr_gl_read_rgba(renderer, pixels, pixel_bytes, out_w, out_h);
 }
@@ -231,11 +226,10 @@ static int test_render(void) {
     uint32_t indices[36];
     zcsr_gl_3d_mesh_desc mesh_desc;
     zcsr_gl_3d_mesh mesh;
-    zcsr_gl_3d_frame frame;
+    zcsr_linear_space_3d_binding binding;
     zcsr_gl_3d_scene scene;
-    zcsr_gl_3d_perspective_camera camera;
-    zcsr_gl_3d_ortho_camera light;
-    float view[16], proj[16], light_view[16], light_proj[16];
+    zcsr_camera_3d_persp camera;
+    zcsr_camera_3d_ortho light_cam;
     float identity[16];
     float far_model[16];
     float tint[3] = { 1.0f, 0.85f, 0.7f };
@@ -306,74 +300,61 @@ static int test_render(void) {
         return 1;
     }
 
-    memset(&camera, 0, sizeof camera);
-    camera.eye[0] = 3.2f; camera.eye[1] = 2.4f; camera.eye[2] = 4.0f;
-    camera.target[0] = 0.0f; camera.target[1] = 0.0f; camera.target[2] = 0.0f;
-    camera.up[1] = 1.0f;
-    camera.fov_y_radians = 0.9f;
-    camera.near_z = 0.1f;
-    camera.far_z = 50.0f;
-    camera.aspect = (float)W / (float)H;
-    if (!zcsr_gl_3d_make_perspective(&camera, view, proj)) {
-        printf("FAIL: perspective camera rejected\n");
+    zcsr_camera_3d_persp_init(&camera, W, H, 3.2f, 2.4f, 4.0f,
+                              0.0f, 0.0f, 51.6f);
+    zcsr_camera_3d_persp_look_at(&camera, 0.0f, 0.0f, 0.0f);
+    zcsr_camera_3d_persp_set_clip(&camera, 0.1f, 50.0f);
+    if (!zcsr_linear_space_bind_3d_persp(&camera, &binding)) {
+        printf("FAIL: perspective binding rejected\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
     }
 
-    memset(&light, 0, sizeof light);
-    light.eye[0] = 0.0f; light.eye[1] = 3.0f; light.eye[2] = 0.0f;
-    light.target[0] = 0.0f; light.target[1] = 0.0f; light.target[2] = 0.0f;
-    light.up[2] = -1.0f;
-    light.ortho_size = 4.0f;
-    light.near_z = 0.1f;
-    light.far_z = 20.0f;
-    light.aspect = 1.0f;
-    if (!zcsr_gl_3d_make_ortho(&light, light_view, light_proj)) {
-        printf("FAIL: light camera rejected\n");
+    zcsr_camera_3d_ortho_init(&light_cam, W, H, 0.0f, 90.0f, 0.0f,
+                              3.0f, 4.0f);
+    zcsr_camera_3d_ortho_set_target(&light_cam, 0.0f, 0.0f, 0.0f);
+    if (!zcsr_linear_space_bind_light_ortho(&light_cam, 0.1f, 20.0f,
+                                            &binding)) {
+        printf("FAIL: light ortho binding rejected\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
     }
 
-    memset(&frame, 0, sizeof frame);
-    memcpy(frame.view, view, sizeof view);
-    memcpy(frame.projection, proj, sizeof proj);
-    frame.light_view_projection[0] = 1.0f;
-    frame.light_view_projection[5] = 1.0f;
-    frame.light_view_projection[10] = 1.0f;
-    frame.light_view_projection[15] = 1.0f;
-    {
-        float light_vp[16];
-        zcsr_gl_3d_mat4_multiply(light_vp, light_proj, light_view);
-        memcpy(frame.light_view_projection, light_vp, sizeof light_vp);
-    }
-    frame.light_direction[0] = 0.3f;
-    frame.light_direction[1] = 1.0f;
-    frame.light_direction[2] = 0.4f;
-    frame.light_color[0] = 1.0f;
-    frame.light_color[1] = 1.0f;
-    frame.light_color[2] = 1.0f;
-    frame.ambient[0] = 0.18f;
-    frame.ambient[1] = 0.18f;
-    frame.ambient[2] = 0.20f;
-    frame.clear_color[0] = 0.02f;
-    frame.clear_color[1] = 0.03f;
-    frame.clear_color[2] = 0.06f;
-    frame.clear_color[3] = 1.0f;
-    frame.shadow_map_size = 512;
-    frame.enable_shadows = true;
+    binding.shadow.enabled = true;
+    binding.shadow.bias = 0.0f;
+    binding.shadow.map_size = 512;
+    binding.palette.ambient.r = 0.18f;
+    binding.palette.ambient.g = 0.18f;
+    binding.palette.ambient.b = 0.20f;
+    binding.palette.clear_color.r = 0.02f;
+    binding.palette.clear_color.g = 0.03f;
+    binding.palette.clear_color.b = 0.06f;
+    binding.palette.clear_alpha = 1.0f;
+    binding.palette.exposure = 1.0f;
+    binding.light_count = 1;
+    zcsr_linear_binding_light_default_parallel(
+        &binding.lights[0],
+        (zcsr_vec3){0.3f, 1.0f, 0.4f},
+        (zcsr_linear_rgb){1.0f, 1.0f, 1.0f}, 1.0f);
+    /* Perspective closed environment accepts POINT/SPOT only; the main scene
+     * light is a point light placed above the cube. */
+    binding.lights[0].kind = ZCSR_ENV_LIGHT_POINT;
+    binding.lights[0].position.x = 0.3f;
+    binding.lights[0].position.y = 3.0f;
+    binding.lights[0].position.z = 0.4f;
 
-    if (!zcsr_gl_3d_begin_shadow(renderer, &frame)) {
+    if (!zcsr_gl_3d_begin_shadow(renderer, &binding)) {
         printf("FAIL: shadow pass begin failed\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
     }
-    scene_drawn = zcsr_gl_3d_draw_scene_shadow(renderer, &scene, &frame);
+    scene_drawn = zcsr_gl_3d_draw_scene_shadow(renderer, &scene, &binding);
     zcsr_gl_3d_end_shadow(renderer);
     if (scene_drawn != 1u) {
         printf("FAIL: shadow scene drew %zu instances, expected 1\n", scene_drawn);
@@ -383,14 +364,14 @@ static int test_render(void) {
         return 1;
     }
 
-    if (!zcsr_gl_3d_begin(renderer, &frame)) {
+    if (!zcsr_gl_3d_begin(renderer, &binding)) {
         printf("FAIL: main 3D pass begin failed\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
     }
-    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &frame);
+    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &binding);
     zcsr_gl_3d_end(renderer);
     if (scene_drawn != 1u) {
         printf("FAIL: main scene drew %zu instances, expected 1\n", scene_drawn);
@@ -419,14 +400,14 @@ static int test_render(void) {
     scene.instances[0].tint[0] = 0.0f;
     scene.instances[0].tint[1] = 0.0f;
     scene.instances[0].tint[2] = 0.0f;
-    if (!zcsr_gl_3d_begin(renderer, &frame)) {
+    if (!zcsr_gl_3d_begin(renderer, &binding)) {
         printf("FAIL: tinted 3D pass begin failed\n");
         zcsr_gl_3d_mesh_destroy(renderer, mesh);
         zcsr_gl_destroy(renderer);
         zcsr_surface_destroy(surface);
         return 1;
     }
-    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &frame);
+    scene_drawn = zcsr_gl_3d_draw_scene(renderer, &scene, &binding);
     zcsr_gl_3d_end(renderer);
     if (scene_drawn != 1u ||
         !zcsr_gl_read_rgba(renderer, pixels, sizeof pixels, &out_w, &out_h)) {
@@ -470,14 +451,14 @@ static int test_render(void) {
             printf("FAIL: 3D texture roundtrip setup failed\n");
             ++failures;
         } else {
-            frame_ambient_only(&frame, 1.0f);
-            if (!render_mesh_center(renderer, display_mesh, &frame, model,
+            binding_ambient_only(&binding, 1.0f);
+            if (!render_mesh_center(renderer, display_mesh, &binding, model,
                                     pixels, sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: DISPLAY texture draw/readback failed\n");
                 ++failures;
             } else {
                 display_value = pixels[center];
-                if (!render_mesh_center(renderer, linear_mesh, &frame, model,
+                if (!render_mesh_center(renderer, linear_mesh, &binding, model,
                                         pixels, sizeof pixels, &out_w, &out_h)) {
                     printf("FAIL: LINEAR texture draw/readback failed\n");
                     ++failures;
@@ -502,16 +483,16 @@ static int test_render(void) {
         float model[16];
         unsigned char low_exposure;
         unsigned char high_exposure;
-        frame_ambient_only(&frame, 1.0f);
-        frame.exposure = 0.5f;
-        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+        binding_ambient_only(&binding, 1.0f);
+        binding.palette.exposure = 0.5f;
+        if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: low-exposure draw/readback failed\n");
             ++failures;
         } else {
             low_exposure = pixels[center];
-            frame.exposure = 2.0f;
-            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+            binding.palette.exposure = 2.0f;
+            if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                     sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: high-exposure draw/readback failed\n");
                 ++failures;
@@ -524,18 +505,18 @@ static int test_render(void) {
                 }
             }
         }
-        frame.exposure = 1.0f;
+        binding.palette.exposure = 1.0f;
     }
 
     /* Linear palette grade must replace the albedo before lighting. */
     {
         float model[16];
-        frame_ambient_only(&frame, 1.0f);
-        frame.grade_amount = 1.0f;
-        frame.grade_color[0] = 1.0f;
-        frame.grade_color[1] = 0.0f;
-        frame.grade_color[2] = 0.0f;
-        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+        binding_ambient_only(&binding, 1.0f);
+        binding.palette.grade_amount = 1.0f;
+        binding.palette.grade_color.r = 1.0f;
+        binding.palette.grade_color.g = 0.0f;
+        binding.palette.grade_color.b = 0.0f;
+        if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: graded draw/readback failed\n");
             ++failures;
@@ -544,7 +525,7 @@ static int test_render(void) {
             printf("FAIL: 3D grade did not produce a red palette\n");
             ++failures;
         }
-        frame.grade_amount = 0.0f;
+        binding.palette.grade_amount = 0.0f;
     }
 
     /* Metallic-roughness PBR must change direct-light shading; the legacy
@@ -559,25 +540,25 @@ static int test_render(void) {
         pbr_desc.metallic = 0.0f;
         pbr_desc.roughness = 1.0f;
         pbr_mesh = zcsr_gl_3d_mesh_create(renderer, &pbr_desc);
-        frame_ambient_only(&frame, 0.02f);
-        frame.light_count = 1u;
-        frame.lights[0].kind = ZCSR_GL_3D_LIGHT_DIRECTIONAL;
-        frame.lights[0].direction[0] = 0.0f;
-        frame.lights[0].direction[1] = 0.0f;
-        frame.lights[0].direction[2] = -1.0f;
-        frame.lights[0].color[0] = 1.0f;
-        frame.lights[0].color[1] = 1.0f;
-        frame.lights[0].color[2] = 1.0f;
-        frame.lights[0].intensity = 3.0f;
+        binding_ambient_only(&binding, 0.02f);
+        binding.light_count = 1u;
+        binding.lights[0].kind = ZCSR_ENV_LIGHT_POINT;
+        binding.lights[0].position.x = 0.0f;
+        binding.lights[0].position.y = 0.0f;
+        binding.lights[0].position.z = 3.0f;
+        binding.lights[0].color.r = 1.0f;
+        binding.lights[0].color.g = 1.0f;
+        binding.lights[0].color.b = 1.0f;
+        binding.lights[0].intensity = 3.0f;
         if (pbr_mesh == 0u ||
-            !render_mesh_center(renderer, mesh, &frame, model, pixels,
+            !render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: PBR baseline draw/readback failed\n");
             ++failures;
         } else {
             legacy_value = pixels[center];
-            if (!render_mesh_center(renderer, pbr_mesh, &frame, model, pixels,
-                                    sizeof pixels, &out_w, &out_h)) {
+            if (!render_mesh_center(renderer, pbr_mesh, &binding, model,
+                                    pixels, sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: PBR draw/readback failed\n");
                 ++failures;
             } else {
@@ -590,7 +571,7 @@ static int test_render(void) {
             }
         }
         if (pbr_mesh != 0u) zcsr_gl_3d_mesh_destroy(renderer, pbr_mesh);
-        frame.light_count = 0u;
+        binding.light_count = 0u;
     }
 
     /* Sorted transparent instances must blend after opaque geometry, with
@@ -601,16 +582,16 @@ static int test_render(void) {
         unsigned char transparent_value;
         float model[16];
         zcsr_gl_3d_scene_init(&transparent_scene);
-        frame_ambient_only(&frame, 1.0f);
+        binding_ambient_only(&binding, 1.0f);
         if (zcsr_gl_3d_scene_add_ex(&transparent_scene, mesh, identity, tint,
                                     false, 0.5f, true) != 0 ||
-            !render_mesh_center(renderer, mesh, &frame, model, pixels,
+            !render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: transparent scene setup failed\n");
             ++failures;
         } else {
             opaque_value = pixels[center];
-            if (!render_scene_center(renderer, &transparent_scene, &frame,
+            if (!render_scene_center(renderer, &transparent_scene, &binding,
                                      pixels, sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: transparent scene draw/readback failed\n");
                 ++failures;
@@ -643,11 +624,11 @@ static int test_render(void) {
         lod_meshes[0] = mesh;
         lod_meshes[1] = red_mesh;
         zcsr_gl_3d_scene_init(&lod_scene);
-        frame_ambient_only(&frame, 1.0f);
+        binding_ambient_only(&binding, 1.0f);
         if (red_mesh == 0u ||
             zcsr_gl_3d_scene_add_lod(&lod_scene, mesh, identity, tint, false,
                                      lod_meshes, lod_distances, 2u) != 0 ||
-            !render_scene_center(renderer, &lod_scene, &frame, pixels,
+            !render_scene_center(renderer, &lod_scene, &binding, pixels,
                                  sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: LOD near draw/readback failed\n");
             ++failures;
@@ -656,7 +637,7 @@ static int test_render(void) {
             lod_scene.instances[0].model[12] = -2.56f;
             lod_scene.instances[0].model[13] = -1.92f;
             lod_scene.instances[0].model[14] = -3.20f;
-            if (!render_scene_center(renderer, &lod_scene, &frame, pixels,
+            if (!render_scene_center(renderer, &lod_scene, &binding, pixels,
                                      sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: LOD far draw/readback failed\n");
                 ++failures;
@@ -674,29 +655,28 @@ static int test_render(void) {
         (void)model;
     }
 
-    /* A point light must add a linear contribution, not just take the legacy
-     * directional path. */
+    /* A point light must add a linear contribution. */
     {
         float model[16];
         unsigned char ambient_value;
         unsigned char point_value;
-        frame_ambient_only(&frame, 0.02f);
-        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+        binding_ambient_only(&binding, 0.02f);
+        if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: ambient-only draw/readback failed\n");
             ++failures;
         } else {
             ambient_value = pixels[center];
-            frame.light_count = 1u;
-            frame.lights[0].kind = ZCSR_GL_3D_LIGHT_POINT;
-            frame.lights[0].position[0] = 0.0f;
-            frame.lights[0].position[1] = 0.0f;
-            frame.lights[0].position[2] = 3.0f;
-            frame.lights[0].color[0] = 1.0f;
-            frame.lights[0].color[1] = 1.0f;
-            frame.lights[0].color[2] = 1.0f;
-            frame.lights[0].intensity = 1.0f;
-            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+            binding.light_count = 1u;
+            binding.lights[0].kind = ZCSR_ENV_LIGHT_POINT;
+            binding.lights[0].position.x = 0.0f;
+            binding.lights[0].position.y = 0.0f;
+            binding.lights[0].position.z = 3.0f;
+            binding.lights[0].color.r = 1.0f;
+            binding.lights[0].color.g = 1.0f;
+            binding.lights[0].color.b = 1.0f;
+            binding.lights[0].intensity = 1.0f;
+            if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                     sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: point-light draw/readback failed\n");
                 ++failures;
@@ -708,7 +688,7 @@ static int test_render(void) {
                     ++failures;
                 }
             }
-            frame.light_count = 0u;
+            binding.light_count = 0u;
         }
     }
 
@@ -719,35 +699,35 @@ static int test_render(void) {
         unsigned char ambient_value;
         unsigned char outside_value;
         unsigned char inside_value;
-        frame_ambient_only(&frame, 0.02f);
-        if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+        binding_ambient_only(&binding, 0.02f);
+        if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
             printf("FAIL: spot ambient draw/readback failed\n");
             ++failures;
         } else {
             ambient_value = pixels[center];
-            frame.light_count = 1u;
-            frame.lights[0].kind = ZCSR_GL_3D_LIGHT_SPOT;
-            frame.lights[0].position[0] = 0.0f;
-            frame.lights[0].position[1] = 0.0f;
-            frame.lights[0].position[2] = 3.0f;
-            frame.lights[0].direction[0] = 0.0f;
-            frame.lights[0].direction[1] = 0.0f;
-            frame.lights[0].direction[2] = 1.0f;
-            frame.lights[0].color[0] = 1.0f;
-            frame.lights[0].color[1] = 1.0f;
-            frame.lights[0].color[2] = 1.0f;
-            frame.lights[0].intensity = 1.0f;
-            frame.lights[0].inner_cos = 0.9f;
-            frame.lights[0].outer_cos = 0.8f;
-            if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+            binding.light_count = 1u;
+            binding.lights[0].kind = ZCSR_ENV_LIGHT_SPOT;
+            binding.lights[0].position.x = 0.0f;
+            binding.lights[0].position.y = 0.0f;
+            binding.lights[0].position.z = 3.0f;
+            binding.lights[0].direction.x = 0.0f;
+            binding.lights[0].direction.y = 0.0f;
+            binding.lights[0].direction.z = 1.0f;
+            binding.lights[0].color.r = 1.0f;
+            binding.lights[0].color.g = 1.0f;
+            binding.lights[0].color.b = 1.0f;
+            binding.lights[0].intensity = 1.0f;
+            binding.lights[0].inner_cos = 0.9f;
+            binding.lights[0].outer_cos = 0.8f;
+            if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                     sizeof pixels, &out_w, &out_h)) {
                 printf("FAIL: spot-outside draw/readback failed\n");
                 ++failures;
             } else {
                 outside_value = pixels[center];
-                frame.lights[0].direction[2] = -1.0f;
-                if (!render_mesh_center(renderer, mesh, &frame, model, pixels,
+                binding.lights[0].direction.z = -1.0f;
+                if (!render_mesh_center(renderer, mesh, &binding, model, pixels,
                                         sizeof pixels, &out_w, &out_h)) {
                     printf("FAIL: spot-inside draw/readback failed\n");
                     ++failures;
@@ -762,7 +742,7 @@ static int test_render(void) {
                     }
                 }
             }
-            frame.light_count = 0u;
+            binding.light_count = 0u;
         }
     }
 

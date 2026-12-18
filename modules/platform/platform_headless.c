@@ -1,3 +1,4 @@
+#include "zcsr/platform_predicates.h"
 /* platform_headless.c — window-less / unknown-platform backend.
  *
  * Compiles only on targets with no native surface backend: non-Win32,

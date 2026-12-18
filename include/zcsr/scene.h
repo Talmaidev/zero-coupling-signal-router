@@ -3,8 +3,8 @@
 
 /* Fixed-capacity entity list for 2.5D and projected-quad scenes.
  *
- * A scene is a flat list of drawable entities with a zcsr_scene_camera: 3D
- * orthographic camera math used by the 2.5D authoring view and by
+ * A scene is a flat list of drawable entities with a zcsr_camera_3d_ortho:
+ * 3D orthographic camera math used by the 2.5D authoring view and by
  * scene_render's projected-quad path. It is not a 3D scene graph, not a
  * prefab system and not a renderer. Entities carry
  * placement, size, rotation, tint, texture handle, layer and order. The scene
@@ -12,11 +12,14 @@
  *
  * No heap. Capacity is explicit. All ids are stable until removed. */
 
-#include "zcsr/scene_camera.h"
+#include "zcsr/camera_3d_ortho.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define ZCSR_SCENE_MAX_ENTITIES 4096u
 #define ZCSR_SCENE_MAX_LAYERS 64
@@ -25,7 +28,7 @@ typedef uint64_t zcsr_entity_id;
 
 /* Stable entity kind. The scene list never interprets prefab_id/asset_id; it
  * only carries them so an editor, runtime loader and renderer agree on the
- * same record. 0 is the legacy procedural rect so old files remain valid. */
+ * same record. 0 is the original procedural rect so old files remain valid. */
 enum {
     ZCSR_SCENE_KIND_RECT = 0,
     ZCSR_SCENE_KIND_SPRITE = 1,
@@ -66,7 +69,7 @@ typedef struct zcsr_scene_quad_override {
 } zcsr_scene_quad_override;
 
 typedef struct zcsr_scene {
-    zcsr_scene_camera camera;
+    zcsr_camera_3d_ortho camera;
     zcsr_scene_entity entities[ZCSR_SCENE_MAX_ENTITIES];
     zcsr_scene_quad_override quads[ZCSR_SCENE_MAX_ENTITIES];
     size_t count;
@@ -117,4 +120,7 @@ size_t zcsr_scene_build_order(const zcsr_scene* s,
  * rectangle test; arbitrary quad picking belongs to the scene quad path. */
 zcsr_entity_id zcsr_scene_pick(const zcsr_scene* s, float px, float py);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_SCENE_H */

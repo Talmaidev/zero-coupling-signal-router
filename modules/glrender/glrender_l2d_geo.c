@@ -1,15 +1,26 @@
 /* glrender_l2d_geo.c — public G-buffer geometry submission (gl_render_l2d_geo.h).
- * One shared MRT program; renderer-owned resources, lazily initialized on the
- * first geo_begin and released from zcsr_gl_core_destroy. Never binds or
- * changes FBO/draw-buffer state; geo_begin only queries that the current
- * framebuffer is this renderer's exact four-attachment Light2D G-buffer. */
+ * One program per camera identity × VS variant; renderer-owned resources are
+ * lazily initialized on the first geo_begin and released from
+ * zcsr_gl_core_destroy. Never binds or changes FBO/draw-buffer state; geo_begin
+ * only queries that the current framebuffer is this renderer's exact
+ * four-attachment Light2D G-buffer.
+ *
+ * Projection arithmetic: each camera identity owns its own single source under
+ * projection/; the generator emits the CPU forward fragment (consumed by the
+ * matching camera module) and the GLSL projection fragment consumed here. The
+ * 2D and 2.5D programs are built separately: begin_2d binds only 2D programs,
+ * begin_2_5d only 2.5D programs. No hand-written second projection formula
+ * lives in this file, and the 2.5D fragment is never reused with k = 0 to
+ * stand in for the 2D camera.
+ */
 #include "glrender_internal.h"
 #include "glrender_gl.h"
 #include "zcsr/gl_render_l2d_geo.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/diagnostics.h"
-#include "zcsr_projection_height_shear.h"
 #include "zcsr/color_pipeline.h"
+#include "zcsr/generated/camera_2d_projection.h"
+#include "zcsr/generated/camera_2_5d_projection.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -24,11 +35,102 @@
  * so convert at the submission boundary through the shared color pipeline
  * instead of duplicating a second sRGB transfer curve here. */
 
-/* VS applies the shared game-shear projection; the ORIGINAL world position
- * and normal pass through as varyings — the G-buffer stores world data, the
- * projection decides screen placement only. k comes from the camera argument
- * (u_k); nothing here hardcodes a shear constant. */
-static const char* geo_vs =
+/* ---- program / VAO registry -------------------------------------------------
+ * The renderer contract is single-process / single-context / single-thread;
+ * like the GL dispatch table, geo handles live in this TU's file-scope state.
+ * Rows are camera identities, columns are the three VS variants (flat /
+ * textured / normal-mapped). */
+enum {
+    GEO_CAM_2D = 0,
+    GEO_CAM_2_5D = 1,
+    GEO_CAM_COUNT = 2
+};
+enum {
+    GEO_VAR_FLAT = 0,
+    GEO_VAR_TEX = 1,
+    GEO_VAR_NMAP = 2,
+    GEO_VAR_COUNT = 3
+};
+
+typedef struct {
+    unsigned int prog;
+    unsigned int vao;
+    unsigned int vbo;
+    int loc_cam, loc_ppu, loc_k, loc_view;
+    int loc_albedo, loc_emissive;
+    int loc_tint, loc_sampler;
+    int loc_tex_display, loc_tint_display;
+    int loc_matrix0, loc_matrix1, loc_matrix2;
+    int loc_nmap, loc_albedo_tex;
+} geo_slot_t;
+
+static geo_slot_t g_geo[GEO_CAM_COUNT][GEO_VAR_COUNT];
+static bool g_geo_active = false;
+static int g_geo_active_cam = -1;
+/* Saved GL state mirrors the former renderer fields. */
+static int g_saved_prog, g_saved_vao, g_saved_vbo;
+static int g_saved_blend, g_saved_depth, g_saved_cull;
+static int g_saved_active_tex, g_saved_unit0_tex, g_saved_unit1_tex;
+
+/* ---- 2D similarity VS variants (consume ZCSR_GLSL_CAMERA_2D_PROJECTION) ------ */
+
+static const char* geo_2d_vs =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=1) in vec3 a_norm;\n"
+    "uniform vec2 u_cam;\n"
+    "uniform float u_ppu;\n"
+    "uniform vec2 u_view;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_norm;\n"
+    "void main(){\n"
+    ZCSR_GLSL_CAMERA_2D_PROJECTION
+    "  v_world = a_pos;\n"
+    "  v_norm = a_norm;\n"
+    "}\n";
+
+static const char* geo_2d_tex_vs =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=1) in vec3 a_norm;\n"
+    "layout(location=2) in vec2 a_uv;\n"
+    "uniform vec2 u_cam;\n"
+    "uniform float u_ppu;\n"
+    "uniform vec2 u_view;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_norm;\n"
+    "out vec2 v_uv;\n"
+    "void main(){\n"
+    ZCSR_GLSL_CAMERA_2D_PROJECTION
+    "  v_world = a_pos;\n"
+    "  v_norm = a_norm;\n"
+    "  v_uv = a_uv;\n"
+    "}\n";
+
+static const char* geo_2d_nmap_vs =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=1) in vec3 a_norm;\n"
+    "layout(location=2) in vec3 a_tan;\n"
+    "layout(location=3) in vec2 a_uv;\n"
+    "uniform vec2 u_cam;\n"
+    "uniform float u_ppu;\n"
+    "uniform vec2 u_view;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_norm;\n"
+    "out vec3 v_tan;\n"
+    "out vec2 v_uv;\n"
+    "void main(){\n"
+    ZCSR_GLSL_CAMERA_2D_PROJECTION
+    "  v_world = a_pos;\n"
+    "  v_norm = a_norm;\n"
+    "  v_tan = a_tan;\n"
+    "  v_uv = a_uv;\n"
+    "}\n";
+
+/* ---- 2.5D height-shear VS variants (consume ZCSR_GLSL_CAMERA_2_5D_PROJECTION) - */
+
+static const char* geo_25d_vs =
     "#version 330 core\n"
     "layout(location=0) in vec3 a_pos;\n"
     "layout(location=1) in vec3 a_norm;\n"
@@ -36,15 +138,56 @@ static const char* geo_vs =
     "uniform float u_ppu;\n"
     "uniform float u_k;\n"
     "uniform vec2 u_view;\n"
-    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
     "out vec3 v_world;\n"
     "out vec3 v_norm;\n"
     "void main(){\n"
-    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
-    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
+    ZCSR_GLSL_CAMERA_2_5D_PROJECTION
     "  v_world = a_pos;\n"
     "  v_norm = a_norm;\n"
     "}\n";
+
+static const char* geo_25d_tex_vs =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=1) in vec3 a_norm;\n"
+    "layout(location=2) in vec2 a_uv;\n"
+    "uniform vec2 u_cam;\n"
+    "uniform float u_ppu;\n"
+    "uniform float u_k;\n"
+    "uniform vec2 u_view;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_norm;\n"
+    "out vec2 v_uv;\n"
+    "void main(){\n"
+    ZCSR_GLSL_CAMERA_2_5D_PROJECTION
+    "  v_world = a_pos;\n"
+    "  v_norm = a_norm;\n"
+    "  v_uv = a_uv;\n"
+    "}\n";
+
+static const char* geo_25d_nmap_vs =
+    "#version 330 core\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=1) in vec3 a_norm;\n"
+    "layout(location=2) in vec3 a_tan;\n"
+    "layout(location=3) in vec2 a_uv;\n"
+    "uniform vec2 u_cam;\n"
+    "uniform float u_ppu;\n"
+    "uniform float u_k;\n"
+    "uniform vec2 u_view;\n"
+    "out vec3 v_world;\n"
+    "out vec3 v_norm;\n"
+    "out vec3 v_tan;\n"
+    "out vec2 v_uv;\n"
+    "void main(){\n"
+    ZCSR_GLSL_CAMERA_2_5D_PROJECTION
+    "  v_world = a_pos;\n"
+    "  v_norm = a_norm;\n"
+    "  v_tan = a_tan;\n"
+    "  v_uv = a_uv;\n"
+    "}\n";
+
+/* ---- Fragment shaders (projection-free: they only read world/varyings) ------ */
 
 static const char* geo_fs =
     "#version 330 core\n"
@@ -71,27 +214,6 @@ static const char* geo_fs =
  * entry takes an explicit SRGB/LINEAR source and a DISPLAY/LINEAR tint.
  * Cutout rule: alpha < 0.5 discards so transparent pixels never overwrite the
  * G-buffer surface beneath (painter order supplies that surface). */
-static const char* geo_tex_vs =
-    "#version 330 core\n"
-    "layout(location=0) in vec3 a_pos;\n"
-    "layout(location=1) in vec3 a_norm;\n"
-    "layout(location=2) in vec2 a_uv;\n"
-    "uniform vec2 u_cam;\n"
-    "uniform float u_ppu;\n"
-    "uniform float u_k;\n"
-    "uniform vec2 u_view;\n"
-    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
-    "out vec3 v_world;\n"
-    "out vec3 v_norm;\n"
-    "out vec2 v_uv;\n"
-    "void main(){\n"
-    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
-    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
-    "  v_world = a_pos;\n"
-    "  v_norm = a_norm;\n"
-    "  v_uv = a_uv;\n"
-    "}\n";
-
 static const char* geo_tex_fs =
     "#version 330 core\n"
     "in vec3 v_world;\n"
@@ -125,30 +247,6 @@ static const char* geo_tex_fs =
  * addition to the face normal, so the FS can build a TBN basis and convert
  * the tangent-space normal-map texel into the world normal written to G2.
  * Two textures: albedo on unit 0, normal map on unit 1. */
-static const char* geo_nmap_vs =
-    "#version 330 core\n"
-    "layout(location=0) in vec3 a_pos;\n"
-    "layout(location=1) in vec3 a_norm;\n"
-    "layout(location=2) in vec3 a_tan;\n"
-    "layout(location=3) in vec2 a_uv;\n"
-    "uniform vec2 u_cam;\n"
-    "uniform float u_ppu;\n"
-    "uniform float u_k;\n"
-    "uniform vec2 u_view;\n"
-    ZCSR_PROJECTION_HEIGHT_SHEAR_GLSL
-    "out vec3 v_world;\n"
-    "out vec3 v_norm;\n"
-    "out vec3 v_tan;\n"
-    "out vec2 v_uv;\n"
-    "void main(){\n"
-    "  vec2 p = zcsr_projection_height_shear_forward(a_pos, u_cam, u_ppu, u_k, u_view);\n"
-    "  gl_Position = vec4(p.x / u_view.x * 2.0 - 1.0, 1.0 - p.y / u_view.y * 2.0, 0.0, 1.0);\n"
-    "  v_world = a_pos;\n"
-    "  v_norm = a_norm;\n"
-    "  v_tan = a_tan;\n"
-    "  v_uv = a_uv;\n"
-    "}\n";
-
 static const char* geo_nmap_fs =
     "#version 330 core\n"
     "in vec3 v_world;\n"
@@ -209,31 +307,21 @@ static unsigned int geo_compile(unsigned int type, const char* src) {
     return shader;
 }
 
-/* Lazy one-time resource init: program + VAO/VBO (6 verts, pos+normal).
- * BOTH programs must exist for a clean bill; a partial init (flat ok, tex
- * failed) rolls back so the next begin retries from zero — otherwise
- * tex_face would silently draw with program 0. */
-static bool geo_ensure(zcsr_gl_renderer* r) {
-    unsigned int v;
-    unsigned int f;
-    unsigned int p;
+static unsigned int geo_link_program(const char* vs, const char* fs) {
+    unsigned int v, f, p;
     int ok = 0;
-    if (r->l2d_geo_prog != 0u && r->l2d_geo_tex_prog != 0u) return true;
-    if (r->l2d_geo_prog != 0u || r->l2d_geo_tex_prog != 0u) {
-        zcsr_gl_l2d_geo_cleanup(r); /* roll back the partial set, retry clean */
-    }
-    v = geo_compile(GL_VERTEX_SHADER, geo_vs);
-    f = geo_compile(GL_FRAGMENT_SHADER, geo_fs);
+    v = geo_compile(GL_VERTEX_SHADER, vs);
+    f = geo_compile(GL_FRAGMENT_SHADER, fs);
     if (!v || !f) {
         if (v) glDeleteShader(v);
         if (f) glDeleteShader(f);
-        return false;
+        return 0;
     }
     p = glCreateProgram();
     if (!p) {
         glDeleteShader(v);
         glDeleteShader(f);
-        return false;
+        return 0;
     }
     glAttachShader(p, v);
     glAttachShader(p, f);
@@ -250,20 +338,32 @@ static bool geo_ensure(zcsr_gl_renderer* r) {
         log[len] = '\0';
         ZCSR_LOG_ERROR("glrender", "l2d_geo program link failed: %s", log);
         glDeleteProgram(p);
-        return false;
+        return 0;
     }
-    r->l2d_geo_prog = p;
-    r->l2d_geo_loc_cam = glGetUniformLocation(p, "u_cam");
-    r->l2d_geo_loc_ppu = glGetUniformLocation(p, "u_ppu");
-    r->l2d_geo_loc_k = glGetUniformLocation(p, "u_k");
-    r->l2d_geo_loc_view = glGetUniformLocation(p, "u_view");
-    r->l2d_geo_loc_albedo = glGetUniformLocation(p, "u_albedo");
-    r->l2d_geo_loc_emissive = glGetUniformLocation(p, "u_emissive");
-    glGenVertexArrays(1, &r->l2d_geo_vao);
-    glGenBuffers(1, &r->l2d_geo_vbo);
-    if (!r->l2d_geo_vao || !r->l2d_geo_vbo) return false;
-    glBindVertexArray(r->l2d_geo_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, r->l2d_geo_vbo);
+    return p;
+}
+
+static void geo_slot_bind_common(geo_slot_t* s, unsigned int p) {
+    s->loc_cam = glGetUniformLocation(p, "u_cam");
+    s->loc_ppu = glGetUniformLocation(p, "u_ppu");
+    s->loc_k = glGetUniformLocation(p, "u_k");
+    s->loc_view = glGetUniformLocation(p, "u_view");
+}
+
+/* Flat variant: 6 floats/vertex (pos3 + normal3). */
+static bool geo_build_flat(geo_slot_t* s, const char* vs) {
+    unsigned int p = geo_link_program(vs, geo_fs);
+    if (!p) return false;
+    memset(s, 0, sizeof(*s));
+    s->prog = p;
+    geo_slot_bind_common(s, p);
+    s->loc_albedo = glGetUniformLocation(p, "u_albedo");
+    s->loc_emissive = glGetUniformLocation(p, "u_emissive");
+    glGenVertexArrays(1, &s->vao);
+    glGenBuffers(1, &s->vbo);
+    if (!s->vao || !s->vbo) return false;
+    glBindVertexArray(s->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, s->vbo);
     glBufferData(GL_ARRAY_BUFFER, 6 * 6 * sizeof(float), NULL, GL_DYNAMIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
@@ -271,60 +371,29 @@ static bool geo_ensure(zcsr_gl_renderer* r) {
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
                           (void*)(3 * sizeof(float)));
     glBindVertexArray(0);
-    /* textured variant (both programs up front — one lifecycle, one cleanup).
-     * Any tex-side failure rolls the WHOLE set back (flat included) so the
-     * next begin retries from zero — the ensure gate demands both. */
-    v = geo_compile(GL_VERTEX_SHADER, geo_tex_vs);
-    f = geo_compile(GL_FRAGMENT_SHADER, geo_tex_fs);
-    if (!v || !f) {
-        if (v) glDeleteShader(v);
-        if (f) glDeleteShader(f);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    p = glCreateProgram();
-    if (!p) {
-        glDeleteShader(v);
-        glDeleteShader(f);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    if (!ok) {
-        char log[1024];
-        GLsizei len = 0;
-        glGetProgramInfoLog(p, (GLsizei)sizeof(log), &len, log);
-        if (len < 0) len = 0;
-        if (len >= (GLsizei)sizeof(log)) len = (GLsizei)sizeof(log) - 1;
-        log[len] = '\0';
-        ZCSR_LOG_ERROR("glrender", "l2d_geo tex program link failed: %s", log);
-        glDeleteProgram(p);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    r->l2d_geo_tex_prog = p;
-    r->l2d_geo_tex_loc_cam = glGetUniformLocation(p, "u_cam");
-    r->l2d_geo_tex_loc_ppu = glGetUniformLocation(p, "u_ppu");
-    r->l2d_geo_tex_loc_k = glGetUniformLocation(p, "u_k");
-    r->l2d_geo_tex_loc_view = glGetUniformLocation(p, "u_view");
-    r->l2d_geo_tex_loc_tint = glGetUniformLocation(p, "u_tint");
-    r->l2d_geo_tex_loc_tex_display = glGetUniformLocation(p, "u_tex_display");
-    r->l2d_geo_tex_loc_tint_display = glGetUniformLocation(p, "u_tint_display");
-    r->l2d_geo_tex_loc_emissive = glGetUniformLocation(p, "u_emissive");
-    r->l2d_geo_tex_loc_sampler = glGetUniformLocation(p, "u_tex");
-    r->l2d_geo_tex_loc_matrix0 = glGetUniformLocation(p, "u_color_matrix0");
-    r->l2d_geo_tex_loc_matrix1 = glGetUniformLocation(p, "u_color_matrix1");
-    r->l2d_geo_tex_loc_matrix2 = glGetUniformLocation(p, "u_color_matrix2");
-    glGenVertexArrays(1, &r->l2d_geo_tex_vao);
-    glGenBuffers(1, &r->l2d_geo_tex_vbo);
-    if (!r->l2d_geo_tex_vao || !r->l2d_geo_tex_vbo) return false;
-    glBindVertexArray(r->l2d_geo_tex_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, r->l2d_geo_tex_vbo);
+    return true;
+}
+
+/* Textured variant: 8 floats/vertex (pos3 + normal3 + uv2). */
+static bool geo_build_tex(geo_slot_t* s, const char* vs) {
+    unsigned int p = geo_link_program(vs, geo_tex_fs);
+    if (!p) return false;
+    memset(s, 0, sizeof(*s));
+    s->prog = p;
+    geo_slot_bind_common(s, p);
+    s->loc_tint = glGetUniformLocation(p, "u_tint");
+    s->loc_sampler = glGetUniformLocation(p, "u_tex");
+    s->loc_tex_display = glGetUniformLocation(p, "u_tex_display");
+    s->loc_tint_display = glGetUniformLocation(p, "u_tint_display");
+    s->loc_matrix0 = glGetUniformLocation(p, "u_color_matrix0");
+    s->loc_matrix1 = glGetUniformLocation(p, "u_color_matrix1");
+    s->loc_matrix2 = glGetUniformLocation(p, "u_color_matrix2");
+    s->loc_emissive = glGetUniformLocation(p, "u_emissive");
+    glGenVertexArrays(1, &s->vao);
+    glGenBuffers(1, &s->vbo);
+    if (!s->vao || !s->vbo) return false;
+    glBindVertexArray(s->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, s->vbo);
     glBufferData(GL_ARRAY_BUFFER, 6 * 8 * sizeof(float), NULL, GL_DYNAMIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
@@ -335,63 +404,31 @@ static bool geo_ensure(zcsr_gl_renderer* r) {
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
                           (void*)(6 * sizeof(float)));
     glBindVertexArray(0);
-    if (r->l2d_geo_tex_loc_sampler >= 0) {
-        glUseProgram(r->l2d_geo_tex_prog);
-        glUniform1i(r->l2d_geo_tex_loc_sampler, 0);
+    if (s->loc_sampler >= 0) {
+        glUseProgram(p);
+        glUniform1i(s->loc_sampler, 0);
         glUseProgram(0);
     }
+    return true;
+}
 
-    /* Normal-mapped variant: one more program/VAO/VBO, same lifecycle. */
-    v = geo_compile(GL_VERTEX_SHADER, geo_nmap_vs);
-    f = geo_compile(GL_FRAGMENT_SHADER, geo_nmap_fs);
-    if (!v || !f) {
-        if (v) glDeleteShader(v);
-        if (f) glDeleteShader(f);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    p = glCreateProgram();
-    if (!p) {
-        glDeleteShader(v);
-        glDeleteShader(f);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    glDeleteShader(v);
-    glDeleteShader(f);
-    if (!ok) {
-        char log[1024];
-        GLsizei len = 0;
-        glGetProgramInfoLog(p, (GLsizei)sizeof(log), &len, log);
-        if (len < 0) len = 0;
-        if (len >= (GLsizei)sizeof(log)) len = (GLsizei)sizeof(log) - 1;
-        log[len] = '\0';
-        ZCSR_LOG_ERROR("glrender", "l2d_geo nmap program link failed: %s", log);
-        glDeleteProgram(p);
-        zcsr_gl_l2d_geo_cleanup(r);
-        return false;
-    }
-    r->l2d_geo_nmap_prog = p;
-    r->l2d_geo_nmap_loc_cam = glGetUniformLocation(p, "u_cam");
-    r->l2d_geo_nmap_loc_ppu = glGetUniformLocation(p, "u_ppu");
-    r->l2d_geo_nmap_loc_k = glGetUniformLocation(p, "u_k");
-    r->l2d_geo_nmap_loc_view = glGetUniformLocation(p, "u_view");
-    r->l2d_geo_nmap_loc_tint = glGetUniformLocation(p, "u_tint");
-    r->l2d_geo_nmap_loc_tex_display = glGetUniformLocation(p, "u_tex_display");
-    r->l2d_geo_nmap_loc_tint_display = glGetUniformLocation(p, "u_tint_display");
-    r->l2d_geo_nmap_loc_emissive = glGetUniformLocation(p, "u_emissive");
-    r->l2d_geo_nmap_loc_albedo = glGetUniformLocation(p, "u_tex");
-    r->l2d_geo_nmap_loc_nmap = glGetUniformLocation(p, "u_nmap");
-    glGenVertexArrays(1, &r->l2d_geo_nmap_vao);
-    glGenBuffers(1, &r->l2d_geo_nmap_vbo);
-    if (!r->l2d_geo_nmap_vao || !r->l2d_geo_nmap_vbo) return false;
-    glBindVertexArray(r->l2d_geo_nmap_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, r->l2d_geo_nmap_vbo);
-    /* 11 floats per vertex: pos3 + normal3 + tangent3 + uv2. */
+/* Normal-mapped variant: 11 floats/vertex (pos3 + normal3 + tangent3 + uv2). */
+static bool geo_build_nmap(geo_slot_t* s, const char* vs) {
+    unsigned int p = geo_link_program(vs, geo_nmap_fs);
+    if (!p) return false;
+    memset(s, 0, sizeof(*s));
+    s->prog = p;
+    geo_slot_bind_common(s, p);
+    s->loc_tint = glGetUniformLocation(p, "u_tint");
+    s->loc_tex_display = glGetUniformLocation(p, "u_tex_display");
+    s->loc_tint_display = glGetUniformLocation(p, "u_tint_display");
+    s->loc_albedo_tex = glGetUniformLocation(p, "u_tex");
+    s->loc_nmap = glGetUniformLocation(p, "u_nmap");
+    glGenVertexArrays(1, &s->vao);
+    glGenBuffers(1, &s->vbo);
+    if (!s->vao || !s->vbo) return false;
+    glBindVertexArray(s->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, s->vbo);
     glBufferData(GL_ARRAY_BUFFER, 6 * 11 * sizeof(float), NULL, GL_DYNAMIC_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 11 * sizeof(float), (void*)0);
@@ -405,128 +442,162 @@ static bool geo_ensure(zcsr_gl_renderer* r) {
     glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, 11 * sizeof(float),
                           (void*)(9 * sizeof(float)));
     glBindVertexArray(0);
-    glUseProgram(r->l2d_geo_nmap_prog);
-    if (r->l2d_geo_nmap_loc_albedo >= 0)
-        glUniform1i(r->l2d_geo_nmap_loc_albedo, 0);
-    if (r->l2d_geo_nmap_loc_nmap >= 0)
-        glUniform1i(r->l2d_geo_nmap_loc_nmap, 1);
+    glUseProgram(p);
+    if (s->loc_albedo_tex >= 0)
+        glUniform1i(s->loc_albedo_tex, 0);
+    if (s->loc_nmap >= 0)
+        glUniform1i(s->loc_nmap, 1);
     glUseProgram(0);
+    return true;
+}
+
+static void geo_cleanup_cam(int cam) {
+    int var;
+    for (var = 0; var < GEO_VAR_COUNT; ++var) {
+        geo_slot_t* s = &g_geo[cam][var];
+        if (s->vbo) glDeleteBuffers(1, &s->vbo);
+        if (s->vao) glDeleteVertexArrays(1, &s->vao);
+        if (s->prog) glDeleteProgram(s->prog);
+        memset(s, 0, sizeof(*s));
+    }
+}
+
+/* Lazy one-time resource init for one camera identity: flat + textured +
+ * normal-mapped programs/VAOs/VBOs share one lifecycle. Any variant failure
+ * rolls the whole camera set back so the next begin retries from zero. */
+static bool geo_ensure_cam(zcsr_gl_renderer* r, int cam) {
+    const char* flat_vs;
+    const char* tex_vs;
+    const char* nmap_vs;
+    (void)r;
+    if (g_geo[cam][GEO_VAR_FLAT].prog != 0u) return true;
+
+    if (cam == GEO_CAM_2D) {
+        flat_vs = geo_2d_vs;
+        tex_vs = geo_2d_tex_vs;
+        nmap_vs = geo_2d_nmap_vs;
+    } else {
+        flat_vs = geo_25d_vs;
+        tex_vs = geo_25d_tex_vs;
+        nmap_vs = geo_25d_nmap_vs;
+    }
+
+    if (!geo_build_flat(&g_geo[cam][GEO_VAR_FLAT], flat_vs) ||
+        !geo_build_tex(&g_geo[cam][GEO_VAR_TEX], tex_vs) ||
+        !geo_build_nmap(&g_geo[cam][GEO_VAR_NMAP], nmap_vs)) {
+        geo_cleanup_cam(cam);
+        return false;
+    }
     return true;
 }
 
 /* Internal: release renderer-owned geo resources (core destroy path, GL current). */
 void zcsr_gl_l2d_geo_cleanup(zcsr_gl_renderer* r) {
-    if (r == NULL) return;
-    if (r->l2d_geo_vbo) glDeleteBuffers(1, &r->l2d_geo_vbo);
-    if (r->l2d_geo_vao) glDeleteVertexArrays(1, &r->l2d_geo_vao);
-    if (r->l2d_geo_prog) glDeleteProgram(r->l2d_geo_prog);
-    if (r->l2d_geo_tex_vbo) glDeleteBuffers(1, &r->l2d_geo_tex_vbo);
-    if (r->l2d_geo_tex_vao) glDeleteVertexArrays(1, &r->l2d_geo_tex_vao);
-    if (r->l2d_geo_tex_prog) glDeleteProgram(r->l2d_geo_tex_prog);
-    if (r->l2d_geo_nmap_vbo) glDeleteBuffers(1, &r->l2d_geo_nmap_vbo);
-    if (r->l2d_geo_nmap_vao) glDeleteVertexArrays(1, &r->l2d_geo_nmap_vao);
-    if (r->l2d_geo_nmap_prog) glDeleteProgram(r->l2d_geo_nmap_prog);
-    r->l2d_geo_vbo = 0;
-    r->l2d_geo_vao = 0;
-    r->l2d_geo_prog = 0;
-    r->l2d_geo_tex_vbo = 0;
-    r->l2d_geo_tex_vao = 0;
-    r->l2d_geo_tex_prog = 0;
-    r->l2d_geo_nmap_vbo = 0;
-    r->l2d_geo_nmap_vao = 0;
-    r->l2d_geo_nmap_prog = 0;
-    r->l2d_geo_active = false;
+    (void)r;
+    geo_cleanup_cam(GEO_CAM_2D);
+    geo_cleanup_cam(GEO_CAM_2_5D);
+    g_geo_active = false;
+    g_geo_active_cam = -1;
 }
 
-bool zcsr_gl_l2d_geo_begin(zcsr_gl_renderer* renderer,
-                           const zcsr_camera* camera) {
+/* Shared begin: upload the projection from already-extracted camera View
+ * values. The GL carrier selects no environment and calls no factory. */
+static bool geo_begin_with(zcsr_gl_renderer* renderer, int cam,
+                           float cx, float cy, float ppu, float k)
+{
     GLint viewport[4];
-    if (renderer == NULL || camera == NULL) return false;
-    if (!isfinite(camera->center_x) || !isfinite(camera->center_y) ||
-        !isfinite(camera->px_per_unit) || camera->px_per_unit <= 0.0f ||
-        !isfinite(camera->height_shear)) {
+    int var;
+    if (renderer == NULL) return false;
+    if (!isfinite(cx) || !isfinite(cy) || !isfinite(ppu) || ppu <= 0.0f) {
         return false;
     }
-    if (renderer->l2d_geo_active) return false; /* nested begin */
+    /* Only the 2.5D fragment carries a shear term; its k must be non-negative. */
+    if (cam == GEO_CAM_2_5D && (!isfinite(k) || k < 0.0f)) return false;
+    if (g_geo_active) return false; /* nested begin */
     if (!zcsr_gl_make_current(renderer)) return false;
     zcsr_gl_state_cache_invalidate(renderer); /* geo pass binds its own program/VAO/texture */
     /* LIT is a G-buffer pass, not a default-framebuffer painter. Reject the
      * call if the caller skipped zcsr_light2d_begin_geometry instead of
      * silently drawing faces into whatever target happens to be bound. */
     if (!zcsr_gl_l2d_gbuffer_is_bound(renderer)) return false;
-    if (!geo_ensure(renderer)) return false;
+    if (!geo_ensure_cam(renderer, cam)) return false;
 
-    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &renderer->l2d_geo_saved_vao);
-    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &renderer->l2d_geo_saved_vbo);
-    glGetIntegerv(GL_CURRENT_PROGRAM, &renderer->l2d_geo_saved_prog);
-    glGetIntegerv(GL_BLEND, &renderer->l2d_geo_saved_blend);
-    glGetIntegerv(GL_DEPTH_TEST, &renderer->l2d_geo_saved_depth);
-    glGetIntegerv(GL_CULL_FACE, &renderer->l2d_geo_saved_cull);
-    /* unit 0 is the textured path's sampler slot: save active unit + binding */
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &renderer->l2d_geo_saved_active_tex);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &g_saved_vao);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &g_saved_vbo);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &g_saved_prog);
+    glGetIntegerv(GL_BLEND, &g_saved_blend);
+    glGetIntegerv(GL_DEPTH_TEST, &g_saved_depth);
+    glGetIntegerv(GL_CULL_FACE, &g_saved_cull);
+    /* Save active unit and both sampler slots: unit 0 (albedo) and unit 1
+     * (normal map, bound only by the nmap path). geo_end restores both. */
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &g_saved_active_tex);
     glActiveTexture(GL_TEXTURE0);
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &renderer->l2d_geo_saved_unit0_tex);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &g_saved_unit0_tex);
+    glActiveTexture(GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &g_saved_unit1_tex);
+    glActiveTexture(GL_TEXTURE0);
 
     glDisable(GL_BLEND);   /* opaque geometry into the G-buffer */
     glDisable(GL_DEPTH_TEST); /* no depth attachment: painter's order contract */
     glDisable(GL_CULL_FACE);  /* world-space winding, culling is caller's job */
 
     glGetIntegerv(GL_VIEWPORT, viewport);
-    glUseProgram(renderer->l2d_geo_prog);
-    if (renderer->l2d_geo_loc_view >= 0) {
-        glUniform2f(renderer->l2d_geo_loc_view,
-                    (float)viewport[2], (float)viewport[3]);
+    for (var = 0; var < GEO_VAR_COUNT; ++var) {
+        geo_slot_t* s = &g_geo[cam][var];
+        glUseProgram(s->prog);
+        if (s->loc_view >= 0) {
+            glUniform2f(s->loc_view,
+                        (float)viewport[2], (float)viewport[3]);
+        }
+        if (s->loc_cam >= 0) {
+            glUniform2f(s->loc_cam, cx, cy);
+        }
+        if (s->loc_ppu >= 0) {
+            glUniform1f(s->loc_ppu, ppu);
+        }
+        if (s->loc_k >= 0) {
+            glUniform1f(s->loc_k, k);
+        }
+        if (var == GEO_VAR_TEX && s->loc_matrix0 >= 0) {
+            glUniform3f(s->loc_matrix0,
+                        geo_identity3[0], geo_identity3[1], geo_identity3[2]);
+            glUniform3f(s->loc_matrix1,
+                        geo_identity3[3], geo_identity3[4], geo_identity3[5]);
+            glUniform3f(s->loc_matrix2,
+                        geo_identity3[6], geo_identity3[7], geo_identity3[8]);
+        }
     }
-    if (renderer->l2d_geo_loc_cam >= 0) {
-        glUniform2f(renderer->l2d_geo_loc_cam, camera->center_x, camera->center_y);
-    }
-    if (renderer->l2d_geo_loc_ppu >= 0) {
-        glUniform1f(renderer->l2d_geo_loc_ppu, camera->px_per_unit);
-    }
-    if (renderer->l2d_geo_loc_k >= 0) {
-        glUniform1f(renderer->l2d_geo_loc_k, camera->height_shear);
-    }
-    /* the textured variant shares the same uniforms — keep both in sync */
-    glUseProgram(renderer->l2d_geo_tex_prog);
-    if (renderer->l2d_geo_tex_loc_view >= 0) {
-        glUniform2f(renderer->l2d_geo_tex_loc_view,
-                    (float)viewport[2], (float)viewport[3]);
-    }
-    if (renderer->l2d_geo_tex_loc_cam >= 0) {
-        glUniform2f(renderer->l2d_geo_tex_loc_cam, camera->center_x, camera->center_y);
-    }
-    if (renderer->l2d_geo_tex_loc_ppu >= 0) {
-        glUniform1f(renderer->l2d_geo_tex_loc_ppu, camera->px_per_unit);
-    }
-    if (renderer->l2d_geo_tex_loc_k >= 0) {
-        glUniform1f(renderer->l2d_geo_tex_loc_k, camera->height_shear);
-    }
-    if (renderer->l2d_geo_tex_loc_matrix0 >= 0) {
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix0,
-                    geo_identity3[0], geo_identity3[1], geo_identity3[2]);
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix1,
-                    geo_identity3[3], geo_identity3[4], geo_identity3[5]);
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix2,
-                    geo_identity3[6], geo_identity3[7], geo_identity3[8]);
-    }
-    /* nmap variant needs the same camera/projection uniforms */
-    glUseProgram(renderer->l2d_geo_nmap_prog);
-    if (renderer->l2d_geo_nmap_loc_view >= 0) {
-        glUniform2f(renderer->l2d_geo_nmap_loc_view,
-                    (float)viewport[2], (float)viewport[3]);
-    }
-    if (renderer->l2d_geo_nmap_loc_cam >= 0) {
-        glUniform2f(renderer->l2d_geo_nmap_loc_cam,
-                    camera->center_x, camera->center_y);
-    }
-    if (renderer->l2d_geo_nmap_loc_ppu >= 0) {
-        glUniform1f(renderer->l2d_geo_nmap_loc_ppu, camera->px_per_unit);
-    }
-    if (renderer->l2d_geo_nmap_loc_k >= 0) {
-        glUniform1f(renderer->l2d_geo_nmap_loc_k, camera->height_shear);
-    }
-    renderer->l2d_geo_active = true;
+    g_geo_active = true;
+    g_geo_active_cam = cam;
     return true;
+}
+
+bool zcsr_gl_l2d_geo_begin_2d(zcsr_gl_renderer* renderer,
+                              const zcsr_camera_2d* camera)
+{
+    if (camera == NULL) return false;
+    if (!isfinite(camera->center_x) || !isfinite(camera->center_y) ||
+        !isfinite(camera->px_per_unit) || camera->px_per_unit <= 0.0f) {
+        return false;
+    }
+    /* 2D similarity: no shear term; the 2D projection fragment owns this path. */
+    return geo_begin_with(renderer, GEO_CAM_2D,
+                          camera->center_x, camera->center_y,
+                          camera->px_per_unit, 0.0f);
+}
+
+bool zcsr_gl_l2d_geo_begin_2_5d(zcsr_gl_renderer* renderer,
+                                const zcsr_camera_2_5d* camera)
+{
+    if (camera == NULL) return false;
+    if (!isfinite(camera->center_x) || !isfinite(camera->center_y) ||
+        !isfinite(camera->px_per_unit) || camera->px_per_unit <= 0.0f ||
+        !isfinite(camera->height_shear) || camera->height_shear < 0.0f) {
+        return false;
+    }
+    return geo_begin_with(renderer, GEO_CAM_2_5D,
+                          camera->center_x, camera->center_y,
+                          camera->px_per_unit, camera->height_shear);
 }
 
 bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
@@ -537,8 +608,10 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
     float verts[6 * 6];
     int i;
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
+    geo_slot_t* flat;
 
-    if (renderer == NULL || !renderer->l2d_geo_active) return false;
+    if (renderer == NULL || !g_geo_active) return false;
+    flat = &g_geo[g_geo_active_cam][GEO_VAR_FLAT];
     if (corners_xyz == NULL || albedo_rgba == NULL ||
         normal_xyz == NULL || emissive_rgba == NULL) return false;
     for (i = 0; i < 12; ++i) {
@@ -560,8 +633,8 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
         verts[i * 6 + 4] = normal_xyz[1];
         verts[i * 6 + 5] = normal_xyz[2];
     }
-    glUseProgram(renderer->l2d_geo_prog);
-    if (renderer->l2d_geo_loc_albedo >= 0) {
+    glUseProgram(flat->prog);
+    if (flat->loc_albedo >= 0) {
         float albedo_linear[4];
         const zcsr_color_pipeline_desc* pipeline = renderer->color_pipeline != NULL
             ? renderer->color_pipeline : zcsr_color_pipeline_default();
@@ -569,17 +642,17 @@ bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
         albedo_linear[1] = zcsr_color_pipeline_to_linear(pipeline, albedo_rgba[1]);
         albedo_linear[2] = zcsr_color_pipeline_to_linear(pipeline, albedo_rgba[2]);
         albedo_linear[3] = albedo_rgba[3];
-        glUniform4f(renderer->l2d_geo_loc_albedo,
+        glUniform4f(flat->loc_albedo,
                     albedo_linear[0], albedo_linear[1],
                     albedo_linear[2], albedo_linear[3]);
     }
-    if (renderer->l2d_geo_loc_emissive >= 0) {
-        glUniform4f(renderer->l2d_geo_loc_emissive,
+    if (flat->loc_emissive >= 0) {
+        glUniform4f(flat->loc_emissive,
                     emissive_rgba[0], emissive_rgba[1],
                     emissive_rgba[2], emissive_rgba[3]);
     }
-    glBindVertexArray(renderer->l2d_geo_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, renderer->l2d_geo_vbo);
+    glBindVertexArray(flat->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, flat->vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     return true;
@@ -614,11 +687,13 @@ static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
     int i;
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
     zcsr_gl_tex_entry* e;
+    geo_slot_t* tex;
 
-    if (renderer == NULL || !renderer->l2d_geo_active) return false;
+    if (renderer == NULL || !g_geo_active) return false;
     if (tint_space != ZCSR_L2D_TINT_DISPLAY &&
         tint_space != ZCSR_L2D_TINT_LINEAR) return false;
-    if (renderer->l2d_geo_tex_prog == 0u) return false; /* partial init guard */
+    tex = &g_geo[g_geo_active_cam][GEO_VAR_TEX];
+    if (tex->prog == 0u) return false; /* partial init guard */
     if (corners_xyz == NULL || uv_st == NULL || tint_rgba == NULL ||
         normal_xyz == NULL || emissive_rgba == NULL) return false;
     e = zcsr_gl_find_tex(renderer, texture);
@@ -648,31 +723,31 @@ static bool geo_tex_face_impl(zcsr_gl_renderer* renderer,
         verts[i * 8 + 6] = uv_st[c * 2 + 0];
         verts[i * 8 + 7] = uv_st[c * 2 + 1];
     }
-    glUseProgram(renderer->l2d_geo_tex_prog);
-    if (renderer->l2d_geo_tex_loc_tint >= 0) {
-        glUniform4f(renderer->l2d_geo_tex_loc_tint,
+    glUseProgram(tex->prog);
+    if (tex->loc_tint >= 0) {
+        glUniform4f(tex->loc_tint,
                     tint_linear[0], tint_linear[1], tint_linear[2], tint_linear[3]);
     }
-    if (renderer->l2d_geo_tex_loc_emissive >= 0) {
-        glUniform4f(renderer->l2d_geo_tex_loc_emissive,
+    if (tex->loc_emissive >= 0) {
+        glUniform4f(tex->loc_emissive,
                     emissive_rgba[0], emissive_rgba[1],
                     emissive_rgba[2], emissive_rgba[3]);
     }
-    if (renderer->l2d_geo_tex_loc_matrix0 >= 0) {
+    if (tex->loc_matrix0 >= 0) {
         const float* m = color_matrix_row_major ? color_matrix_row_major : geo_identity3;
         if (color_matrix_row_major) {
             for (int mi = 0; mi < 9; ++mi) {
                 if (!isfinite(m[mi])) return false;
             }
         }
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix0, m[0], m[1], m[2]);
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix1, m[3], m[4], m[5]);
-        glUniform3f(renderer->l2d_geo_tex_loc_matrix2, m[6], m[7], m[8]);
+        glUniform3f(tex->loc_matrix0, m[0], m[1], m[2]);
+        glUniform3f(tex->loc_matrix1, m[3], m[4], m[5]);
+        glUniform3f(tex->loc_matrix2, m[6], m[7], m[8]);
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, e->id);
-    glBindVertexArray(renderer->l2d_geo_tex_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, renderer->l2d_geo_tex_vbo);
+    glBindVertexArray(tex->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, tex->vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     return true;
@@ -702,8 +777,9 @@ bool zcsr_gl_l2d_geo_tex_face_ex(zcsr_gl_renderer* renderer,
                              tint_space, color_matrix_row_major,
                              normal_xyz, emissive_rgba);
 }
+
 /* NORMAL-MAPPED textured face: albedo texture plus a tangent-space normal
- * texture. The caller supplies the face normal AND the tangent direction
+ * texture. The caller supplies both the face normal AND the tangent direction
  * (unit world vectors); the FS builds TBN and writes the perturbed world
  * normal to G2. Same cutout rule as geo_tex_face. */
 bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
@@ -722,9 +798,11 @@ bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
     static const int idx[6] = { 0, 1, 2, 0, 2, 3 };
     zcsr_gl_tex_entry* ae;
     zcsr_gl_tex_entry* ne;
+    geo_slot_t* nmap;
 
-    if (renderer == NULL || !renderer->l2d_geo_active) return false;
-    if (renderer->l2d_geo_nmap_prog == 0u) return false;
+    if (renderer == NULL || !g_geo_active) return false;
+    nmap = &g_geo[g_geo_active_cam][GEO_VAR_NMAP];
+    if (nmap->prog == 0u) return false;
     if (corners_xyz == NULL || uv_st == NULL || tint_rgba == NULL ||
         normal_xyz == NULL || tangent_xyz == NULL ||
         emissive_rgba == NULL) return false;
@@ -757,37 +835,36 @@ bool zcsr_gl_l2d_geo_nmap_face(zcsr_gl_renderer* renderer,
         v[10] = uv_st[c * 2 + 1];
     }
 
-    glUseProgram(renderer->l2d_geo_nmap_prog);
-    if (renderer->l2d_geo_nmap_loc_tint >= 0)
-        glUniform4f(renderer->l2d_geo_nmap_loc_tint,
+    glUseProgram(nmap->prog);
+    if (nmap->loc_tint >= 0)
+        glUniform4f(nmap->loc_tint,
                     tint_linear[0], tint_linear[1], tint_linear[2], tint_linear[3]);
-    if (renderer->l2d_geo_nmap_loc_emissive >= 0)
-        glUniform4f(renderer->l2d_geo_nmap_loc_emissive,
-                    emissive_rgba[0], emissive_rgba[1],
-                    emissive_rgba[2], emissive_rgba[3]);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, ae->id);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, ne->id);
-    glBindVertexArray(renderer->l2d_geo_nmap_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, renderer->l2d_geo_nmap_vbo);
+    glBindVertexArray(nmap->vao);
+    glBindBuffer(GL_ARRAY_BUFFER, nmap->vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     return true;
 }
 
 bool zcsr_gl_l2d_geo_end(zcsr_gl_renderer* renderer) {
-    if (renderer == NULL || !renderer->l2d_geo_active) return false;
+    if (renderer == NULL || !g_geo_active) return false;
     if (!zcsr_gl_make_current(renderer)) return false;
-    glUseProgram((GLuint)renderer->l2d_geo_saved_prog);
-    glBindVertexArray((GLuint)renderer->l2d_geo_saved_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, (GLuint)renderer->l2d_geo_saved_vbo);
+    glUseProgram((GLuint)g_saved_prog);
+    glBindVertexArray((GLuint)g_saved_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, (GLuint)g_saved_vbo);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, (GLuint)renderer->l2d_geo_saved_unit0_tex);
-    glActiveTexture((GLenum)renderer->l2d_geo_saved_active_tex);
-    if (renderer->l2d_geo_saved_blend != 0) glEnable(GL_BLEND); else glDisable(GL_BLEND);
-    if (renderer->l2d_geo_saved_depth != 0) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
-    if (renderer->l2d_geo_saved_cull != 0) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
-    renderer->l2d_geo_active = false;
+    glBindTexture(GL_TEXTURE_2D, (GLuint)g_saved_unit0_tex);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)g_saved_unit1_tex);
+    glActiveTexture((GLenum)g_saved_active_tex);
+    if (g_saved_blend != 0) glEnable(GL_BLEND); else glDisable(GL_BLEND);
+    if (g_saved_depth != 0) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+    if (g_saved_cull != 0) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+    g_geo_active = false;
+    g_geo_active_cam = -1;
     return true;
 }

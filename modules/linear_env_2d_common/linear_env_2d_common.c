@@ -21,21 +21,6 @@ bool zcsr_linear_2d_view_valid(int view_w,
     return true;
 }
 
-void zcsr_linear_project_height_shear(int view_w,
-                                      int view_h,
-                                      float center_x,
-                                      float center_y,
-                                      float px_per_unit,
-                                      float shear,
-                                      const zcsr_vec3* world,
-                                      zcsr_screen_point* out_screen) {
-    if (world == NULL || out_screen == NULL) return;
-    out_screen->x = (float)view_w * 0.5f +
-                    (world->x - center_x) * px_per_unit;
-    out_screen->y = (float)view_h * 0.5f +
-                    ((world->y - center_y) - shear * world->z) * px_per_unit;
-}
-
 zcsr_linear_rgb zcsr_linear_ramp_sample(const zcsr_palette_query* query) {
     zcsr_linear_rgb out;
     float t;

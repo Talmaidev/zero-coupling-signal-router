@@ -73,7 +73,7 @@ static float entity_camera_depth(const zcsr_scene* s, const zcsr_scene_entity* e
     if (!zcsr_scene_entity_quad(s, e->id, q)) return FLT_MAX;
     for (i = 0; i < 4; ++i) {
         float depth = 0.0f;
-        if (!zcsr_scene_camera_project(&s->camera, q[i].x, q[i].y, q[i].z,
+        if (!zcsr_camera_3d_ortho_project(&s->camera, q[i].x, q[i].y, q[i].z,
                                        NULL, NULL, &depth) ||
             !isfinite(depth)) {
             return FLT_MAX;
@@ -96,7 +96,7 @@ static int entity_before_depth(const zcsr_scene* s, const float* depth,
 void zcsr_scene_init(zcsr_scene* s) {
     if (!s) return;
     memset(s, 0, sizeof(*s));
-    zcsr_scene_camera_init(&s->camera, 1, 1, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
+    zcsr_camera_3d_ortho_init(&s->camera, 1, 1, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
     s->next_id = 1;
 }
 
@@ -234,7 +234,7 @@ zcsr_entity_id zcsr_scene_pick(const zcsr_scene* s, float px, float py) {
         bool ok = true;
         if (!zcsr_scene_entity_quad(s, e->id, corners)) continue;
         for (k = 0; k < 4; ++k) {
-            if (!zcsr_scene_camera_project(&s->camera, corners[k].x, corners[k].y,
+            if (!zcsr_camera_3d_ortho_project(&s->camera, corners[k].x, corners[k].y,
                                            corners[k].z, &xs[k], &ys[k], NULL)) {
                 ok = false;
                 break;

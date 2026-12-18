@@ -7,7 +7,7 @@
 #include <math.h>
 
 void zcsr_sprite_draw_at_height(zcsr_gl_renderer* r,
-                                const zcsr_camera* cam,
+                                const zcsr_camera_2_5d* cam,
                                 const zcsr_transform* tr,
                                 const zcsr_sprite_instance* sp,
                                 float ground_z)
@@ -25,11 +25,11 @@ void zcsr_sprite_draw_at_height(zcsr_gl_renderer* r,
     asset = sp->asset;
     if (asset == NULL || asset->tex == 0u) return;
 
-    zcsr_camera_world_to_px(cam, tr->x, tr->y, ground_z, &px, &py);
+    zcsr_camera_2_5d_world_to_px(cam, tr->x, tr->y, ground_z, &px, &py);
     flip_x = tr->scale_x < 0.0f;
     flip_y = tr->scale_y < 0.0f;
-    pw = asset->w * fabsf(tr->scale_x) * cam->px_per_unit;
-    ph = asset->h * fabsf(tr->scale_y) * cam->px_per_unit;
+    pw = zcsr_camera_2_5d_world_to_px_size(cam, asset->w * fabsf(tr->scale_x));
+    ph = zcsr_camera_2_5d_world_to_px_size(cam, asset->h * fabsf(tr->scale_y));
 
     if (asset->u0 == 0.0f && asset->v0 == 0.0f && asset->u1 == 1.0f && asset->v1 == 1.0f) {
         /* whole texture: the sprite path carries rotation about the center */
@@ -60,15 +60,58 @@ void zcsr_sprite_draw_at_height(zcsr_gl_renderer* r,
 }
 
 void zcsr_sprite_draw(zcsr_gl_renderer* r,
-                      const zcsr_camera* cam,
+                      const zcsr_camera_2d* cam,
                       const zcsr_transform* tr,
-                      const zcsr_sprite_instance* sp) {
-    zcsr_sprite_draw_at_height(r, cam, tr, sp, 0.0f);
+                      const zcsr_sprite_instance* sp)
+{
+    const zcsr_sprite_asset* asset;
+    float px;
+    float py;
+    float pw;
+    float ph;
+    bool flip_x;
+    bool flip_y;
+    zcsr_gl_sprite s;
+
+    if (r == NULL || cam == NULL || tr == NULL || sp == NULL) return;
+    asset = sp->asset;
+    if (asset == NULL || asset->tex == 0u) return;
+
+    zcsr_camera_2d_world_to_px(cam, tr->x, tr->y, &px, &py);
+    flip_x = tr->scale_x < 0.0f;
+    flip_y = tr->scale_y < 0.0f;
+    pw = zcsr_camera_2d_world_to_px_size(cam, asset->w * fabsf(tr->scale_x));
+    ph = zcsr_camera_2d_world_to_px_size(cam, asset->h * fabsf(tr->scale_y));
+
+    if (asset->u0 == 0.0f && asset->v0 == 0.0f && asset->u1 == 1.0f && asset->v1 == 1.0f) {
+        s.tex = asset->tex;
+        s.dst.x = px - pw * 0.5f;
+        s.dst.y = py - ph * 0.5f;
+        s.dst.w = pw;
+        s.dst.h = ph;
+        s.rotation = tr->rotation;
+        s.r = sp->r;
+        s.g = sp->g;
+        s.b = sp->b;
+        s.a = sp->a;
+        s.mode = (zcsr_color_mode)0;
+        s.amount = 0.0f;
+        s.flip_x = flip_x;
+        s.flip_y = flip_y;
+        zcsr_gl_submit(r, &s);
+    } else {
+        zcsr_gl_queue_atlas_sprite_rot(r, asset->tex,
+                                       px - pw * 0.5f, py - ph * 0.5f, pw, ph,
+                                       tr->rotation,
+                                       asset->u0, asset->v0, asset->u1, asset->v1,
+                                       sp->r, sp->g, sp->b, sp->a,
+                                       flip_x, flip_y);
+    }
 }
 
 /* Lit sprite: convert a transform + sprite_instance into a world-space textured
  * quad and submit it to the Light2D G-buffer. Caller MUST already be inside an
- * open geometry phase (after zcsr_gl_l2d_geo_begin, before geo_end).
+ * open geometry phase (after zcsr_gl_l2d_geo_begin_2d / begin_2_5d, before geo_end).
  *
  * Contract (RENDER2D_CONTRACT §14.4):
  *   pivot = center (tr->x/tr->y is the sprite center, no pivot enum)

@@ -33,7 +33,7 @@ int main(void) {
     size_t n;
 
     zcsr_scene_init(&scene);
-    zcsr_scene_camera_init(&scene.camera, 800, 600, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
+    zcsr_camera_3d_ortho_init(&scene.camera, 800, 600, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
 
     back = make_entity(-2.0f, 0, 0, 0.8f);
     front = make_entity(1.0f, 1, 0, 1.0f);

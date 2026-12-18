@@ -8,7 +8,7 @@
  * bytes through the texture upload path; `video` never includes a renderer.
  *
  * Contract rules:
- *  - Pure C11. This header exposes NO platform types (no COM pointers, no
+ *  - Pure C17. This header exposes NO platform types (no COM pointers, no
  *    Windows handles, no MF/WIC/FFmpeg types). Platform backends live in
  *    modules/video and are hidden behind the opaque zcsr_video handle.
  *  - Honest failure: every entry point returns an explicit error code. A

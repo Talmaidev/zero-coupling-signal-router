@@ -2,7 +2,8 @@
 #include "zcsr/render_tier.h"
 #include "zcsr/gl_render_light2d_ext.h"
 #include "zcsr/gl_render_l2d_geo.h"
-#include "zcsr/camera.h"
+#include "zcsr/camera_2d.h"
+#include "zcsr/camera_2_5d.h"
 #include "zcsr/color_pipeline.h"
 #include "zcsr/scene.h"
 #include "zcsr/scene_submit.h"
@@ -216,9 +217,8 @@ int main(void) {
             ZCSR_GL_L2D_FORMAT_RGBA16F
         };
         zcsr_gl_l2d_target target = ZCSR_GL_L2D_TARGET_INVALID;
-        zcsr_camera camera = {
-            0.0f, 0.0f, 1.0f, 320, 240, 1.0f
-        };
+        zcsr_camera_2_5d camera;
+        zcsr_camera_2_5d_init(&camera, 320, 240, 0.0f, 0.0f, 1.0f, 1.0f);
         if (zcsr_gl_l2d_target_create(renderer, 320, 240, bad_count, 3,
                                       &target) ||
             target != ZCSR_GL_L2D_TARGET_INVALID) {
@@ -243,7 +243,7 @@ int main(void) {
             printf("FAIL: gbuffer_is_bound true before gbuffer_begin\n");
             return 1;
         }
-        if (zcsr_gl_l2d_geo_begin(renderer, &camera)) {
+        if (zcsr_gl_l2d_geo_begin_2_5d(renderer, &camera)) {
             printf("FAIL: geo_begin accepted a missing G-buffer\n");
             return 1;
         }
@@ -252,7 +252,7 @@ int main(void) {
             printf("FAIL: gbuffer_begin did not establish the bound contract\n");
             return 1;
         }
-        if (!zcsr_gl_l2d_geo_begin(renderer, &camera)) {
+        if (!zcsr_gl_l2d_geo_begin_2_5d(renderer, &camera)) {
             printf("FAIL: geo_begin rejected a valid bound G-buffer\n");
             return 1;
         }
@@ -269,7 +269,7 @@ int main(void) {
             zcsr_scene_submit_stats stats;
 
             zcsr_scene_init(&scene);
-            zcsr_scene_camera_init(&scene.camera, 320, 240, 0.0f, 45.0f, 0.0f,
+            zcsr_camera_3d_ortho_init(&scene.camera, 320, 240, 0.0f, 45.0f, 0.0f,
                                    20.0f, 5.0f);
             far_e = make_scene_entity(0.0f, 0.0f, -6.0f, 2.0f,
                                       ZCSR_SCENE_KIND_RECT);

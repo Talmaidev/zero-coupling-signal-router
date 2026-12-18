@@ -18,6 +18,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Decoded / processed image: tightly packed 8-bit RGBA, top-left origin, row stride = w*4.
  * Pixels live inside the caller-provided buffer (do NOT free). w==0 || h==0 || !rgba => invalid. */
@@ -103,4 +106,7 @@ zcsr_image zcsr_image_make_variant(const zcsr_image* src, void* dst_buffer, size
 zcsr_image zcsr_image_palette_remap(const zcsr_image* src, const uint8_t lut[256][4],
                                     void* dst_buffer, size_t dst_bytes);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_IMAGE_H */

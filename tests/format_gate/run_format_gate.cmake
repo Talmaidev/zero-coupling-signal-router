@@ -58,14 +58,14 @@ unset(_fg_outside)
 file(MAKE_DIRECTORY "${OUT_DIR}")
 
 if(FLAVOR STREQUAL "clang-cl")
-  set(BAD_CMD "${COMPILER}" /nologo /std:c11 /W4 /WX "/I${INCLUDE_DIR}"
+  set(BAD_CMD "${COMPILER}" /nologo /std:c17 /W4 /WX "/I${INCLUDE_DIR}"
       /c "${BAD_SRC}" "/Fo${OUT_DIR}/bad.obj")
-  set(GOOD_CMD "${COMPILER}" /nologo /std:c11 /W4 /WX "/I${INCLUDE_DIR}"
+  set(GOOD_CMD "${COMPILER}" /nologo /std:c17 /W4 /WX "/I${INCLUDE_DIR}"
       /c "${GOOD_SRC}" "/Fo${OUT_DIR}/good.obj")
 else()
-  set(BAD_CMD "${COMPILER}" -std=c11 -Wall -Wextra -Werror -Wformat
+  set(BAD_CMD "${COMPILER}" -std=c17 -Wall -Wextra -Werror -Wformat
       "-I${INCLUDE_DIR}" -c "${BAD_SRC}" -o "${OUT_DIR}/bad.o")
-  set(GOOD_CMD "${COMPILER}" -std=c11 -Wall -Wextra -Werror -Wformat
+  set(GOOD_CMD "${COMPILER}" -std=c17 -Wall -Wextra -Werror -Wformat
       "-I${INCLUDE_DIR}" -c "${GOOD_SRC}" -o "${OUT_DIR}/good.o")
 endif()
 

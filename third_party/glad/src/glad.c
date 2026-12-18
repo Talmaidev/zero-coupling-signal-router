@@ -178,8 +178,17 @@ int gladLoadGLLoader(GLADloadproc load) {
     ZCSR_LOAD(glDeleteQueries);
     ZCSR_LOAD(glBeginQuery);
     ZCSR_LOAD(glEndQuery);
+#if defined(__ANDROID__)
+    /* GLES3 core only provides glGetQueryObjectuiv; these desktop GL 3.3
+       readback names do not exist on Android/GLES. The Android GPU timer path
+       uses GL_EXT_disjoint_timer_query (glGetQueryObjectuivEXT /
+       glGetQueryObjectui64vEXT), so keep these optional on Android. */
+    ZCSR_LOAD_SOFT(glGetQueryObjectiv);
+    ZCSR_LOAD_SOFT(glGetQueryObjectui64v);
+#else
     ZCSR_LOAD(glGetQueryObjectiv);
     ZCSR_LOAD(glGetQueryObjectui64v);
+#endif
     return 1;
 }
 

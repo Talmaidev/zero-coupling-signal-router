@@ -5,6 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Monotonic high-precision time in nanoseconds. */
 uint64_t zcsr_clock_now_ns(void);
@@ -18,4 +21,7 @@ bool              zcsr_frame_timer_tick(zcsr_frame_timer*);
 /* Nanoseconds elapsed since the previous tick that returned true (frame delta). */
 uint64_t          zcsr_frame_timer_delta_ns(const zcsr_frame_timer*);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_CLOCK_H */

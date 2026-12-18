@@ -67,10 +67,16 @@ if(CMAKE_BINARY_DIR)
   unset(_zcsr_guard_in_repo)
 endif()
 
-set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING
+set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING
     "Minimum supported macOS version")
 
 project(zcsr VERSION 1.0.0 LANGUAGES C)
+
+# CTest is the canonical switch for the audit/acceptance tests. The repository
+# keeps its historical ZCSR_BUILD_TESTS cache variable as a compatibility
+# alias (default follows BUILD_TESTING); both must be enabled to register the
+# test tree.
+include(CTest)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -80,14 +86,28 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)        # Keep ##__VA_ARGS__ (DEV-001) explicit
 # Warning flags differ by toolchain: GCC/Clang use -Wall -Wextra -Wpedantic; MSVC uses /W4.
 if(MSVC)
-  # /utf-8: 仓库内 249 个源文件全部是严格 UTF-8 无 BOM（含 settings_panel.h 的中文界面
-  # 文案"[应用]""[显示模式]"）。MSVC 默认按当前 ANSI 代码页解释源文件，非中文 Windows
-  # 与英文 Windows 上这些字面量会变成乱码；/utf-8 让源码按 UTF-8 解释，源码与运行时
+  # /utf-8: 仓库内源文件全部是严格 UTF-8 无 BOM。MSVC 默认按当前 ANSI 代码页解释源文件，
+  # 非中文 Windows 与英文 Windows 上这些字面量会变成乱码；/utf-8 让源码按 UTF-8 解释，源码与运行时
   # 字面量在三平台一致。
   add_compile_options(/W4 /WX /utf-8 /experimental:c11atomics) # audiomix uses C17 <stdatomic.h>
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS) # fopen/strncpy/... are fine here, not C4996
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
+  # DEV-001: the zero-vararg log macros use the ##__VA_ARGS__ GNU extension.
+  # GCC and MSVC accept it silently; Clang reports the zero-vararg token pasting
+  # as a GNU extension under -Wpedantic. This extension is an accepted documented
+  # deviation (docs/DEVIATIONS.md DEV-001), so silence only that Clang diagnostic
+  # rather than restructure the C17 macro (C17 has no __VA_OPT__).
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(-Wno-gnu-zero-variadic-macro-arguments)
+    # Vendored single-file decoders (DEV-003) carry Clang-only diagnostics that
+    # are not ours to fix: a tautological pointer-range guard in stb_vorbis.c,
+    # and unknown warning groups referenced by the GCC-only diagnostic pragmas.
+    # Suppress these at the toolchain level instead of adding per-file
+    # preprocessor branches, so the preprocessor-debt baseline does not grow.
+    add_compile_options(-Wno-tautological-compare)
+    add_compile_options(-Wno-unknown-warning-option)
+  endif()
   # Linux strict gate: on Linux GCC/Clang, warnings are promoted to errors.
   # The knob exists for local bisects only; CI keeps it ON. Other non-MSVC
   # targets (macOS, Android NDK) keep the warn-only policy so this Linux gate
@@ -172,7 +192,7 @@ endif()
 
 # --- Optional Box2D v3 physics (fetched on demand; zero impact on default builds) ---
 option(ZCSR_ENABLE_BOX2D "Fetch Box2D v3 for game projects" OFF)
-option(ZCSR_BUILD_TESTS "Build repository-native contract tests" ON)
+option(ZCSR_BUILD_TESTS "Build repository-native contract tests" ${BUILD_TESTING})
 option(ZCSR_ENABLE_FORMAT_GATE "Build the printf format-gate CTest" ON)
 option(ZCSR_BUILD_FUZZERS "Build libFuzzer targets (requires Clang)" OFF)
 option(ZCSR_ENABLE_SANITIZERS "Build with ASan+UBSan (GCC/Clang)" OFF)
@@ -208,6 +228,47 @@ add_library(zcsr_contracts INTERFACE)
 target_include_directories(zcsr_contracts INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+# --- Per-camera projection single-source generation -------------------------
+# Each camera identity owns an independent source under projection/. The
+# generator renders the CPU forward-projection fragment and the GLSL vertex
+# projection fragment; the 2D and 2.5D products are separate files and are
+# never merged through a shared u_k branch. Artifacts are checked into the
+# tree for review and CTest byte-comparison; this step regenerates them when a
+# source or the generator changes (the MSVC build dir re-runs the command on
+# the dependency refresh).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  set(ZCSR_PYTHON_EXECUTABLE "${Python3_EXECUTABLE}")
+else()
+  find_program(ZCSR_PYTHON_EXECUTABLE NAMES python3 python py)
+endif()
+if(NOT ZCSR_PYTHON_EXECUTABLE)
+  message(FATAL_ERROR
+    "Projection generator: Python interpreter not found (python/py/python3 "
+    "must be on PATH); tools/gen_camera_projection.py depends only on the "
+    "Python standard library.")
+endif()
+
+set(_zcsr_projection_sources
+  ${CMAKE_CURRENT_SOURCE_DIR}/projection/camera_2d.proj.json
+  ${CMAKE_CURRENT_SOURCE_DIR}/projection/camera_2_5d.proj.json)
+set(_zcsr_projection_artifacts
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/zcsr/generated/camera_2d_forward.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/zcsr/generated/camera_2d_projection.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/zcsr/generated/camera_2_5d_forward.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/include/zcsr/generated/camera_2_5d_projection.h)
+
+add_custom_command(
+  OUTPUT ${_zcsr_projection_artifacts}
+  COMMAND ${ZCSR_PYTHON_EXECUTABLE}
+          ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_camera_projection.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/projection
+          ${CMAKE_CURRENT_SOURCE_DIR}/include/zcsr/generated
+  DEPENDS ${_zcsr_projection_sources}
+          ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_camera_projection.py
+  COMMENT "Generating per-camera CPU forward + GLSL projection fragments"
+  VERBATIM)
 
 # --- Log tier selection -----------------------------------------------------
 # The log implementation is selected at compile time.  The API is one header
@@ -695,6 +756,13 @@ if(UNIX AND NOT APPLE)
   target_link_libraries(zcsr_color_pipeline PUBLIC m)
 endif()
 zcsr_module(glrender)  # OpenGL 3.3 renderer (vendors glad; coexists w/ software render)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    # The 3D baseline shader is one contiguous GLSL source string longer than
+    # the ISO C99 4095-byte minimum; GCC 16 raises -Woverlength-strings under
+    # -Werror. The shader is compiled by the GL driver, not a C compiler limit.
+    target_compile_options(zcsr_glrender PRIVATE -Wno-overlength-strings)
+endif()
+target_sources(zcsr_glrender PRIVATE ${_zcsr_projection_artifacts})
 zcsr_module(audiomix)  # multi-channel WAV mixer (coexists w/ single-stream audio)
 
 # --- audiomix backend leaf sources ----------------------------------------
@@ -764,21 +832,30 @@ endif()
 zcsr_module(linear_env_2d_common) # formulas shared by 2D and 2.5D only
 target_link_libraries(zcsr_linear_env_2d_common PUBLIC zcsr_linear_env_common)
 zcsr_module(linear_env_2d)
-target_link_libraries(zcsr_linear_env_2d PUBLIC zcsr_linear_env_common zcsr_linear_env_2d_common)
+target_link_libraries(zcsr_linear_env_2d PUBLIC zcsr_linear_env_common zcsr_linear_env_2d_common zcsr_camera_2d)
 zcsr_module(linear_env_2_5d)
-target_link_libraries(zcsr_linear_env_2_5d PUBLIC zcsr_linear_env_common zcsr_linear_env_2d_common)
+target_link_libraries(zcsr_linear_env_2_5d PUBLIC zcsr_linear_env_common zcsr_linear_env_2d_common zcsr_camera_2_5d)
 zcsr_module(linear_env_3d_ortho)
 target_link_libraries(zcsr_linear_env_3d_ortho PUBLIC zcsr_linear_env_common)
 zcsr_module(linear_env_3d_perspective)
 target_link_libraries(zcsr_linear_env_3d_perspective PUBLIC zcsr_linear_env_common)
+zcsr_module(linear_space) # external coordinator: one closed env + backend slot, no carrier dependency
+target_link_libraries(zcsr_linear_space PUBLIC
+  zcsr_linear_env_common
+  zcsr_linear_env_2d
+  zcsr_linear_env_2_5d
+  zcsr_linear_env_3d_ortho
+  zcsr_linear_env_3d_perspective
+  zcsr_camera_3d_ortho
+  zcsr_camera_3d_persp)
 
-zcsr_module(light2d_environment) # pure environment/sun/ambient contract (no GL calls)
+zcsr_module(light2d_scene_lighting) # pure scene lighting params (ambient + sun) input to the selected env; no GL calls
 if(UNIX AND NOT APPLE)
   # sqrtf in sun normalization/shadow length; MSVC links it via the CRT.
-  target_link_libraries(zcsr_light2d_environment PUBLIC m)
+  target_link_libraries(zcsr_light2d_scene_lighting PUBLIC m)
 endif()
 zcsr_module(light2d)   # Light2D additive lighting (no GL calls; drives glrender via gl_render_light2d_ext.h)
-target_link_libraries(zcsr_light2d PUBLIC zcsr_glrender zcsr_light2d_environment)
+target_link_libraries(zcsr_light2d PUBLIC zcsr_glrender zcsr_light2d_scene_lighting zcsr_camera_2d zcsr_camera_2_5d)
 target_include_directories(zcsr_light2d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/glad/include)
 zcsr_module(image)
 if(ZCSR_LIBWEBP_FOUND)
@@ -844,51 +921,42 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/modules/video/video.c)
   endif()
 endif()
 zcsr_module(ui)        # Generic UI runtime (node/input/focus/apply/preset/draw-list + GL backend)
-zcsr_module(camera)    # 2.5D orthographic camera (world units + shear)
-if(UNIX AND NOT APPLE)
-  target_link_libraries(zcsr_camera PUBLIC m) # camera pitch uses cosf/sinf/atan2f
-endif()
+# Strong-typed cameras own their formulas independently. Each camera's forward
+# projection has a single source under projection/: the generator emits the CPU
+# forward fragment consumed by the matching camera module and the GLSL fragment
+# consumed by glrender's 2D / 2.5D programs. The GL carrier no longer computes a
+# second projection formula by hand.
 
-# Projection formulas have one source: projection/height_shear.proj is parsed
-# into a C header and one GLSL function at configure time. camera.c and the
-# Light2D geometry VS consume the same generated header; neither hand-copies
-# the height-shear arithmetic.
-set(ZCSR_PROJECTION_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/projection/height_shear.proj)
-set(ZCSR_PROJECTION_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/zcsr_projection_height_shear.h)
-find_program(ZCSR_PYTHON_EXECUTABLE NAMES python python3)
-if(NOT ZCSR_PYTHON_EXECUTABLE)
-  message(FATAL_ERROR "projection codegen requires a Python interpreter")
-endif()
-file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/generated)
-execute_process(
-  COMMAND ${ZCSR_PYTHON_EXECUTABLE}
-          ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_projection_height_shear.py
-          ${ZCSR_PROJECTION_SOURCE}
-          ${ZCSR_PROJECTION_HEADER}
-  RESULT_VARIABLE _zcsr_projection_codegen_result)
-if(NOT _zcsr_projection_codegen_result EQUAL 0)
-  message(FATAL_ERROR "projection codegen failed: ${_zcsr_projection_codegen_result}")
-endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZCSR_PROJECTION_SOURCE})
-target_include_directories(zcsr_camera PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_include_directories(zcsr_glrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-zcsr_module(camera3d)  # software perspective camera (3D -> screen px)
+zcsr_module(camera_2d) # strong-typed 2D orthographic similarity camera (CAM_2D), pure C
+target_sources(zcsr_camera_2d PRIVATE ${_zcsr_projection_artifacts})
 if(UNIX AND NOT APPLE)
-  target_link_libraries(zcsr_camera3d PUBLIC m) # camera3d uses cosf/sinf/tanf/atan2f/sqrtf
+  target_link_libraries(zcsr_camera_2d PUBLIC m)
 endif()
-zcsr_module(scene_camera) # 3D orthographic scene camera for 2.5D authoring and scene_render: yaw/pitch/roll/ortho + screen->ground
+zcsr_module(camera_2_5d) # strong-typed 2.5D height-shear camera (CAM_2_5D), pure C
+target_sources(zcsr_camera_2_5d PRIVATE ${_zcsr_projection_artifacts})
 if(UNIX AND NOT APPLE)
-  target_link_libraries(zcsr_scene_camera PUBLIC m)
+  target_link_libraries(zcsr_camera_2_5d PUBLIC m)
+endif()
+zcsr_module(camera_3d_ortho) # strong-typed 3D orthographic camera (CAM_3D_ORTHO), pure C
+if(UNIX AND NOT APPLE)
+  target_link_libraries(zcsr_camera_3d_ortho PUBLIC m)
+endif()
+zcsr_module(camera_3d_persp) # strong-typed 3D perspective camera (CAM_3D_PERSP), pure C
+if(UNIX AND NOT APPLE)
+  target_link_libraries(zcsr_camera_3d_persp PUBLIC m)
 endif()
 zcsr_module(scene)        # fixed-capacity entity list for 2.5D/projected-quad scenes + stable order
-target_link_libraries(zcsr_scene PUBLIC zcsr_scene_camera)
+target_link_libraries(zcsr_scene PUBLIC zcsr_camera_3d_ortho)
 zcsr_module(scene_io)     # versioned .uiscene text IO shared by editor/player
 target_link_libraries(zcsr_scene_io PUBLIC zcsr_scene)
 zcsr_module(scene_render) # scene entities -> ordered rectangle instances
-target_link_libraries(zcsr_scene_render PUBLIC zcsr_scene zcsr_glrender)
+target_link_libraries(zcsr_scene_render PUBLIC zcsr_scene zcsr_glrender zcsr_camera_3d_ortho)
 zcsr_module(scene_submit) # unified scene -> path A display / path B Light2D bridge
-target_link_libraries(zcsr_scene_submit PUBLIC zcsr_scene zcsr_scene_render zcsr_glrender)
+target_link_libraries(zcsr_scene_submit PUBLIC
+  zcsr_scene zcsr_scene_render zcsr_glrender
+  zcsr_camera_2_5d zcsr_camera_3d_ortho zcsr_camera_3d_persp zcsr_linear_space)
 zcsr_module(sprite)     # Lit sprite renderer (uses G-buffer from light2d)
+target_link_libraries(zcsr_sprite PUBLIC zcsr_camera_2d zcsr_camera_2_5d)
 zcsr_module(viewport)  # Engine-owned viewport fit + coordinate transform
 zcsr_module(file_service) # Unified File Service + VFS/Mount + Win32(file_win32.c) / POSIX(file_posix.c) backends
 if(NOT WIN32)
@@ -955,9 +1023,12 @@ if(UNIX AND NOT APPLE)
   # not require its headers, so a missing libxrandr-dev must not disable X11.
   pkg_check_modules(XRANDR xrandr)
   find_package(OpenGL)          # X11/GLX 需要 libGL（GLVND 的 OpenGL::OpenGL）
+  pkg_check_modules(WAYLAND_EGL wayland-egl)
+  pkg_check_modules(EGL egl)
 
   set(ZCSR_LINUX_HAS_WAYLAND FALSE)
-  if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER AND XDG_SHELL_XML AND XKBCOMMON_FOUND)
+  if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER AND XDG_SHELL_XML AND XKBCOMMON_FOUND
+     AND WAYLAND_EGL_FOUND AND EGL_FOUND AND OpenGL_FOUND)
     set(ZCSR_LINUX_HAS_WAYLAND TRUE)
   endif()
   set(ZCSR_LINUX_HAS_X11 FALSE)
@@ -979,7 +1050,13 @@ if(UNIX AND NOT APPLE)
     set(ZCSR_LINUX_BACKEND "x11")
   elseif(ZCSR_LINUX_WINDOW_BACKEND STREQUAL "wayland")
     if(NOT ZCSR_LINUX_HAS_WAYLAND)
-      message(FATAL_ERROR "ZCSR_LINUX_WINDOW_BACKEND=wayland 但缺 wayland-client / wayland-scanner / xdg-shell.xml")
+      message(FATAL_ERROR
+        "ZCSR_LINUX_WINDOW_BACKEND=wayland requires wayland-client, wayland-scanner, "
+        "xdg-shell.xml, xkbcommon, wayland-egl, egl and OpenGL development packages "
+        "(WAYLAND_CLIENT_FOUND=${WAYLAND_CLIENT_FOUND} WAYLAND_SCANNER=${WAYLAND_SCANNER} "
+        "XDG_SHELL_XML=${XDG_SHELL_XML} XKBCOMMON_FOUND=${XKBCOMMON_FOUND} "
+        "WAYLAND_EGL_FOUND=${WAYLAND_EGL_FOUND} EGL_FOUND=${EGL_FOUND} "
+        "OpenGL_FOUND=${OpenGL_FOUND})")
     endif()
     set(ZCSR_LINUX_BACKEND "wayland")
   elseif(ZCSR_LINUX_WINDOW_BACKEND STREQUAL "none")
@@ -1086,8 +1163,6 @@ if(UNIX AND NOT APPLE)
         ${WAYLAND_CLIENT_LIBRARIES}
         ${XKBCOMMON_LIBRARIES})
 
-    pkg_check_modules(WAYLAND_EGL wayland-egl)
-    pkg_check_modules(EGL egl)
     target_compile_definitions(zcsr_glrender PRIVATE ZCSR_LINUX_BACKEND_WAYLAND)
     target_include_directories(zcsr_glrender PRIVATE
         ${CMAKE_BINARY_DIR}/gen
@@ -1098,7 +1173,9 @@ if(UNIX AND NOT APPLE)
         ${WAYLAND_CLIENT_LIBRARIES}
         ${WAYLAND_EGL_LIBRARIES}
         ${EGL_LIBRARIES}
-        OpenGL::OpenGL m)
+        OpenGL::OpenGL
+        ${CMAKE_DL_LIBS}
+        m)
   else()
     # Headless: no window backend. glrender is globbed into the build anyway
     # (CPU tests and UI runtime tests link it); its platform entry points come
@@ -1280,7 +1357,7 @@ install(FILES
 # Only when this repository is the top-level project. When it is consumed via
 # add_subdirectory (for example by game_test), the consumer owns its test target
 # names and must not collide with the engine's own CTest entries.
-if(ZCSR_BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+if(ZCSR_BUILD_TESTS AND BUILD_TESTING AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   enable_testing()
   add_subdirectory(tests)
 endif()

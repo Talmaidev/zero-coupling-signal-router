@@ -24,10 +24,14 @@
 #include "color.h"          /* zcsr_color_mode */
 #include "color_pipeline.h" /* replaceable display-transfer descriptor */
 #include "texture_atlas.h"  /* zcsr_atlas_region */
+#include "texture.h"        /* zcsr_texture_color_space */
 #include "render_tier.h"    /* zcsr_instance_compact, layout tier macros */
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_gl_renderer zcsr_gl_renderer; /* opaque; caller-owned buffer; one renderer per process; not thread-safe */
 typedef uint32_t zcsr_gl_texture;                 /* GPU texture handle; 0 = invalid */
@@ -49,9 +53,18 @@ size_t zcsr_gl_renderer_bytes_required(void);
  * The renderer is large: the fixed vertex batch and the per-tier instance staging
  * array dominate it. Reserve at least zcsr_gl_renderer_bytes_required(); the
  * layout is opaque and is never heap-allocated, so an oversized static/arena
- * buffer is the intended usage. */
+ * buffer is the intended usage. The buffer must be aligned for the renderer
+ * object, at least _Alignof(struct zcsr_gl_renderer); malloc/calloc or a
+ * max_align_t-aligned allocation satisfies the current struct, while a raw
+ * unsigned char[] or arena slice must be explicitly aligned. Alignment is a
+ * caller precondition and is not checked at run time. */
 zcsr_gl_renderer* zcsr_gl_create(zcsr_surface* surface, void* buffer, size_t bytes);
 void              zcsr_gl_destroy(zcsr_gl_renderer*);
+
+/* Read-only ring-failure latch predicate. Returns true after render_failed has
+ * been set, false for a NULL renderer. Makes no GL call, does not clear the
+ * latch, and is not an in-place recovery path; destroy and recreate instead. */
+bool              zcsr_gl_renderer_failed(const zcsr_gl_renderer*);
 
 /* Renderer backend selection. Only GPU is a usable runtime in 1.0; CPU is a
  * reserved backend interface, not a second software rasterizer. A caller may
@@ -110,6 +123,12 @@ typedef struct {
  * renderer/out or before context creation; never triggers detection itself. */
 bool zcsr_gl_query_gpu_info(const zcsr_gl_renderer* r, zcsr_gl_gpu_info* out);
 
+/* Diagnostics: true when glClipControl was resolved and the context advertises
+ * GL 4.5 or GL_ARB_clip_control. Legacy desktop and GLES contexts report
+ * false and keep the fixed LOWER_LEFT / [-1,1] convention without calling a
+ * missing entry point. */
+bool zcsr_gl_depth_clip_control_available(const zcsr_gl_renderer* renderer);
+
 /* Runtime capability gate. Probed once on the live context at create time;
  * querying is free and never touches GL. `core_33` is desktop GL >= 3.3,
  * `gles3` is OpenGL ES >= 3.0. `float_color_buffer` is true only when a real
@@ -148,15 +167,6 @@ typedef struct zcsr_gl_capabilities {
 } zcsr_gl_capabilities;
 bool zcsr_gl_query_capabilities(const zcsr_gl_renderer* r,
                                 zcsr_gl_capabilities* out);
-/* Compatibility aliases for the unified frame display-transfer LUT. The name
- * is historical: the pipeline now encodes the whole linear frame (Path A and
- * Path B), not just Light2D. New code should use
- * zcsr_gl_l2d_set_color_pipeline from gl_render_light2d_ext.h.
- * NULL restores zcsr_color_pipeline_default(); the descriptor must outlive
- * the renderer (use static storage or the default). */
-bool              zcsr_gl_set_color_pipeline(zcsr_gl_renderer*,
-                                              const zcsr_color_pipeline_desc* pipeline);
-const zcsr_color_pipeline_desc* zcsr_gl_get_color_pipeline(const zcsr_gl_renderer*);
 void              zcsr_gl_set_vsync(zcsr_gl_renderer*, bool on);
 /* Encode the unified linear frame through the color-pipeline LUT and swap.
  * Call after drawing; no path writes display-encoded pixels before this. */
@@ -272,7 +282,7 @@ void zcsr_gl_draw_text(zcsr_gl_renderer*, const char* utf8, float x, float y, fl
 
 /* ---- Game-supplied TTF text -------------------------------------------------------------
  * SDL_ttf-shaped contract: the game owns the TTF and the buffers, the engine only
- * rasterizes. Nothing in modules/ui, modules/app_shell or the settings page needs to
+ * rasterizes. Nothing in modules/ui needs to
  * change for a game to swap fonts — bind the atlas, every zcsr_gl_draw_text call uses it.
  *
  *   zcsr_font*          f   = zcsr_font_load(ttf_bytes, len, pixel_height, buf1, n1);
@@ -662,4 +672,7 @@ void zcsr_gl_fill_circle(zcsr_gl_renderer*,
                           float cx, float cy, float radius, int segments,
                           float r, float g, float b, float a);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_GL_RENDER_H */

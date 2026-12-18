@@ -306,8 +306,7 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "uniform float u_radius;\n"    /* world units */
         "uniform float u_decay;\n"
         "uniform float u_gain;\n"
-        "uniform float u_dist_scale;\n"/* world units per falloff step */
-        "uniform int u_env_kind;\n"    /* 0 legacy, 1 ENV_2D, 2 ENV_2_5D */
+        "uniform int u_env_kind;\n"    /* 1 ENV_2D, 2 ENV_2_5D */
         "uniform int u_normals_on;\n"
         "uniform int u_use_shadow;\n"
         "uniform int u_parallel;\n"   /* 1: parallel light, dir3 drives N.L */
@@ -373,7 +372,7 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "     a fixed travel direction, fullscreen coverage. */\n"
         "  vec3 pos = texture(u_Position, gb_uv).xyz;\n"
         "  vec3 to_light;\n"
-        "  float atten = 1.0;\n"
+        "  float atten = 0.0;\n"
         "  if (u_parallel != 0) {\n"
         "    to_light = -u_dir3;\n"
         "  } else {\n"
@@ -388,10 +387,9 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "    } else if (u_env_kind == 2) {\n"
         "      /* ENV_2_5D: 3D distance + N.L, same radial 1/(d+1). */\n"
         "      atten = pow(clamp(1.0 - r, 0.0, 1.0), u_decay) / (dist + 1.0);\n"
-        "    } else {\n"
-        "      atten = pow(clamp(1.0 - r, 0.0, 1.0), u_decay);\n"
-        "      atten *= 1.0 / (dist / max(u_dist_scale, 1e-4) + 1.0);\n"
         "    }\n"
+        "    /* Unknown kind: no fallback attenuation; CPU input validation keeps\n"
+        "     * only ENV_2D / ENV_2_5D bound. */\n"
         "  }\n"
         "  /* Spot light: gate the point falloff by the cone. The angle between\n"
         "     the fragment direction and the aim direction must fall inside\n"
@@ -410,22 +408,19 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "      atten *= cone;\n"
         "    }\n"
         "  }\n"
-        "  /* JoyEngine semantics: PURE N.L in 3D, no base term. Neutral (0,0)\n"
-        "     decodes to the up normal (0,0,1) so camera-facing surfaces are lit\n"
-        "     only through the light's elevation; any other value is an in-plane\n"
-        "     wall normal (nx,ny,0) that horizontal rays strike full-strength. */\n"
+        "  /* N.L term applies only to ENV_2_5D (height-field surfaces); ENV_2D\n"
+        "     keeps nl = 1.0. The neutral (0,0) G-buffer normal decodes to the up\n"
+        "     normal (0,0,1); any other value reconstructs the +Z hemisphere. */\n"
         "  float nl = 1.0;\n"
-        "  if (u_env_kind == 2 || (u_env_kind != 1 && u_normals_on != 0)) {\n"
+        "  if (u_env_kind == 2) {\n"
         "    vec2 n_raw = texture(u_Normal, gb_uv).xy * 2.0 - 1.0;\n"
         "    vec3 n;\n"
         "    if (dot(n_raw, n_raw) < 1e-6) {\n"
         "      n = vec3(0.0, 0.0, 1.0);\n"
-        "    } else if (u_env_kind == 2) {\n"
+        "    } else {\n"
         "      /* 2.5D height-field normal: reconstruct the +Z hemisphere. */\n"
         "      float nz = sqrt(max(0.0, 1.0 - dot(n_raw, n_raw)));\n"
         "      n = normalize(vec3(n_raw, nz));\n"
-        "    } else {\n"
-        "      n = normalize(vec3(n_raw, 0.0));\n"
         "    }\n"
         "    float tl = length(to_light);\n"
         "    vec3 ldir = (tl < 1e-6) ? vec3(0.0, 0.0, 1.0) : to_light / tl;\n"
@@ -664,17 +659,6 @@ const zcsr_color_pipeline_desc* zcsr_gl_l2d_get_color_pipeline(
     return renderer->color_pipeline;
 }
 
-/* Compatibility aliases. The old names implied a global final composite;
- * they only ever changed the Light2D path-B LUT. */
-bool zcsr_gl_set_color_pipeline(zcsr_gl_renderer* renderer,
-                                const zcsr_color_pipeline_desc* pipeline) {
-    return zcsr_gl_l2d_set_color_pipeline(renderer, pipeline);
-}
-
-const zcsr_color_pipeline_desc* zcsr_gl_get_color_pipeline(const zcsr_gl_renderer* renderer) {
-    return zcsr_gl_l2d_get_color_pipeline(renderer);
-}
-
 bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     r->l2d_prog_radial = zcsr_l2d_make_radial_program();
     if (!r->l2d_prog_radial) return false;
@@ -735,7 +719,6 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     r->l2d_light_loc_px_per_unit = glGetUniformLocation(r->l2d_prog_light, "u_px_per_unit");
     r->l2d_light_loc_use_shadow = glGetUniformLocation(r->l2d_prog_light, "u_use_shadow");
     r->l2d_light_loc_normals_on = glGetUniformLocation(r->l2d_prog_light, "u_normals_on");
-    r->l2d_light_loc_dist_scale = glGetUniformLocation(r->l2d_prog_light, "u_dist_scale");
     r->l2d_light_loc_light_z = glGetUniformLocation(r->l2d_prog_light, "u_light_z");
     r->l2d_light_loc_shadowres = glGetUniformLocation(r->l2d_prog_light, "u_shadowres");
     r->l2d_light_loc_parallel = glGetUniformLocation(r->l2d_prog_light, "u_parallel");
@@ -1050,7 +1033,12 @@ void zcsr_gl_l2d_target_destroy(zcsr_gl_renderer* renderer,
         zcsr_l2d_snapshot_take(&snap);
         glDeleteFramebuffers(1, &slot->fbo);
         zcsr_l2d_delete_textures(slot->attachments, slot->tex);
-        zcsr_l2d_snapshot_restore(&snap);
+        /* The captured FBO was just deleted, so do not rebind its freed handle:
+         * restore the active texture unit / unit-0 texture from the snapshot, but
+         * leave the framebuffer bound to the default object (0). */
+        glActiveTexture((GLenum)snap.active_texture);
+        glBindTexture(GL_TEXTURE_2D, snap.texture_2d);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
     memset(slot, 0, sizeof(*slot));
 }
@@ -1183,7 +1171,9 @@ bool zcsr_gl_l2d_set_program(zcsr_gl_renderer* renderer,
 }
 
 bool zcsr_gl_l2d_set_light_env_kind(zcsr_gl_renderer* renderer, int kind) {
-    if (renderer == NULL || kind < 0 || kind > 2) return false;
+    /* Only 1 = ENV_2D and 2 = ENV_2_5D are valid; anything else is rejected so
+     * the shader fails closed instead of falling back to an unknown formula. */
+    if (renderer == NULL || (kind != 1 && kind != 2)) return false;
     renderer->l2d_light_env_kind = kind;
     return true;
 }
@@ -1796,14 +1786,14 @@ bool zcsr_gl_l2d_shadow_end(zcsr_gl_renderer* renderer) {
 bool zcsr_gl_l2d_lightbuf_begin(zcsr_gl_renderer* renderer,
                                 int buf_w, int buf_h,
                                 int view_w, int view_h,
-                                float gain, float dist_scale,
+                                float gain,
                                 float px_per_unit,
                                 int normals_on) {
     if (renderer == NULL || buf_w <= 0 || buf_h <= 0 ||
         view_w <= 0 || view_h <= 0) {
         return false;
     }
-    if (!isfinite(gain) || !isfinite(dist_scale) || gain < 0.0f || dist_scale <= 0.0f) {
+    if (!isfinite(gain) || gain < 0.0f) {
         return false;
     }
     if (!isfinite(px_per_unit) || px_per_unit <= 0.0f) return false;
@@ -1825,9 +1815,6 @@ bool zcsr_gl_l2d_lightbuf_begin(zcsr_gl_renderer* renderer,
     }
     if (renderer->l2d_light_loc_gain >= 0) {
         glUniform1f(renderer->l2d_light_loc_gain, gain);
-    }
-    if (renderer->l2d_light_loc_dist_scale >= 0) {
-        glUniform1f(renderer->l2d_light_loc_dist_scale, dist_scale);
     }
     if (renderer->l2d_light_loc_px_per_unit >= 0) {
         glUniform1f(renderer->l2d_light_loc_px_per_unit, px_per_unit);

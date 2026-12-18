@@ -57,11 +57,7 @@ typedef struct {
     size_t                count;
 } zcsr_ui_draw_list;
 
-/* 注意：这里曾经声明过一个 zcsr_ui_build_draw_list(ctx, active, fallback, out)，
- * 但它从未被实现过，也没有任何调用者 —— 是一次"有声明无实现"的假 API，而且与
- * ui_draw_v2.h 里的 zcsr_ui_build_draw_list(ZCSR_UI*) 同名不同签名（C 不支持重载，
- * 两个头一起 include 会触发 C4031/C4028）。已删除。
- * 当前活着的入口是 ui_draw_v2.h 的 zcsr_ui_build_draw_list(ZCSR_UI*)，实现在 modules/ui/ui.c。
+/* 当前入口见 ui_draw_v2.h 的 zcsr_ui_build_draw_list(ZCSR_UI*)，实现在 modules/ui/ui.c。
  * zcsr_ui_draw_list 结构本身保留：ui_gl_backend 的 v1 入口仍引用它（该入口当前无调用者）。 */
 
 #ifdef __cplusplus

@@ -7,4 +7,6 @@
 #include "zcsr/linear_space/env_2_5d.h"
 #include "zcsr/linear_space/env_3d_ortho.h"
 #include "zcsr/linear_space/env_3d_perspective.h"
+#include "zcsr/linear_space/coordinator.h"
+#include "zcsr/linear_space/runtime_binding.h"
 #endif /* ZCSR_LINEAR_SPACE_H */

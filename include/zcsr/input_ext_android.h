@@ -8,6 +8,9 @@
 #include <android/input.h>
 #include <android/native_activity.h>
 #include "zcsr/input_ext.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Bind the NativeActivity JVM so physical keyboard events can be converted
  * through android.view.KeyEvent.getUnicodeChar with the active keymap.
  * Must be called after init and before the first input event. */
@@ -20,4 +23,7 @@ int32_t zcsr_input_ext_android_event(
     AInputEvent* event);
 /* Release transient input state after focus/window interruption. */
 void zcsr_input_ext_android_reset(zcsr_input_ext* input);
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_INPUT_EXT_ANDROID_H */

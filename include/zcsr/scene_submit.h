@@ -15,20 +15,32 @@
  * Axis adapter: zcsr_scene is x/z ground + y height; Light2D is x/y ground +
  * z elevation. Therefore scene (x,y,z) -> Light2D (x, z, y).
  *
- * Camera adapter is exact for the supported slice (yaw=0, roll=0, pitch in
- * (0,90]). The 2.5D shear camera has one isotropic ppu, so a pitched ortho
- * camera's depth foreshortening is approximated; horizontal scale is exact.
- * Non-zero yaw/roll are rejected rather than silently mis-projected.
+ * Camera adapter is a restricted approximate adapter for the supported slice
+ * only (yaw = 0, roll = 0, pitch in (0, 90]). The 2.5D shear camera has one
+ * isotropic ppu, so the pitched ortho camera's depth foreshortening is
+ * approximated: the horizontal scale agrees exactly, but depth/height
+ * separation (1/sin theta) is folded into the single shear k = cot theta and
+ * is not reproduced exactly. The 20° figure in zcsr_camera_2_5d_set_pitch_deg
+ * is only that API's convenience clamp, not this bridge's math domain; the
+ * bridge still accepts 0 < pitch < 20° by mathematical cot. At 90° the shear
+ * is k = 0, matching zcsr_camera_2_5d_set_pitch_deg. Non-zero yaw/roll are
+ * rejected rather than silently mis-projected.
  */
 
-#include "zcsr/camera.h"
 #include "zcsr/gl_render.h"
 #include "zcsr/scene.h"
 #include "zcsr/scene_render.h"
+#include "zcsr/camera_2_5d.h"
+#include "zcsr/camera_3d_ortho.h"
+#include "zcsr/camera_3d_persp.h"
+#include "zcsr/linear_space/runtime_binding.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef enum zcsr_scene_submit_path {
     ZCSR_SCENE_SUBMIT_DISPLAY = 0, /* path A: screen-space, unlit */
@@ -54,11 +66,17 @@ typedef struct zcsr_scene_submit_stats {
     size_t skipped;   /* visible - submitted (lights, invalid, or renderer-rejected) */
 } zcsr_scene_submit_stats;
 
-/* Convert a scene camera to the Light2D shear camera. Returns false for an
- * unsupported camera (non-zero yaw/roll, non-positive pitch/ortho/view, or a
- * degenerate cotangent). Pure math, no GL. */
-bool zcsr_scene_camera_to_camera(const zcsr_scene_camera* scene_camera,
-                                 zcsr_camera* out_camera);
+/* Path-B bridge: convert the scene's 3D orthographic camera to the Light2D
+ * 2.5D shear camera. Supported slice only: yaw = 0, roll = 0, pitch in
+ * (0, 90] degrees. The camera setter's 20° convenience clamp does NOT apply
+ * here; the bridge accepts 0 < pitch < 20° by mathematical cot. A near-90°
+ * cosine rounding residue (cos in (-1e-6, 0)) is flattened to 0, the same
+ * threshold as zcsr_camera_2_5d_set_pitch_deg; 90° stores k = 0. Returns
+ * false for a non-zero yaw/roll, non-positive pitch/ortho/view, a degenerate
+ * cotangent, or any non-finite value. The result is populated through
+ * zcsr_camera_2_5d_init; pure math, no GL. */
+bool zcsr_scene_submit_camera_2_5d(const zcsr_camera_3d_ortho* ortho,
+                                   zcsr_camera_2_5d* out);
 
 /* Build the canonical world quad for one entity, converting scene axes to
  * Light2D axes. Returns false when the entity is missing or the resulting
@@ -68,9 +86,9 @@ bool zcsr_scene_entity_world_quad(const zcsr_scene* scene,
                                   zcsr_scene_world_quad* out_quad);
 
 /* Path-B submission order: visible, non-light entities with a valid canonical
- * quad, sorted by the shear-camera q key ascending (far-to-near), then
- * insertion index. Path B has no depth attachment, so layer/order are NOT
- * depth keys; they remain Path-A painter controls only. q is averaged over
+ * quad, sorted by the bound 2.5D shear-camera q key ascending (far-to-near),
+ * then insertion index. Path B has no depth attachment, so layer/order are
+ * NOT depth keys; they remain Path-A painter controls only. q is averaged over
  * the four face corners:
  *   q = camera->height_shear * (light2d_world_y - camera->center_y)
  *       + light2d_world_z
@@ -79,7 +97,7 @@ bool zcsr_scene_entity_world_quad(const zcsr_scene* scene,
  * Pure math, no GL. Returns the number of indices written (<= capacity); 0 on
  * invalid input or no drawable entities. */
 size_t zcsr_scene_build_lit_order(const zcsr_scene* scene,
-                                  const zcsr_camera* camera,
+                                  const zcsr_camera_2_5d* camera,
                                   size_t* out_indices,
                                   size_t capacity);
 
@@ -104,4 +122,35 @@ bool zcsr_scene_submit(zcsr_gl_renderer* renderer,
                        size_t capacity,
                        zcsr_scene_submit_stats* out_stats);
 
+/* ---- 3D main-pass begin wrappers -----------------------------------------
+ * These wrap the closed-environment binding builder and the GL 3D carrier
+ * begin. They do not derive a view/projection, select an environment outside
+ * the coordinator binding, or keep a second S/P/L contract.
+ *
+ * Flow: build the neutral 3D binding through zcsr_linear_space_bind_3d_ortho /
+ * zcsr_linear_space_bind_3d_persp (coordinator-resolved, env-config validated),
+ * then call zcsr_gl_3d_begin on that binding. S/P/L start at the binding
+ * builder's neutral defaults.
+ *
+ * Lifecycle: when `out_binding` is non-NULL the constructed binding is written
+ * back there on success; the caller may refill its palette/lights/shadow and
+ * call zcsr_gl_3d_begin again before the next begin. When `out_binding` is NULL
+ * the binding is kept stack-local and not exposed. Bind failure writes nothing
+ * to *out_binding and returns false; begin failure also returns false.
+ *
+ * To customize palette/lights/shadow before the first begin, build the binding
+ * with zcsr_linear_space_bind_3d_*, fill S/P/L, and call zcsr_gl_3d_begin
+ * directly; this wrapper ships neutral S/P/L only. */
+bool zcsr_scene_submit_3d_begin_ortho(zcsr_gl_renderer* renderer,
+                                     const zcsr_camera_3d_ortho* camera,
+                                     float near_z,
+                                     float far_z,
+                                     zcsr_linear_space_3d_binding* out_binding);
+bool zcsr_scene_submit_3d_begin_persp(zcsr_gl_renderer* renderer,
+                                     const zcsr_camera_3d_persp* camera,
+                                     zcsr_linear_space_3d_binding* out_binding);
+
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_SCENE_SUBMIT_H */

@@ -2,10 +2,11 @@
 
 #include <math.h>
 
-/* Pure environment contract: no GL, no renderer calls, no heap. This file exists
- * so zcsr_light2d_environment logic can be unit-tested without a GL context. */
+/* Pure scene lighting parameters contract (ambient + sun, input to the selected
+ * environment): no GL, no renderer calls, no heap. This file exists so the
+ * zcsr_light2d_scene_lighting logic can be unit-tested without a GL context. */
 
-void zcsr_light2d_environment_default(zcsr_light2d_environment* out) {
+void zcsr_light2d_scene_lighting_default(zcsr_light2d_scene_lighting* out) {
     if (out == NULL) return;
     out->ambient_r = 0.03f;
     out->ambient_g = 0.03f;
@@ -39,7 +40,7 @@ static bool sun_direction_valid(const zcsr_light2d_sun* sun) {
     return len2 > 1e-12f;
 }
 
-bool zcsr_light2d_environment_is_valid(const zcsr_light2d_environment* env) {
+bool zcsr_light2d_scene_lighting_is_valid(const zcsr_light2d_scene_lighting* env) {
     if (env == NULL) return false;
     if (!finite_nonnegative(env->ambient_r) ||
         !finite_nonnegative(env->ambient_g) ||

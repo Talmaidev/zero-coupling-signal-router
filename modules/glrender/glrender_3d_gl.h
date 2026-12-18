@@ -3,21 +3,19 @@
 /* Module-private GL bridge for the 3D baseline only.
  *
  * glUniformMatrix4fv is GL 2.0 on desktop and is not part of the minimal
- * vendored 2D loader. macOS declares it through OpenGL/gl3.h; Windows/Linux/
- * Android resolve it through the platform proc-address hook. Keeping this
- * bridge out of third_party/glad means the vendored loader stays untouched.
- * Include only after glrender_internal.h (zcsr_gl_load_proc). */
+ * vendored 2D loader. It is a module-local slot resolved once during 3D init
+ * for the current context (never per draw and never through a global table).
+ * Keeping this bridge out of third_party/glad means the vendored loader stays
+ * untouched. */
 #include "glrender_gl.h"
 
-typedef void (GLAPIENTRY *zcsr_gl_uniform_matrix4fv_fn)(GLint location, GLsizei count,
-                                                        GLboolean transpose,
-                                                        const GLfloat* value);
-static inline void zcsr_gl_uniform_matrix4fv(GLint location, const GLfloat* value) {
-    static zcsr_gl_uniform_matrix4fv_fn fn;
-    if (!fn) {
-        zcsr_gl_load_proc(&fn, sizeof fn, "glUniformMatrix4fv");
-    }
-    if (fn) fn(location, 1, GL_FALSE, value);
-}
+typedef zcsr_pfn_uniform_matrix4fv zcsr_gl_uniform_matrix4fv_fn;
+
+/* Entry name used once during 3D init (never resolved per draw). */
+#define ZCSR_GL_3D_UNIFORM_MATRIX4FV_NAME "glUniformMatrix4fv"
+
+void zcsr_gl_3d_gl_reset(void);
+bool zcsr_gl_uniform_matrix4fv_available(void);
+void zcsr_gl_uniform_matrix4fv(GLint location, const GLfloat* value);
 
 #endif /* ZCSR_GLRENDER_3D_GL_H */

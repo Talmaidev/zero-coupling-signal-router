@@ -18,12 +18,12 @@ size_t zcsr_scene_build_instances(const zcsr_scene* scene,
 
         /* Lights are scene data for the lighting pass, not display quads. */
         if (e->kind == ZCSR_SCENE_KIND_LIGHT) continue;
-        if (!zcsr_scene_camera_project(&scene->camera, e->x, e->y, e->z, &cx, &cy, &depth))
+        if (!zcsr_camera_3d_ortho_project(&scene->camera, e->x, e->y, e->z, &cx, &cy, &depth))
             continue;
-        if (!zcsr_scene_camera_project(&scene->camera, e->x + e->w * 0.5f, e->y, e->z,
+        if (!zcsr_camera_3d_ortho_project(&scene->camera, e->x + e->w * 0.5f, e->y, e->z,
                                        &rx, &ry, &rdepth))
             continue;
-        if (!zcsr_scene_camera_project(&scene->camera, e->x, e->y, e->z + e->h,
+        if (!zcsr_camera_3d_ortho_project(&scene->camera, e->x, e->y, e->z + e->h,
                                        &ux, &uy, &udepth))
             continue;
         (void)ry;
@@ -79,7 +79,7 @@ size_t zcsr_scene_build_quad_instances(const zcsr_scene* scene,
         if (!zcsr_scene_entity_quad(scene, e->id, corners)) continue;
         for (k = 0; k < 4; ++k) {
             float depth = 0.0f;
-            if (!zcsr_scene_camera_project(&scene->camera, corners[k].x, corners[k].y,
+            if (!zcsr_camera_3d_ortho_project(&scene->camera, corners[k].x, corners[k].y,
                                            corners[k].z, &inst.x[k], &inst.y[k], &depth)) {
                 ok = false;
                 break;

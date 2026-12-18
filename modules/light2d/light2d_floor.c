@@ -92,7 +92,7 @@ int zcsr_light2d_floor_get_size(const zcsr_light2d_floor* floor,
     return 0;
 }
 
-/* 提交地板 quad 到 G-buffer。必须在 zcsr_gl_l2d_geo_begin/end 之间调用。 */
+/* 提交地板 quad 到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。 */
 void zcsr_light2d_floor_render(zcsr_light2d_floor* floor, zcsr_gl_renderer* r) {
     if (!floor || !r) return;
     const float corners[12] = {

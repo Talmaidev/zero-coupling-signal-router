@@ -16,6 +16,9 @@
 
 #include "zcsr/gl_render.h"
 #include "zcsr/audio_mix.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define ZCSR_ASSET_PATH_CAP 512
 
@@ -53,4 +56,7 @@ bool zcsr_assets_font(zcsr_gl_renderer* r, const char* relative, int pixel_heigh
 /* 注册开发者自己的 WAV（PCM16 / 44.1kHz），id 是播放时使用的名字。 */
 bool zcsr_assets_sound(zcsr_mixer* m, const char* id, const char* relative);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_ASSETS_H */
