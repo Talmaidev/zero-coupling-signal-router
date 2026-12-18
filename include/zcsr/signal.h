@@ -10,6 +10,9 @@
  * the fixed `zcsr_slot_fn` signature; see docs/ARCHITECTURE.md.) */
 #include <stddef.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef bool (*zcsr_slot_fn)(const char* payload);   /* slot: handles payload, true if handled */
 typedef void (*zcsr_signal_fn)(const char* payload); /* emitter signature required by spec */
@@ -43,4 +46,7 @@ void zcsr_emit(const zcsr_conn* table, size_t count, const char* signal, const c
                   signal, payload);                                                           \
     }
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_SIGNAL_H */

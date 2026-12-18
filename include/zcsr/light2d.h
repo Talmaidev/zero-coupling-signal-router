@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 #include "zcsr/gl_render.h"
+#include "zcsr/camera_2d.h"
+#include "zcsr/camera_2_5d.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,7 +29,7 @@ typedef enum zcsr_light_type {
 } zcsr_light_type;
 
 /*
- * Lights live in WORLD units (see zcsr_camera in camera.h): x/y locate the light
+ * Lights live in WORLD units: x/y locate the light
  * on the ground plane, radius/decay measure falloff in world units, and
  * `height` is the light's elevation above the plane: up-facing surfaces are
  * lit only through this elevation (a ground-level light leaves them dark),
@@ -85,20 +87,20 @@ typedef struct zcsr_light2d_sun {
     float shadow_length_scale;
 } zcsr_light2d_sun;
 
-typedef struct zcsr_light2d_environment {
+typedef struct zcsr_light2d_scene_lighting {
     float ambient_r, ambient_g, ambient_b;
     float exposure;
     float ambient_occlusion;
     zcsr_light2d_sun sun;
-} zcsr_light2d_environment;
+} zcsr_light2d_scene_lighting;
 
 /* Fill *out with the historical defaults: ambient 0.03, exposure 1, AO off,
  * sun disabled (travel direction (0,0.5,-1) normalized by the validator). */
-void zcsr_light2d_environment_default(zcsr_light2d_environment* out);
+void zcsr_light2d_scene_lighting_default(zcsr_light2d_scene_lighting* out);
 
 /* Validate every field (finite, non-negative, normalized direction, ranges).
  * Does not mutate. Returns false on any invalid field. */
-bool zcsr_light2d_environment_is_valid(const zcsr_light2d_environment* env);
+bool zcsr_light2d_scene_lighting_is_valid(const zcsr_light2d_scene_lighting* env);
 
 /* Convert an enabled sun to the parallel-light record consumed by the
  * pipeline. Returns false for a disabled or invalid sun. The output `a`
@@ -122,22 +124,29 @@ float zcsr_light2d_parallel_shadow_length_px(float occluder_height,
                                               float shadow_length_scale,
                                               float ppu);
 
-/* ---- Camera (world-unit orthographic, SHARED) -----------------------------------------
- * The light2d pipeline projects through the caller's zcsr_camera (camera.h):
- * set_camera stores the POINTER (not a copy), so pan/zoom changes apply the
- * next frame without re-setting — the caller's struct is the single source
- * of truth and must stay alive until the next set_camera or destroy.
- * light2d reads only center_x/center_y/px_per_unit from it; the viewport is
- * ALWAYS the context's own transactionally-resized width/height, so the
- * camera's view fields never override the render target. Callers that never
- * set a camera run on the built-in default: origin centered, 128 px per
- * unit (one 128px reference tile). Occluders (below) are registered in the
- * same world units. */
-#include "camera.h"
-#include "linear_space/env.h"
+/* ---- Camera (world-unit orthographic, strong-typed) -----------------------
+ * The light2d pipeline projects through the caller's strong-typed camera. The
+ * setter stores the POINTER (not a copy), so pan/zoom changes apply the next
+ * frame without re-setting — the caller's struct is the single source of
+ * truth and must stay alive until the next setter or destroy.
+ *
+ * The camera type must pair with the bound environment input: an ENV_2D input
+ * only accepts a zcsr_camera_2d, an ENV_2_5D input only accepts a
+ * zcsr_camera_2_5d. A mismatched setter is rejected; a mismatch detected at
+ * lighting begin fails closed. Light2D reads only center_x/center_y/px_per_unit
+ * from the camera; the viewport is ALWAYS the context's own
+ * transactionally-resized width/height, so the camera's view fields never
+ * override the render target. Occluders (below) are registered in the same
+ * world units. */
+bool zcsr_light2d_set_camera_2d(zcsr_light2d_ctx* ctx,
+                               const zcsr_camera_2d* camera);
+bool zcsr_light2d_set_camera_2_5d(zcsr_light2d_ctx* ctx,
+                                 const zcsr_camera_2_5d* camera);
 
-bool zcsr_light2d_set_camera(zcsr_light2d_ctx* ctx, const zcsr_camera* camera);
-void zcsr_light2d_get_camera(const zcsr_light2d_ctx* ctx, zcsr_camera* out);
+/* Introspection: returns the bound typed camera, or NULL when the matching
+ * camera type is not bound. */
+const zcsr_camera_2d* zcsr_light2d_get_camera_2d(const zcsr_light2d_ctx* ctx);
+const zcsr_camera_2_5d* zcsr_light2d_get_camera_2_5d(const zcsr_light2d_ctx* ctx);
 
 /* Debug/introspection: the G-buffer render target (HIGH quality only), for
  * caller-side channel inspectors drawn after end_lighting — note that
@@ -179,9 +188,10 @@ void zcsr_light2d_limits_default(zcsr_light_quality preset,
  * slack. Returns 0 for invalid limits. The allocation remains caller-owned. */
 size_t zcsr_light2d_buffer_bytes_required_ex(const zcsr_light2d_limits* limits);
 
-/* Legacy convenience: derives limits from max_quality through
- * zcsr_light2d_limits_default and calls zcsr_light2d_create_ex. It is a preset,
- * not the engine's capacity policy; new code should pass explicit limits. */
+/* Convenience preset: derives limits from max_quality through
+ * zcsr_light2d_limits_default and calls zcsr_light2d_buffer_bytes_required_ex.
+ * It is a preset, not the engine's capacity policy; new code should pass
+ * explicit limits. */
 size_t zcsr_light2d_buffer_bytes_required(zcsr_light_quality max_quality);
 
 zcsr_light2d_ctx* zcsr_light2d_create(zcsr_gl_renderer* renderer,
@@ -229,38 +239,77 @@ bool zcsr_light2d_begin_lighting(zcsr_light2d_ctx* ctx);
 bool zcsr_light2d_add_light(zcsr_light2d_ctx* ctx, const zcsr_light* light);
 bool zcsr_light2d_end_lighting(zcsr_light2d_ctx* ctx);
 
-/* Replace the scene environment. Valid between frames only. Invalid values
- * (non-finite, negative RGB/intensity, non-normalized sun direction, exposure
- * <= 0, ambient_occlusion outside [0,1]) are rejected and leave the previous
- * environment intact. HIGH/ULTRA use every field; LOW/MEDIUM ignore the sun.
- * Defaults are zcsr_light2d_environment_default(). */
-bool zcsr_light2d_set_environment(zcsr_light2d_ctx* ctx,
-                                  const zcsr_light2d_environment* environment);
-void zcsr_light2d_get_environment(const zcsr_light2d_ctx* ctx,
-                                  zcsr_light2d_environment* out);
+/* Replace the scene lighting parameters (ambient + sun) for the selected
+ * environment. Valid between frames only. Invalid values (non-finite, negative
+ * RGB/intensity, non-normalized sun direction, exposure <= 0,
+ * ambient_occlusion outside [0,1]) are rejected and leave the previous params
+ * intact. HIGH/ULTRA use every field; LOW/MEDIUM ignore the sun.
+ * Defaults are zcsr_light2d_scene_lighting_default(). */
+bool zcsr_light2d_set_scene_lighting(zcsr_light2d_ctx* ctx,
+                                  const zcsr_light2d_scene_lighting* scene_lighting);
+void zcsr_light2d_get_scene_lighting(const zcsr_light2d_ctx* ctx,
+                                  zcsr_light2d_scene_lighting* out);
 
-/* ---- Linear-environment GPU binding -----------------------------------------
- * Binds one of the four closed environments to the GPU Light2D pipeline.
- * The GPU backend currently has depth-correct carriers for ENV_2D and
- * ENV_2_5D only; ENV_3D_ORTHO / ENV_3D_PERSPECTIVE have no depth attachment
- * and are rejected instead of being faked as 2.5D.
+/* ---- Environment minimal input (coordinator-selected) ------------------------
+ * Light2D never selects an environment itself, never calls an Environment
+ * Factory, and never receives a whole closed environment object. The external
+ * coordinator picks the closed environment and maps that choice onto this
+ * minimal input: the environment kind plus the capability/constraint flags
+ * the Light2D lighting pass actually reads. The input carries no projection
+ * identity and no S/P/L coefficients; those stay owned by the environment.
  *
- * Binding requires HIGH/ULTRA (the deferred G-buffer path) and updates the
- * formula options that belong to the environment:
- *   ENV_2D    -> ray_shadows=false, normals=false
- *   ENV_2_5D  -> ray_shadows=true,  normals=true
- * The light pass then uses the environment's attenuation and N.L rules:
- *   ENV_2D    2D distance, no N.L, 1/(d+1)
- *   ENV_2_5D  3D distance, N.L,   1/(d+1)
- * Passing NULL unbinds and restores the legacy GPU formula. Binding is
- * between-frames only. */
-bool zcsr_light2d_linear_env_supported(const zcsr_linear_env* env,
-                                       zcsr_light_quality quality);
-bool zcsr_light2d_linear_env_accepts_light(const zcsr_linear_env* env,
-                                           const zcsr_light* light);
-bool zcsr_light2d_set_linear_env(zcsr_light2d_ctx* ctx,
-                                 const zcsr_linear_env* env);
-const zcsr_linear_env* zcsr_light2d_get_linear_env(const zcsr_light2d_ctx* ctx);
+ * Real environment rules enforced by zcsr_light2d_env_input_is_valid():
+ *   ENV_2D:    point + parallel allowed, spot rejected; ray_shadows and
+ *               normals NOT required (2D distance, no N·L).
+ *   ENV_2_5D:  point allowed only; parallel/spot rejected; ray_shadows and
+ *               normals required (3D distance + N·L).
+ *
+ * Binding an ENV_2D / ENV_2_5D input requires HIGH/ULTRA (the deferred
+ * G-buffer path); the setter then applies the environment's formula options
+ * (ENV_2D: ray_shadows=false, normals=false; ENV_2_5D: ray_shadows=true,
+ * normals=true). Without a bound input the lighting phase fails closed; there
+ * is no built-in fallback GPU formula. Binding is between-frames only. */
+typedef enum zcsr_light2d_env_kind {
+    ZCSR_LIGHT2D_ENV_2D = 0,
+    ZCSR_LIGHT2D_ENV_2_5D = 1
+} zcsr_light2d_env_kind;
+
+typedef struct zcsr_light2d_env_input {
+    zcsr_light2d_env_kind kind;
+    bool allow_point;
+    bool allow_parallel;
+    bool allow_spot;
+    bool require_ray_shadows;
+    bool require_normals;
+} zcsr_light2d_env_input;
+
+/* Fill *out with the canonical capability/constraint set for `kind`.
+ * Returns false for an unknown kind and leaves *out untouched. */
+bool zcsr_light2d_env_input_make(zcsr_light2d_env_kind kind,
+                                 zcsr_light2d_env_input* out);
+
+/* Validate a hand-built input: known kind and a flag combination consistent
+ * with the environment's real rules. Does not mutate. */
+bool zcsr_light2d_env_input_is_valid(const zcsr_light2d_env_input* in);
+
+/* True when this input can be bound at the given quality tier: ENV_2D /
+ * ENV_2_5D only on HIGH/ULTRA. */
+bool zcsr_light2d_env_input_supported(const zcsr_light2d_env_input* in,
+                                     zcsr_light_quality quality);
+
+/* Pure CPU light-acceptance check against the input's capability flags.
+ * Returns false for NULL arguments or an unknown kind. */
+bool zcsr_light2d_env_input_accepts_light(const zcsr_light2d_env_input* in,
+                                         const zcsr_light* light);
+
+/* Bind the minimal environment input between frames. Invalid inputs are
+ * rejected and leave the previous input intact. The environment must be
+ * explicitly bound before the lighting phase; an unbound context fails closed
+ * rather than falling back to a built-in formula. */
+bool zcsr_light2d_set_env_input(zcsr_light2d_ctx* ctx,
+                                const zcsr_light2d_env_input* in);
+void zcsr_light2d_get_env_input(const zcsr_light2d_ctx* ctx,
+                               zcsr_light2d_env_input* out);
 
 /* Optional explicit clear while the context is between frames. begin_geometry
  * also clears the list automatically. */

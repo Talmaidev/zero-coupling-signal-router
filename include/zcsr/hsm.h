@@ -9,6 +9,9 @@
 #include "state_buffer.h"
 #include <stddef.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_hsm zcsr_hsm; /* opaque; instance-owned */
 
@@ -38,4 +41,7 @@ bool        zcsr_hsm_dispatch(zcsr_hsm*, const char* signal, const char* payload
 /* Current state name (NUL-terminated); also persisted to the state buffer. */
 const char* zcsr_hsm_current(const zcsr_hsm*);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_HSM_H */

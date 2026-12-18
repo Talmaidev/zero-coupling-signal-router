@@ -47,10 +47,9 @@ typedef enum zcsr_gl_l2d_blend_mode {
  * the CPU through the built-in sRGB decoder. A custom descriptor's to_linear
  * half MUST match the built-in sRGB decoder. The setter validates this and
  * rejects a mismatched pipeline.
- * Only the output curve (to_display) is replaceable. Use the legacy
- * zcsr_gl_set_color_pipeline only for compatibility with old code; its name
- * overstates its scope. The descriptor is borrowed, not copied: it must remain
- * valid until the renderer is destroyed. */
+ * Only the output curve (to_display) is replaceable. The descriptor is
+ * borrowed, not copied: it must remain valid until the renderer is
+ * destroyed. */
 bool zcsr_gl_l2d_set_color_pipeline(zcsr_gl_renderer* renderer,
                                     const zcsr_color_pipeline_desc* pipeline);
 const zcsr_color_pipeline_desc* zcsr_gl_l2d_get_color_pipeline(
@@ -126,8 +125,8 @@ bool zcsr_gl_l2d_gbuffer_begin(zcsr_gl_renderer* renderer,
 /* True only when the current GL framebuffer is one of this renderer's
  * Light2D targets and that target has the exact four-attachment contract:
  * Albedo RGBA16F, Position RGBA16F, Normal RGBA8, Emissive RGBA16F. Used by
- * zcsr_gl_l2d_geo_begin to reject LIT submission into the default framebuffer
- * instead of silently drawing geometry into the wrong target. */
+ * zcsr_gl_l2d_geo_begin_2d / begin_2_5d to reject LIT submission into the
+ * default framebuffer instead of silently drawing geometry into the wrong target. */
 bool zcsr_gl_l2d_gbuffer_is_bound(zcsr_gl_renderer* renderer);
 /* Bind the unified linear frame target as the composite output. The name is
  * historical: there is no direct-to-default Light2D output anymore. The
@@ -161,9 +160,10 @@ bool zcsr_gl_l2d_bind_target_textures(zcsr_gl_renderer* renderer,
 bool zcsr_gl_l2d_set_program(zcsr_gl_renderer* renderer,
                              zcsr_gl_l2d_program program);
 /* Select the linear-environment formula used by the Light2D light pass.
- * 0 = legacy renderer formula, 1 = ENV_2D, 2 = ENV_2_5D. ENV_3D_* has no
- * depth-correct GPU rasterizer and must not be passed here. The setter only
- * records the mode; the next light_emit applies it. */
+ * 1 = ENV_2D, 2 = ENV_2_5D; any other value is rejected by the caller-side
+ * input validation. ENV_3D_* has no depth-correct GPU rasterizer and must not
+ * be passed here. The setter only records the mode; the next light_emit
+ * applies it. */
 bool zcsr_gl_l2d_set_light_env_kind(zcsr_gl_renderer* renderer, int kind);
 bool zcsr_gl_l2d_uniform_1f(zcsr_gl_renderer* renderer,
                             const char* name, float x);
@@ -210,7 +210,7 @@ bool zcsr_gl_l2d_draw_quad(zcsr_gl_renderer* renderer,
  * extrude toward the light instead. shadow_fill covers a convex polygon
  * itself (self-shadow), no extrusion. lightbuf_begin clears the RGBA16F
  * accumulation target; light_emit adds per light: POINT = one radial falloff
- * quad pow(1-r/R,decay) * 1/(dist3/DIST_SCALE+1); PARALLEL = fullscreen, no
+ * quad pow(1-r/R,decay) * 1/(dist+1); PARALLEL = fullscreen, no
  * falloff, direction-driven. Both are multiplied by the PURE max(0, N.L3)
  * term (optional), (1 - shadow) and gain. N.L3 uses the world light position
  * elevated by `height` (point) or the fixed direction (parallel); the neutral
@@ -236,7 +236,7 @@ bool zcsr_gl_l2d_shadow_end(zcsr_gl_renderer* renderer);
 bool zcsr_gl_l2d_lightbuf_begin(zcsr_gl_renderer* renderer,
                                 int buf_w, int buf_h,
                                 int view_w, int view_h,
-                                float gain, float dist_scale,
+                                float gain,
                                 float px_per_unit,
                                 int normals_on);
 /* One accumulated light. quad_x/quad_y = the light center in SCREEN pixels

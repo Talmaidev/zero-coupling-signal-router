@@ -6,21 +6,24 @@
  * touch NO framebuffer state.
  *
  * Boundary: this is the Light2D deferred geometry phase, not a general forward
- * 2.5D Light2D geometry renderer. Projection is fixed to zcsr_camera height-shear, there
- * is no depth attachment, and the host must order faces far-to-near itself.
+ * 2.5D Light2D geometry renderer. Projection follows the strong-typed camera
+ * (2D similarity or 2.5D height-shear); there is no depth attachment, and the
+ * host must order faces far-to-near itself.
  * Scene submission is defined separately in scene_submit.h and reuses this
  * geometry API for its path B; do not overload this API.
  *
  * USAGE (inside an open light2d geometry phase — after
  * zcsr_light2d_begin_geometry, before begin_lighting):
- *   zcsr_gl_l2d_geo_begin(r, &camera);          // camera = zcsr_camera (camera.h)
+ *   zcsr_gl_l2d_geo_begin_2d(r, &camera);        // zcsr_camera_2d
+ *   zcsr_gl_l2d_geo_begin_2_5d(r, &camera);      // zcsr_camera_2_5d
  *   zcsr_gl_l2d_geo_face(r, corners, albedo, normal, emissive);  // per face
  *   zcsr_gl_l2d_geo_end(r);
- * The projection inside the program is the shared game-shear (see camera.h):
+ * The projection inside the program is computed from the camera View:
  *   screen_x = view_w/2 + (x - cam.center_x) * ppu
- *   screen_y = view_h/2 + ((y - cam.center_y) - cam.height_shear * z) * ppu
- * with ppu/k read from the camera argument and the viewport read from the
- * current GL viewport (the render target is authoritative for size).
+ *   screen_y = view_h/2 + ((y - cam.center_y) - k * z) * ppu
+ * (k = 0 for the 2D camera; k = height_shear for the 2.5D camera), with
+ * ppu/k read from the camera argument and the viewport read from the current
+ * GL viewport (the render target is authoritative for size).
  *
  * FACE SEMANTICS (v1):
  *   corners_xyz  4 world-space corners in boundary order, simple, convex,
@@ -42,8 +45,8 @@
  *
  * ORDERING CONTRACT (no depth attachment on the G-buffer): the host is
  * responsible for submitting opaque, non-interpenetrating faces far to
- * near. A valid sort key for the shear projection is
- *   q = camera.height_shear * (world_y - camera.center_y) + world_z
+ * near. A valid sort key for the 2.5D shear projection is
+ *   q = k * (world_y - camera.center_y) + world_z
  * submitted ascending (smaller q first). world_z alone is NOT a general
  * depth; the engine performs no depth testing on this path.
  *
@@ -57,15 +60,18 @@
  * Renderer-owned resources are lazily initialized on first begin and
  * released when the renderer is destroyed. */
 #include "zcsr/gl_render.h"
-#include "zcsr/camera.h"
+#include "zcsr/camera_2d.h"
+#include "zcsr/camera_2_5d.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-bool zcsr_gl_l2d_geo_begin(zcsr_gl_renderer* renderer,
-                           const zcsr_camera* camera);
+bool zcsr_gl_l2d_geo_begin_2d(zcsr_gl_renderer* renderer,
+                              const zcsr_camera_2d* camera);
+bool zcsr_gl_l2d_geo_begin_2_5d(zcsr_gl_renderer* renderer,
+                               const zcsr_camera_2_5d* camera);
 
 bool zcsr_gl_l2d_geo_face(zcsr_gl_renderer* renderer,
                           const float corners_xyz[12],

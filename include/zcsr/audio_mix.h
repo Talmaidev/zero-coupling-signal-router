@@ -13,6 +13,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 enum { ZCSR_MIX_CHANNELS = 16 };
 
@@ -225,4 +228,7 @@ bool        zcsr_mix_stream_flush(zcsr_mixer*, int channel);
  * Main-loop thread. */
 bool        zcsr_mix_stream_detach(zcsr_mixer*, int channel);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_AUDIO_MIX_H */

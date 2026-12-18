@@ -1,5 +1,8 @@
 #ifndef ZCSR_TRANSFORM_H
 #define ZCSR_TRANSFORM_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Per-entity transform component. No manager, no ECS — callers own the arrays.
  * x/y is the world-space position (and the rotation center); rotation is in
  * radians, counter-clockwise about the entity center; scale 1 = original size. */
@@ -36,4 +39,7 @@ static inline void zcsr_transform_identity(zcsr_transform* t)
     t->scale_y = 1.0f;
 }
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_TRANSFORM_H */

@@ -34,6 +34,12 @@ static struct {
     zcsr_pfn_delete_queries del;
 } s_timer_ext;
 
+void zcsr_gl_gpu_timer_reset(void) {
+    /* Module-local optional entry slots belong to one renderer/context
+     * lifetime; each creation re-probes and re-resolves them. */
+    memset(&s_timer_ext, 0, sizeof(s_timer_ext));
+}
+
 static void zcsr_gl_gpu_timer_load(void) {
     const char* ext;
     if (s_timer_ext.checked) return;
@@ -44,15 +50,14 @@ static void zcsr_gl_gpu_timer_load(void) {
             "GL_EXT_disjoint_timer_query not advertised; GPU timer disabled");
         return;
     }
-    zcsr_gl_load_proc(&s_timer_ext.gen, sizeof(s_timer_ext.gen), "glGenQueriesEXT");
-    zcsr_gl_load_proc(&s_timer_ext.begin, sizeof(s_timer_ext.begin), "glBeginQueryEXT");
-    zcsr_gl_load_proc(&s_timer_ext.end, sizeof(s_timer_ext.end), "glEndQueryEXT");
-    zcsr_gl_load_proc(&s_timer_ext.available, sizeof(s_timer_ext.available),
-        "glGetQueryObjectuivEXT");
-    zcsr_gl_load_proc(&s_timer_ext.result, sizeof(s_timer_ext.result),
-        "glGetQueryObjectui64vEXT");
-    zcsr_gl_load_proc(&s_timer_ext.del, sizeof(s_timer_ext.del),
-        "glDeleteQueriesEXT");
+    s_timer_ext.gen = (zcsr_pfn_gen_queries)zcsr_gl_resolve("glGenQueriesEXT");
+    s_timer_ext.begin = (zcsr_pfn_begin_query)zcsr_gl_resolve("glBeginQueryEXT");
+    s_timer_ext.end = (zcsr_pfn_end_query)zcsr_gl_resolve("glEndQueryEXT");
+    s_timer_ext.available =
+        (zcsr_pfn_get_query_uiv)zcsr_gl_resolve("glGetQueryObjectuivEXT");
+    s_timer_ext.result =
+        (zcsr_pfn_get_query_ui64v)zcsr_gl_resolve("glGetQueryObjectui64vEXT");
+    s_timer_ext.del = (zcsr_pfn_delete_queries)zcsr_gl_resolve("glDeleteQueriesEXT");
     s_timer_ext.supported =
         s_timer_ext.gen && s_timer_ext.begin && s_timer_ext.end &&
         s_timer_ext.available && s_timer_ext.result && s_timer_ext.del;
@@ -124,6 +129,11 @@ void zcsr_gl_gpu_timer_destroy(zcsr_gl_renderer* r) {
     r->gpu_timer_read = 0;
 }
 #else
+void zcsr_gl_gpu_timer_reset(void) {
+    /* Desktop GL query entries are loader-bound and per-context state lives in
+     * the renderer; no module-local optional cache exists on this path. */
+}
+
 static bool zcsr_gl_gpu_timer_ensure(zcsr_gl_renderer* r) {
     if (!r) return false;
     if (r->gpu_timer_queries[0] != 0 && r->gpu_timer_queries[1] != 0) return true;

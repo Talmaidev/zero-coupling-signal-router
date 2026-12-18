@@ -11,6 +11,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_music zcsr_music;
 
@@ -166,4 +169,7 @@ bool zcsr_music_set_threaded(zcsr_music* music, bool threaded);
  * instance, no attached mixer, or terminal state. */
 bool zcsr_music_pump(zcsr_music* music, uint32_t max_frames);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_MUSIC_H */

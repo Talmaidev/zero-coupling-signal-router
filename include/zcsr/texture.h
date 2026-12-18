@@ -1,22 +1,13 @@
 #ifndef ZCSR_TEXTURE_H
 #define ZCSR_TEXTURE_H
-/* PNG 解码后的 CPU 像素描述。
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Texture color-space contract.
  *
- * zcsr_texture_cache_init / zcsr_texture_load 已移除：它们由 modules/render 实现，
- * 该模块已整体删除；这两个 API 没有跨平台实现，调用方只有那份孤儿测试。
- * 需要真纹理请走 glrender（zcsr_gl_texture）。 */
-#include <stddef.h>
-#include <stdint.h>
-
-/* Legacy CPU-side image descriptor. No runtime renderer consumes it anymore:
- * the GPU path uses the opaque zcsr_gl_texture handle, and image is offline
- * baking only. Keep this type for source compatibility with old tools; do not
- * build new runtime code around it. */
-typedef struct {
-    int            width;
-    int            height;
-    const uint8_t* rgba; /* 8-bit RGBA; caller-owned (do not free) */
-} zcsr_texture;
+ * The GPU path uses the opaque zcsr_gl_texture handle; this header only
+ * declares the explicit texture encoding enum used to choose the internal
+ * format at upload time. */
 
 /* Texture encodings are explicit because one RGBA8 byte pattern can mean
  * display-encoded color or linear data. The GPU upload entry point uses this
@@ -40,4 +31,7 @@ typedef enum {
     ZCSR_COLOR_SPACE_LINEAR
 } zcsr_texture_color_space;
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_TEXTURE_H */

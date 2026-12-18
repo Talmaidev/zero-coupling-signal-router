@@ -3,10 +3,11 @@
 /* Shared 2D/2.5D formula algebra.
  *
  * This header is deliberately not an environment. It contains only formulas
- * that are identical in the 2D and 2.5D environments: the planar projection
- * axis, ramp interpolation, tint application, radial falloff and the common
- * view validation. Each environment still owns its descriptor and decides
- * which shared formula it calls; this module never selects an environment.
+ * that are identical in the 2D and 2.5D environments: ramp interpolation,
+ * tint application, radial falloff and the common view validation. The planar
+ * projection forward lives in each camera's own generated source; each
+ * environment still owns its descriptor and decides which shared formula it
+ * calls; this module never selects an environment.
  */
 
 #include "zcsr/linear_space/env.h"
@@ -23,18 +24,6 @@ bool zcsr_linear_2d_view_valid(int view_w,
                                float center_x,
                                float center_y,
                                float px_per_unit);
-
-/* Planar projection axis shared by 2D and 2.5D. The 2D environment passes
- * shear=0; the 2.5D environment passes its height_shear. Only x/y are written;
- * depth/sort_key remain the caller environment's identity. */
-void zcsr_linear_project_height_shear(int view_w,
-                                      int view_h,
-                                      float center_x,
-                                      float center_y,
-                                      float px_per_unit,
-                                      float shear,
-                                      const zcsr_vec3* world,
-                                      zcsr_screen_point* out_screen);
 
 /* Linear ramp interpolation shared by 2D and 2.5D palettes. */
 zcsr_linear_rgb zcsr_linear_ramp_sample(const zcsr_palette_query* query);

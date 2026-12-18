@@ -12,6 +12,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* ---- Mouse ---- */
 typedef enum { ZCSR_MOUSE_LEFT = 1u, ZCSR_MOUSE_RIGHT = 2u, ZCSR_MOUSE_MIDDLE = 4u } zcsr_mouse_button;
@@ -109,4 +112,7 @@ typedef struct {
 /* Android only; other backends return a zero (inactive) state. */
 zcsr_touch_state zcsr_input_ext_touch(const zcsr_input_ext*);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_INPUT_EXT_H */

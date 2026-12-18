@@ -31,8 +31,20 @@ extern void inst_cache_viewport(zcsr_gl_renderer* r);
 extern void inst_cache_program(zcsr_gl_renderer* r, unsigned int program,
                                int uni_view, int uni_tex, int uni_ramp);
 extern void inst_cache_tex0(zcsr_gl_renderer* r, unsigned int tex);
+extern void inst_cache_tex1(zcsr_gl_renderer* r, unsigned int tex);
 extern void zcsr_gl_inst_bind_slot_attribs(zcsr_gl_renderer* r, size_t base);
 extern void zcsr_gl_instanced_end_state(zcsr_gl_renderer* r);
+
+static bool zcsr_compact_size_mul(size_t a, size_t b, size_t* out) {
+    if (!out) return false;
+    if (a != 0u && b > SIZE_MAX / a) return false;
+    *out = a * b;
+    return true;
+}
+
+static bool zcsr_compact_size_fits_glsizeiptr(size_t n) {
+    return n <= (size_t)PTRDIFF_MAX;
+}
 
 /* Offscreen / zero-area test over a 36 B record: reads only cx, cy, w, h. */
 static bool zcsr_gl_compact_offscreen(const zcsr_gl_renderer* r,
@@ -102,8 +114,8 @@ static size_t zcsr_gl_compact_select(zcsr_gl_renderer* r,
  * multiply program when it was created at init. */
 static bool zcsr_gl_compact_begin_state(zcsr_gl_renderer* r) {
     unsigned int program;
-    int uniform_view, uniform_tex;
-    if (!r) return false;
+    int uniform_view, uniform_tex, uniform_ramp;
+    if (!r || r->render_failed) return false;
     if (!zcsr_gl_make_current(r)) return false;
     if (!zcsr_gl_bind_active_target(r)) return false;
     inst_cache_viewport(r);
@@ -111,12 +123,15 @@ static bool zcsr_gl_compact_begin_state(zcsr_gl_renderer* r) {
         program = r->inst_program_mul;
         uniform_view = r->inst_uniform_view_mul;
         uniform_tex = r->inst_uniform_tex_mul;
+        uniform_ramp = r->inst_uniform_ramp_mul;
     } else {
         program = r->inst_program;
         uniform_view = r->inst_uniform_view;
         uniform_tex = r->inst_uniform_tex;
+        uniform_ramp = r->inst_uniform_ramp;
     }
-    inst_cache_program(r, program, uniform_view, uniform_tex, -1);
+    inst_cache_program(r, program, uniform_view, uniform_tex, uniform_ramp);
+    inst_cache_tex1(r, r->color_ramp_tex);
     glActiveTexture(GL_TEXTURE0);
     r->inst_current_mul = (program == r->inst_program_mul);
     return true;
@@ -127,75 +142,62 @@ static bool zcsr_gl_compact_begin_state(zcsr_gl_renderer* r) {
  * buffer; the 168 B inst_stage array is not carried in this tier. */
 static size_t zcsr_gl_compact_upload_draw(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                                           const zcsr_instance_compact* records,
-                                          size_t retained) {
+                                          size_t retained, bool* out_refused) {
     static zcsr_instance_compact stage[ZCSR_GL_MAX_INSTANCES];
     const size_t stride = ZCSR_INSTANCE_STRIDE_COMPACT;
-    const size_t slot_count = zcsr_inst_slot_count(r);
     size_t done = 0, submitted = 0;
+    if (out_refused) *out_refused = false;
     if (!r || !records || retained == 0 || texture == 0) return 0;
     if (!zcsr_gl_tex_path_a_compatible(r, texture)) return 0;
     while (done < retained) {
         size_t n = retained - done;
-        size_t k, offset;
+        size_t k, offset = 0u;
+        size_t need;
+        bool diag_mode = false;
         if (n > (size_t)ZCSR_GL_MAX_INSTANCES) n = (size_t)ZCSR_GL_MAX_INSTANCES;
-        for (k = 0; k < n; ++k) {
-            stage[k] = records[r->inst_sel[done + k]];
+        if (!zcsr_inst_ring_reserve(r, n, stride, &offset, &diag_mode)) {
+            if (out_refused) *out_refused = true;
+            break;
         }
-        r->stat_inst_upload_bytes += n * stride;
-        {
-            const size_t slot_cap = (size_t)ZCSR_GL_MAX_INSTANCES * stride;
-            const size_t need = n * stride;
-            if (r->inst_skip_upload) {
-                /* Diagnostic reuse: keep the slot filled before uploads were
-                 * disabled. No slot advance; stale slot-0 prefix, offset zero. */
-                r->inst_slot = 0;
-                r->inst_frame_off = 0;
-                offset = 0;
-            } else {
-                if (r->inst_frame_off + need > slot_cap) {
-                    r->inst_slot = (r->inst_slot + 1u) % (unsigned int)slot_count;
-                    r->inst_frame_off = 0;
-                    ZCSR_LOG_ONCE(ZCSR_LOG_LEVEL_WARN, "glrender",
-                        "compact instance ring wrapped mid-frame: slot=%u chunk=%zu bytes",
-                        r->inst_slot, need);
-                }
-                offset = (size_t)r->inst_slot * slot_cap + r->inst_frame_off;
-                r->inst_frame_off += need;
+        need = n * stride;
+        if (!diag_mode) {
+            for (k = 0; k < n; ++k) {
+                stage[k] = records[r->inst_sel[done + k]];
             }
         }
         glBindBuffer(GL_ARRAY_BUFFER, r->inst_vbo);
-#if ZCSR_INST_PERSISTENT_RING
-        if (!r->inst_persist_ready)
-#endif
-        {
-#ifdef ZCSR_GL_VBO_ORPHAN
-            /* Orphaning: discard old storage before partial upload to avoid GPU sync stall.
-             * Same condition/order as the generic prepared path. */
-            glBufferData(GL_ARRAY_BUFFER,
-                         (size_t)ZCSR_GL_INSTANCE_SLOTS * ZCSR_GL_MAX_INSTANCES * stride, NULL,
-                         GL_DYNAMIC_DRAW);
-#endif
-            if (r->inst_orphan) {
-                glBufferData(GL_ARRAY_BUFFER,
-                             (size_t)ZCSR_GL_INSTANCE_SLOTS * ZCSR_GL_MAX_INSTANCES * stride, NULL,
+        if (!diag_mode) {
+            if (!r->inst_persist_ready && r->inst_orphan) {
+                const size_t slot_count = zcsr_inst_slot_count(r);
+                size_t slot_cap = 0;
+                size_t ring_bytes = 0;
+                if (!zcsr_compact_size_mul((size_t)ZCSR_GL_MAX_INSTANCES, stride,
+                                           &slot_cap) ||
+                    !zcsr_compact_size_fits_glsizeiptr(slot_cap) ||
+                    !zcsr_compact_size_mul(slot_count, slot_cap, &ring_bytes) ||
+                    !zcsr_compact_size_fits_glsizeiptr(ring_bytes)) {
+                    r->render_failed = true;
+                    ZCSR_LOG_ERROR("glrender", "compact ring invalid size for orphan");
+                    if (out_refused) *out_refused = true;
+                    break;
+                }
+                glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)ring_bytes, NULL,
                              GL_STREAM_DRAW);
             }
-        }
-        if (!r->inst_skip_upload) {
-#if ZCSR_INST_PERSISTENT_RING
             if (r->inst_persist_ready) {
-                memcpy((char*)r->inst_persist_map + offset, stage, n * stride);
+                memcpy((char*)r->inst_persist_map + offset, stage, need);
                 ++r->stat_inst_map_writes;
-            } else
-#endif
-            {
-                glBufferSubData(GL_ARRAY_BUFFER, offset, n * stride, stage);
+            } else {
+                glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)offset,
+                                (GLsizeiptr)need, stage);
                 ++r->stat_inst_upload_calls;
             }
+            r->stat_inst_upload_bytes += need;
         }
         zcsr_gl_inst_bind_slot_attribs(r, offset);
         inst_cache_tex0(r, texture);
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)n);
+        if (diag_mode) r->inst_diag_drew = true;
         submitted += n;
         done += n;
     }
@@ -206,15 +208,18 @@ static size_t zcsr_gl_compact_upload_draw(zcsr_gl_renderer* r, zcsr_gl_texture t
 size_t zcsr_gl_draw_instances_compact(zcsr_gl_renderer* r, zcsr_gl_texture texture,
                                       const zcsr_instance_compact* records, size_t count) {
     size_t done = 0, submitted = 0;
-    if (!r || !records || count == 0 || texture == 0) return 0;
+    if (!r || r->render_failed || !records || count == 0 || texture == 0) return 0;
     if (!zcsr_gl_compact_begin_state(r)) return 0;
     while (done < count) {
         size_t n = count - done;
         size_t retained;
+        bool refused = false;
         if (n > ZCSR_CULL_BITMAP_CAPACITY) n = ZCSR_CULL_BITMAP_CAPACITY;
         retained = zcsr_gl_compact_select(r, records + done, n);
-        submitted += zcsr_gl_compact_upload_draw(r, texture, records + done, retained);
+        submitted += zcsr_gl_compact_upload_draw(r, texture, records + done, retained,
+                                                  &refused);
         done += n;
+        if (refused) break;
     }
     zcsr_gl_instanced_end_state(r);
     return submitted;

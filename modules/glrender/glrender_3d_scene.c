@@ -1,6 +1,7 @@
 #include "glrender_internal.h"
 #include "glrender_gl.h"
 #include "zcsr/gl_render3d_scene.h"
+#include "zcsr/diagnostics.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -29,6 +30,14 @@ static zcsr_gl_3d_scene_instance* zcsr_gl_3d_scene_append(
     zcsr_gl_3d_scene_instance* inst;
     if (scene == NULL || mesh == 0u || model == NULL ||
         !zcsr_gl_3d_mat4_isfinite(model)) {
+        return NULL;
+    }
+    /* Submit boundary: only sR matrices are accepted. A rejected instance is
+     * not stored and reports an error to the caller; it is never accepted and
+     * skipped later as a silent success. */
+    if (!zcsr_gl_3d_validate_model_matrix(model)) {
+        ZCSR_LOG_ERROR("glrender",
+                        "3D scene submit: rejected non-sR model matrix (uniform scale / rotation / det check)");
         return NULL;
     }
     if (tint == NULL || !zcsr_gl_3d_vec3_isfinite(tint) ||
@@ -176,12 +185,6 @@ bool zcsr_gl_3d_clip_aabb_visible(const float view_projection[16],
     return true;
 }
 
-static void zcsr_gl_3d_scene_view_eye(const float view[16], float out[3]) {
-    out[0] = -(view[0] * view[12] + view[1] * view[13] + view[2] * view[14]);
-    out[1] = -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]);
-    out[2] = -(view[8] * view[12] + view[9] * view[13] + view[10] * view[14]);
-}
-
 static zcsr_gl_3d_mesh zcsr_gl_3d_scene_effective_mesh(
     const zcsr_gl_3d_scene_instance* inst, const float eye[3]) {
     uint32_t i;
@@ -252,17 +255,20 @@ static int zcsr_gl_3d_depth_ascending(const void* a, const void* b) {
 
 size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
                              const zcsr_gl_3d_scene* scene,
-                             const zcsr_gl_3d_frame* frame) {
+                             const zcsr_linear_space_3d_binding* binding) {
     float view_projection[16];
     float eye[3];
     zcsr_gl_3d_draw_item transparent[ZCSR_GL_3D_MAX_SCENE_INSTANCES];
     size_t drawn = 0u;
     size_t transparent_count = 0u;
     uint32_t i;
-    if (renderer == NULL || scene == NULL || frame == NULL) return 0u;
+    if (renderer == NULL || scene == NULL || binding == NULL) return 0u;
     if (!renderer->g3d_active || renderer->g3d_shadow_active) return 0u;
-    zcsr_gl_3d_mat4_multiply(view_projection, frame->projection, frame->view);
-    zcsr_gl_3d_scene_view_eye(frame->view, eye);
+    zcsr_gl_3d_mat4_multiply(view_projection, binding->projection.m,
+                             binding->view.m);
+    eye[0] = binding->camera_position.x;
+    eye[1] = binding->camera_position.y;
+    eye[2] = binding->camera_position.z;
     for (i = 0; i < scene->count; ++i) {
         const zcsr_gl_3d_scene_instance* inst = &scene->instances[i];
         zcsr_gl_3d_mesh mesh;
@@ -271,6 +277,13 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
         float world_max[3];
         float opacity;
         if (!inst->visible) continue;
+        /* Draw boundary for the scene path: skip an invalid matrix instead of
+         * drawing it; other valid instances in the same batch continue. */
+        if (!zcsr_gl_3d_validate_model_matrix(inst->model)) {
+            ZCSR_LOG_WARN("glrender",
+                          "3D scene draw: skipping instance with non-sR model matrix");
+            continue;
+        }
         mesh = zcsr_gl_3d_scene_effective_mesh(inst, eye);
         slot = (mesh != 0u && mesh <= ZCSR_GL_3D_MAX_MESHES)
                    ? &renderer->g3d_meshes[mesh - 1u] : NULL;
@@ -290,16 +303,17 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
                 item->inst = inst;
                 item->mesh = mesh;
                 item->opacity = inst->opacity;
-                item->depth = frame->view[2] * inst->model[12] +
-                              frame->view[6] * inst->model[13] +
-                              frame->view[10] * inst->model[14] +
-                              frame->view[14];
+                item->depth = binding->view.m[2] * inst->model[12] +
+                              binding->view.m[6] * inst->model[13] +
+                              binding->view.m[10] * inst->model[14] +
+                              binding->view.m[14];
             }
             continue;
         }
-        zcsr_gl_3d_draw_mesh_material(renderer, mesh, inst->model,
-                                      inst->tint, 1.0f);
-        ++drawn;
+        if (zcsr_gl_3d_draw_mesh_material(renderer, mesh, inst->model,
+                                          inst->tint, 1.0f)) {
+            ++drawn;
+        }
     }
     if (transparent_count > 0u) {
         qsort(transparent, transparent_count, sizeof(transparent[0]),
@@ -308,11 +322,12 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
         for (i = 0; i < (uint32_t)transparent_count; ++i) {
-            zcsr_gl_3d_draw_mesh_material(renderer, transparent[i].mesh,
-                                          transparent[i].inst->model,
-                                          transparent[i].inst->tint,
-                                          transparent[i].opacity);
-            ++drawn;
+            if (zcsr_gl_3d_draw_mesh_material(renderer, transparent[i].mesh,
+                                               transparent[i].inst->model,
+                                               transparent[i].inst->tint,
+                                               transparent[i].opacity)) {
+                ++drawn;
+            }
         }
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
@@ -323,30 +338,39 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
 
 size_t zcsr_gl_3d_draw_scene_shadow(zcsr_gl_renderer* renderer,
                                     const zcsr_gl_3d_scene* scene,
-                                    const zcsr_gl_3d_frame* frame) {
+                                    const zcsr_linear_space_3d_binding* binding) {
     float eye[3];
     size_t drawn = 0u;
     uint32_t i;
-    if (renderer == NULL || scene == NULL || frame == NULL) return 0u;
-    if (!renderer->g3d_shadow_active || !frame->enable_shadows) return 0u;
-    zcsr_gl_3d_scene_view_eye(frame->view, eye);
+    if (renderer == NULL || scene == NULL || binding == NULL) return 0u;
+    if (!renderer->g3d_shadow_active || !binding->shadow.enabled) return 0u;
+    eye[0] = binding->camera_position.x;
+    eye[1] = binding->camera_position.y;
+    eye[2] = binding->camera_position.z;
     for (i = 0; i < scene->count; ++i) {
         const zcsr_gl_3d_scene_instance* inst = &scene->instances[i];
         zcsr_gl_3d_mesh mesh;
         float world_min[3];
         float world_max[3];
         if (!inst->visible || !inst->cast_shadow) continue;
+        if (!zcsr_gl_3d_validate_model_matrix(inst->model)) {
+            ZCSR_LOG_WARN("glrender",
+                          "3D shadow draw: skipping instance with non-sR model matrix");
+            continue;
+        }
         mesh = zcsr_gl_3d_scene_effective_mesh(inst, eye);
         if (!zcsr_gl_3d_instance_world_aabb(renderer, inst, mesh,
                                             world_min, world_max)) {
             continue;
         }
-        if (!zcsr_gl_3d_clip_aabb_visible(frame->light_view_projection,
-                                          world_min, world_max)) {
+        if (!zcsr_gl_3d_clip_aabb_visible(
+                binding->shadow.light_view_projection.m,
+                world_min, world_max)) {
             continue;
         }
-        zcsr_gl_3d_draw_mesh(renderer, mesh, inst->model);
-        ++drawn;
+        if (zcsr_gl_3d_draw_mesh(renderer, mesh, inst->model)) {
+            ++drawn;
+        }
     }
     return drawn;
 }

@@ -5,9 +5,9 @@
  * - 宿主能力与空间前置条件的对拍：挂不上就拒绝，并给出原因（fail closed）
  *
  * 不负责：
- * - 投影算术（归 camera / camera3d / scene_camera，单源规则见
- *   docs/PROJECTION_SOURCE_CONTRACT.md）
- * - GPU 载体本身（载体只在 ZCSR_SPACE_ENABLE_<id> 为 ON 时编译）
+ * - 投影算术（归 zcsr_camera_2d / zcsr_camera_2_5d / zcsr_camera_3d_ortho /
+ *   zcsr_camera_3d_persp，单源规则见 docs/PROJECTION_SOURCE_CONTRACT.md）
+ * - GPU 载体本身（ZCSR_SPACE_ENABLE_<id> 门控仅为预期，当前未实现）
  * - 真正切换渲染路径（调用方拿到 ok 之后自己切；本模块不改 GL 状态）
  *
  * 语义约定：

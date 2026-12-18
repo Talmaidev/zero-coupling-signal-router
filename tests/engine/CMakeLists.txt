@@ -26,9 +26,11 @@ set(ZCSR_ENGINE_TEST_LIBS
     zcsr_font
     zcsr_music
     zcsr_ui
-    zcsr_camera
-    zcsr_camera3d
-    zcsr_scene_camera
+    zcsr_camera_2d
+    zcsr_camera_2_5d
+    zcsr_camera_3d_ortho
+    zcsr_camera_3d_persp
+    zcsr_linear_space
     zcsr_scene
     zcsr_scene_render
     zcsr_scene_submit
@@ -212,8 +214,18 @@ endforeach()
 zcsr_add_engine_test(platform test_platform.c)
 set_tests_properties(platform PROPERTIES RESOURCE_LOCK zcsr_gui_display)
 zcsr_add_engine_test(signal test_signal.c)
-zcsr_add_engine_test(camera3d camera3d_test.c)
-zcsr_add_engine_test(scene_camera test_scene_camera.c)
+# camera3d acceptance test is registered from tests/audit/test_camera3d.c as
+# CTest camera3d_test by tests/CMakeLists.txt.
+# Independent GL depth-stage diagnostic: uses this Engine aggregate test link
+# list (all engine module targets) to observe the Engine Initialized stage;
+# it is separate from the Light2D boundary target zcsr_light2d_test_a.
+zcsr_add_engine_test(gl_depth_stages audit/test_gl_depth_stages.c)
+target_include_directories(gl_depth_stages_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/third_party/glad/include")
+set_tests_properties(gl_depth_stages PROPERTIES
+    SKIP_RETURN_CODE 77
+    RESOURCE_LOCK zcsr_gui_display
+    LABELS "acceptance;glrender;depth;diagnostic;gl")
 zcsr_add_engine_test(scene test_scene.c)
 zcsr_add_engine_test(scene_render test_scene_render.c)
 zcsr_add_engine_test(state_reuse test_state_reuse.c)
@@ -386,7 +398,7 @@ if(TARGET zcsr_video)
     endforeach()
 endif()
 
-# --- Resolved orphan contract tests (gap-4 disposition; see the orphan report) ---
+# --- Resolved headless, pure-CPU contract tests ---
 # Pure-CPU / headless contracts that link the real engine modules and run with
 # no window, audio endpoint, or GPU surface.
 zcsr_add_engine_test(assets_path assets_path_test.c)

@@ -4,7 +4,7 @@
     android:versionCode="1"
     android:versionName="1.0.0">
     <uses-sdk
-        android:minSdkVersion="24"
+        android:minSdkVersion="33"
         android:targetSdkVersion="36" />
     <uses-feature
         android:glEsVersion="0x00030000"

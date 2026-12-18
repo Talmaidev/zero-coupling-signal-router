@@ -5,6 +5,9 @@
 #include "value.h"
 #include <stddef.h>
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_state zcsr_state; /* opaque */
 
@@ -17,4 +20,7 @@ bool        zcsr_state_has(const zcsr_state*, const char* key);
 /* write side (privileged) — false when fixed capacity is exceeded; never grows the heap */
 bool        zcsr_state_set(zcsr_state*, const char* key, zcsr_value v);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_STATE_BUFFER_H */

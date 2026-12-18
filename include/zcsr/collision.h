@@ -4,6 +4,9 @@
  * 纯函数、无状态、无堆分配；所有输入和输出都由调用方持有。
  * 这里不包含刚体、重力、接触求解或任何游戏规则。 */
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct { float x, y, w, h; } zcsr_aabb; /* x,y = top-left; w,h = size */
 
@@ -42,4 +45,7 @@ bool zcsr_circle_aabb_intersect(zcsr_circle circle, zcsr_aabb box);
 bool zcsr_aabb_sweep(zcsr_aabb moving_box, float velocity_x, float velocity_y,
                      zcsr_aabb fixed_box, float* out_time);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_COLLISION_H */

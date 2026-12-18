@@ -69,17 +69,19 @@ int zcsr_gl_3d_scene_add_lod(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
                              bool cast_shadow, const zcsr_gl_3d_mesh* lod_meshes,
                              const float* lod_distances, uint32_t lod_count);
 
-/* Draw visible instances into the active main pass. The frame supplies the
- * view-projection used for culling. Returns the number of instances sent. */
+/* Draw visible instances into the active main pass. The binding supplies the
+ * view-projection used for culling and the camera position for LOD selection.
+ * Returns the number of instances sent. */
 size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
                              const zcsr_gl_3d_scene* scene,
-                             const zcsr_gl_3d_frame* frame);
+                             const zcsr_linear_space_3d_binding* binding);
 
 /* Draw cast_shadow instances into the active shadow pass, culled against the
- * light clip volume. Returns the number of instances sent. */
+ * light clip volume from the binding's shadow light_view_projection.
+ * Returns the number of instances sent. */
 size_t zcsr_gl_3d_draw_scene_shadow(zcsr_gl_renderer* renderer,
                                     const zcsr_gl_3d_scene* scene,
-                                    const zcsr_gl_3d_frame* frame);
+                                    const zcsr_linear_space_3d_binding* binding);
 
 /* Clip-space AABB test shared by the two scene passes. The matrix is the
  * column-major projection * view product. Inverted or non-finite boxes return

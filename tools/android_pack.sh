@@ -75,8 +75,13 @@ manifest_attr() {
 }
 MANIFEST_VERSION_CODE="$(manifest_attr versionCode)"
 MANIFEST_VERSION_NAME="$(manifest_attr versionName)"
+MANIFEST_MIN_SDK="$(manifest_attr minSdkVersion)"
 VERSION_CODE="${ZCSR_ANDROID_VERSION_CODE:-$MANIFEST_VERSION_CODE}"
 VERSION_NAME="${ZCSR_ANDROID_VERSION_NAME:-$MANIFEST_VERSION_NAME}"
+if [[ ! "$MANIFEST_MIN_SDK" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: invalid Android minSdkVersion in manifest: '$MANIFEST_MIN_SDK'" >&2
+    exit 1
+fi
 if [[ ! "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
     echo "ERROR: invalid Android versionCode: '$VERSION_CODE'" >&2
     exit 1
@@ -88,7 +93,7 @@ fi
 if [[ -z "${ZCSR_ANDROID_VERSION_CODE:-}" ]]; then
     echo "WARN: using manifest versionCode=$VERSION_CODE; set ZCSR_ANDROID_VERSION_CODE for device updates." >&2
 fi
-echo "Packaging Android versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+echo "Packaging Android versionCode=$VERSION_CODE versionName=$VERSION_NAME minSdkVersion=$MANIFEST_MIN_SDK"
 
 for path in \
     "$ANDROID_JAR" "$AAPT2" "$ZIPALIGN" "$APKSIGNER" \
@@ -114,7 +119,7 @@ echo "[1/6] aapt2 link"
     -o "$BASE_APK" \
     -I "$ANDROID_JAR" \
     --manifest "$ROOT/android/AndroidManifest.xml" \
-    --min-sdk-version 24 \
+    --min-sdk-version "$MANIFEST_MIN_SDK" \
     --replace-version \
     --version-code "$VERSION_CODE" \
     --version-name "$VERSION_NAME"
@@ -138,7 +143,7 @@ echo "[5/6] apksigner"
     --ks-key-alias "$KEY_ALIAS" \
     --ks-pass env:ZCSR_DEBUG_STOREPASS \
     --key-pass env:ZCSR_DEBUG_STOREPASS \
-    --min-sdk-version 24 \
+    --min-sdk-version "$MANIFEST_MIN_SDK" \
     --v4-signing-enabled false \
     --out "$APK_OUT" \
     "$ALIGNED_APK"

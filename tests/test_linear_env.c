@@ -4,6 +4,7 @@
  * and that the shared composition does not know the internal formula. */
 #include "zcsr/linear_space.h"
 #include "zcsr/linear_space/detail_2d_common.h"
+#include "zcsr/camera_2_5d.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -79,11 +80,6 @@ int main(void) {
           zcsr_linear_clamp01(2.0f) == 1.0f, "shared clamp01");
     CHECK(approx(zcsr_linear_radial_fade(0.5f, 2.0f, 1.0f), 0.5f),
           "shared radial fade");
-    world = (zcsr_vec3){1.0f, 2.0f, 3.0f};
-    zcsr_linear_project_height_shear(320, 240, 0.0f, 0.0f, 2.0f, 0.5f,
-                                     &world, &screen);
-    CHECK(approx(screen.x, 162.0f) && approx(screen.y, 121.0f),
-          "shared height-shear projection");
 
     /* --- 2D projection: no z, no shear --- */
     zcsr_env_config_2d(&cfg2d, 320, 240, 0.0f, 0.0f, 2.0f);
@@ -102,6 +98,33 @@ int main(void) {
     CHECK(approx(screen.y, 121.0f), "2.5d screen y uses height shear");
     CHECK(approx(screen.depth, 3.0f), "2.5d depth is z");
     CHECK(approx(screen.sort_key, 4.0f), "2.5d sort key");
+
+    /* env sort_key must equal the camera's own q-key across k / center / height. */
+    {
+        zcsr_camera_2_5d cam;
+        static const float ks[] = { 0.5f, 0.0f, 1.0f, 0.25f };
+        static const float cxs[] = { 0.0f, 1.5f, -2.0f, 0.75f };
+        static const float wzs[] = { 3.0f, 0.0f, 1.5f, 2.0f };
+        int idx;
+        for (idx = 0; idx < 4; ++idx) {
+            zcsr_env_config_2_5d(&cfg25, 320, 240, cxs[idx], 0.0f, 2.0f, ks[idx]);
+            if (!env25->config_valid(&cfg25)) continue;
+            cam.center_x = cxs[idx];
+            cam.center_y = 0.0f;
+            cam.px_per_unit = 2.0f;
+            cam.height_shear = ks[idx];
+            cam.view_w = 320;
+            cam.view_h = 240;
+            world = (zcsr_vec3){ 1.0f, 2.0f, wzs[idx] };
+            env25->project(env25, &cfg25, &world, &screen);
+            {
+                const float qcam = zcsr_camera_2_5d_sort_key(
+                    &cam, world.x, world.y, world.z);
+                CHECK(approx(screen.sort_key, qcam),
+                      "env sort_key matches camera q-key");
+            }
+        }
+    }
 
     /* k=0 remains the 2.5D environment's boundary, not a 2D identity. */
     cfg25.u.two_5d.height_shear = 0.0f;

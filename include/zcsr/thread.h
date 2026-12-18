@@ -3,6 +3,9 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Thread and synchronization primitives shared by engine modules.
  *
@@ -63,4 +66,7 @@ void zcsr_thread_sleep_ms(uint32_t ms);
 
 void zcsr_once(zcsr_once_state* once, void (*fn)(void));
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_THREAD_H */

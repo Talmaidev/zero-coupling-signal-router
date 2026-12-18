@@ -20,6 +20,34 @@
 
 #define ZCSR_GL_3D_DEFAULT_SHADOW_SIZE 1024
 
+/* Module-local 3D entry slot. Reset and resolved once per renderer/context
+ * during zcsr_gl_3d_init; draw paths use the slot directly. */
+static zcsr_gl_uniform_matrix4fv_fn s_uniform_matrix4fv = NULL;
+static bool s_uniform_matrix4fv_tried = false;
+static bool s_uniform_matrix4fv_valid = false;
+
+void zcsr_gl_3d_gl_reset(void) {
+    s_uniform_matrix4fv = NULL;
+    s_uniform_matrix4fv_tried = false;
+    s_uniform_matrix4fv_valid = false;
+}
+
+bool zcsr_gl_uniform_matrix4fv_available(void) {
+    if (!s_uniform_matrix4fv_tried) {
+        s_uniform_matrix4fv_tried = true;
+        s_uniform_matrix4fv =
+            (zcsr_gl_uniform_matrix4fv_fn)zcsr_gl_resolve(ZCSR_GL_3D_UNIFORM_MATRIX4FV_NAME);
+        s_uniform_matrix4fv_valid = (s_uniform_matrix4fv != NULL);
+    }
+    return s_uniform_matrix4fv_valid;
+}
+
+void zcsr_gl_uniform_matrix4fv(GLint location, const GLfloat* value) {
+    if (zcsr_gl_uniform_matrix4fv_available() && s_uniform_matrix4fv) {
+        s_uniform_matrix4fv(location, 1, GL_FALSE, value);
+    }
+}
+
 /* Resource creation is not the per-draw hot path; check GL errors here so a
  * failed VBO/depth-texture allocation cannot be returned as a usable handle.
  * Drain stale errors before an allocation so the check reports only the
@@ -96,12 +124,12 @@ static const char* zcsr_gl_3d_main_fs =
     "  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z > 1.0) {\n"
     "    return 1.0;\n"
     "  }\n"
-    "  float ref = sc.z - u_shadow_bias;\n"
+    "  float z_ref = clamp(sc.z - u_shadow_bias, 0.0, 1.0);\n"
     "  float sum = 0.0;\n"
-    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0, -1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
-    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0, -1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
-    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0,  1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
-    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0,  1.0) * u_shadow_texel).r >= ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0, -1.0) * u_shadow_texel).r >= z_ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0, -1.0) * u_shadow_texel).r >= z_ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2(-1.0,  1.0) * u_shadow_texel).r >= z_ref ? 1.0 : 0.0;\n"
+    "  sum += texture(u_shadow_map, sc.xy + vec2( 1.0,  1.0) * u_shadow_texel).r >= z_ref ? 1.0 : 0.0;\n"
     "  return sum * 0.25;\n"
     "}\n"
     "float spot_window(float cos_angle, float inner_cos, float outer_cos) {\n"
@@ -295,6 +323,11 @@ static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
 bool zcsr_gl_3d_init(zcsr_gl_renderer* r) {
     if (r == NULL) return false;
     if (r->g3d_initialized) return true;
+    zcsr_gl_3d_gl_reset();
+    if (!zcsr_gl_uniform_matrix4fv_available()) {
+        ZCSR_LOG_ERROR("glrender", "3D init: glUniformMatrix4fv is unavailable");
+        return false;
+    }
     if (!zcsr_gl_3d_link(zcsr_gl_3d_main_vs, zcsr_gl_3d_main_fs,
                          "3D main program link failed", &r->g3d_prog)) {
         return false;
@@ -379,6 +412,7 @@ void zcsr_gl_3d_destroy(zcsr_gl_renderer* r) {
     r->g3d_shadow_ready = false;
     r->g3d_scissor_saved = false;
     r->g3d_scissor_was_enabled = false;
+    zcsr_gl_3d_gl_reset();
 }
 
 void zcsr_gl_3d_mat4_identity(float out[16]) {
@@ -388,13 +422,6 @@ void zcsr_gl_3d_mat4_identity(float out[16]) {
     out[5] = 1.0f;
     out[10] = 1.0f;
     out[15] = 1.0f;
-}
-
-/* Camera eye from a column-major world->view matrix: eye = -R^T * t. */
-static void zcsr_gl_3d_view_eye(const float view[16], float out[3]) {
-    out[0] = -(view[0] * view[12] + view[1] * view[13] + view[2] * view[14]);
-    out[1] = -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]);
-    out[2] = -(view[8] * view[12] + view[9] * view[13] + view[10] * view[14]);
 }
 
 void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16]) {
@@ -411,91 +438,68 @@ void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16
     }
 }
 
-static bool zcsr_gl_3d_finite3(const float v[3]) {
-    return isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]);
+/* --- 3D transform / shadow-bias validation (public API) ------------------ */
+
+#define ZCSR_GL_3D_VALIDATE_EPS 1e-5f
+
+bool zcsr_gl_3d_validate_scale(float sx, float sy, float sz) {
+    float lo;
+    float hi;
+    if (!isfinite(sx) || !isfinite(sy) || !isfinite(sz)) return false;
+    if (sx <= 0.0f || sy <= 0.0f || sz <= 0.0f) return false;
+    lo = fminf(fminf(sx, sy), sz);
+    hi = fmaxf(fmaxf(sx, sy), sz);
+    if (hi <= 0.0f) return false;
+    return (hi - lo) / hi <= ZCSR_GL_3D_VALIDATE_EPS;
 }
 
-static bool zcsr_gl_3d_look_at(const float eye[3], const float target[3],
-                              const float up[3], float view[16]) {
-    float f[3], s[3], u[3];
-    float fl, sl, ul;
-    if (!zcsr_gl_3d_finite3(eye) || !zcsr_gl_3d_finite3(target) ||
-        !zcsr_gl_3d_finite3(up)) return false;
-    f[0] = target[0] - eye[0];
-    f[1] = target[1] - eye[1];
-    f[2] = target[2] - eye[2];
-    fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
-    if (fl < 1e-6f) return false;
-    f[0] /= fl; f[1] /= fl; f[2] /= fl;
-    s[0] = f[1] * up[2] - f[2] * up[1];
-    s[1] = f[2] * up[0] - f[0] * up[2];
-    s[2] = f[0] * up[1] - f[1] * up[0];
-    sl = sqrtf(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
-    if (sl < 1e-6f) return false;
-    s[0] /= sl; s[1] /= sl; s[2] /= sl;
-    u[0] = s[1] * f[2] - s[2] * f[1];
-    u[1] = s[2] * f[0] - s[0] * f[2];
-    u[2] = s[0] * f[1] - s[1] * f[0];
-    ul = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
-    if (ul < 1e-6f) return false;
-    u[0] /= ul; u[1] /= ul; u[2] /= ul;
+bool zcsr_gl_3d_validate_model_matrix(const float m[16]) {
+    int i;
+    float c[3][3];
+    float len[3];
+    float lo_len;
+    float hi_len;
+    float dot01;
+    float dot02;
+    float dot12;
+    float det;
+    float det_r;
+    if (m == NULL) return false;
+    for (i = 0; i < 16; ++i) {
+        if (!isfinite(m[i])) return false;
+    }
+    /* Upper-left 3x3, column-major: c0 = (m0,m1,m2), c1 = (m4,m5,m6), ... */
+    c[0][0] = m[0];  c[0][1] = m[1];  c[0][2] = m[2];
+    c[1][0] = m[4];  c[1][1] = m[5];  c[1][2] = m[6];
+    c[2][0] = m[8];  c[2][1] = m[9];  c[2][2] = m[10];
+    for (i = 0; i < 3; ++i) {
+        len[i] = sqrtf(c[i][0] * c[i][0] + c[i][1] * c[i][1] +
+                       c[i][2] * c[i][2]);
+        if (len[i] <= 1e-12f) return false;
+    }
+    lo_len = fminf(fminf(len[0], len[1]), len[2]);
+    hi_len = fmaxf(fmaxf(len[0], len[1]), len[2]);
+    if ((hi_len - lo_len) / hi_len > ZCSR_GL_3D_VALIDATE_EPS) return false;
 
-    zcsr_gl_3d_mat4_identity(view);
-    view[0] = s[0]; view[4] = s[1]; view[8] = s[2];
-    view[12] = -(s[0] * eye[0] + s[1] * eye[1] + s[2] * eye[2]);
-    view[1] = u[0]; view[5] = u[1]; view[9] = u[2];
-    view[13] = -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]);
-    view[2] = -f[0]; view[6] = -f[1]; view[10] = -f[2];
-    view[14] = f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2];
+    dot01 = c[0][0] * c[1][0] + c[0][1] * c[1][1] + c[0][2] * c[1][2];
+    dot02 = c[0][0] * c[2][0] + c[0][1] * c[2][1] + c[0][2] * c[2][2];
+    dot12 = c[1][0] * c[2][0] + c[1][1] * c[2][1] + c[1][2] * c[2][2];
+    if (fabsf(dot01) / (len[0] * len[1]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
+    if (fabsf(dot02) / (len[0] * len[2]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
+    if (fabsf(dot12) / (len[1] * len[2]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
+
+    det = c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1])
+        - c[1][0] * (c[0][1] * c[2][2] - c[0][2] * c[2][1])
+        + c[2][0] * (c[0][1] * c[1][2] - c[0][2] * c[1][1]);
+    if (!(det > 0.0f)) return false;
+    /* Normalized R = c/|c| must be unit-length, orthogonal, det ≈ +1. */
+    det_r = det / (len[0] * len[1] * len[2]);
+    if (fabsf(det_r - 1.0f) > ZCSR_GL_3D_VALIDATE_EPS) return false;
     return true;
 }
 
-bool zcsr_gl_3d_make_perspective(const zcsr_gl_3d_perspective_camera* camera,
-                                 float view[16], float projection[16]) {
-    float f;
-    float aspect;
-    if (camera == NULL || view == NULL || projection == NULL) return false;
-    if (!(camera->fov_y_radians > 0.01f && camera->fov_y_radians < 3.13f)) return false;
-    if (!isfinite(camera->near_z) || !isfinite(camera->far_z) ||
-        camera->near_z <= 0.0f || camera->far_z <= camera->near_z) return false;
-    aspect = isfinite(camera->aspect) && camera->aspect > 0.0f ? camera->aspect : 1.0f;
-    if (!zcsr_gl_3d_look_at(camera->eye, camera->target, camera->up, view)) return false;
-    f = 1.0f / tanf(camera->fov_y_radians * 0.5f);
-    zcsr_gl_3d_mat4_identity(projection);
-    projection[0] = f / aspect;
-    projection[5] = f;
-    projection[10] = (camera->far_z + camera->near_z) /
-                     (camera->near_z - camera->far_z);
-    projection[11] = -1.0f;
-    projection[14] = (2.0f * camera->far_z * camera->near_z) /
-                     (camera->near_z - camera->far_z);
-    projection[15] = 0.0f;
-    return true;
-}
-
-bool zcsr_gl_3d_make_ortho(const zcsr_gl_3d_ortho_camera* camera,
-                           float view[16], float projection[16]) {
-    float aspect;
-    float half_h;
-    float half_w;
-    if (camera == NULL || view == NULL || projection == NULL) return false;
-    if (!isfinite(camera->ortho_size) || camera->ortho_size <= 0.0f) return false;
-    if (!isfinite(camera->near_z) || !isfinite(camera->far_z) ||
-        camera->far_z <= camera->near_z) return false;
-    aspect = isfinite(camera->aspect) && camera->aspect > 0.0f ? camera->aspect : 1.0f;
-    if (!zcsr_gl_3d_look_at(camera->eye, camera->target, camera->up, view)) return false;
-    half_h = camera->ortho_size * 0.5f;
-    half_w = half_h * aspect;
-    zcsr_gl_3d_mat4_identity(projection);
-    projection[0] = 1.0f / half_w;
-    projection[5] = 1.0f / half_h;
-    projection[10] = -2.0f / (camera->far_z - camera->near_z);
-    projection[12] = 0.0f;
-    projection[13] = 0.0f;
-    projection[14] = -(camera->far_z + camera->near_z) /
-                      (camera->far_z - camera->near_z);
-    projection[15] = 1.0f;
-    return true;
+bool zcsr_gl_3d_validate_shadow_bias(float bias) {
+    return isfinite(bias) && bias >= 0.0f && bias <= 1.0f;
 }
 
 zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
@@ -642,49 +646,48 @@ void zcsr_gl_3d_mesh_destroy(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh) {
     zcsr_gl_state_cache_invalidate(r);
 }
 
-/* Pack the frame's explicit light list into the four vec4 uniform arrays. The
- * legacy single directional light remains the default for existing callers.
+/* Map the closed-environment light kind onto the shader light kind code:
+ * directional=0, point=1, spot=2. The binding has already validated the
+ * kind against the closed-environment policy. */
+static int zcsr_gl_3d_shader_kind(zcsr_env_light_kind kind) {
+    switch (kind) {
+        case ZCSR_ENV_LIGHT_POINT:    return 1;
+        case ZCSR_ENV_LIGHT_PARALLEL: return 0;
+        case ZCSR_ENV_LIGHT_SPOT:     return 2;
+    }
+    return 0;
+}
+
+/* Pack the binding's explicit light list into the four vec4 uniform arrays.
  * Invalid entries are neutralized rather than sent to the shader as NaN. */
-static uint32_t zcsr_gl_3d_prepare_lights(const zcsr_gl_3d_frame* frame,
-                                           float pos[ZCSR_GL_3D_MAX_LIGHTS * 4],
-                                           float dir[ZCSR_GL_3D_MAX_LIGHTS * 4],
-                                           float color[ZCSR_GL_3D_MAX_LIGHTS * 4],
-                                           float params[ZCSR_GL_3D_MAX_LIGHTS * 4]) {
+static uint32_t zcsr_gl_3d_prepare_lights(
+    const zcsr_linear_space_3d_binding* binding,
+    float pos[ZCSR_GL_3D_MAX_LIGHTS * 4],
+    float dir[ZCSR_GL_3D_MAX_LIGHTS * 4],
+    float color[ZCSR_GL_3D_MAX_LIGHTS * 4],
+    float params[ZCSR_GL_3D_MAX_LIGHTS * 4]) {
     uint32_t i;
-    uint32_t count = frame->light_count;
+    uint32_t count = (uint32_t)binding->light_count;
     memset(pos, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
     memset(dir, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
     memset(color, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
     memset(params, 0, sizeof(float) * ZCSR_GL_3D_MAX_LIGHTS * 4);
-    if (count == 0u) {
-        for (i = 0; i < 3u; ++i) {
-            dir[i] = zcsr_gl_3d_finite3(frame->light_direction)
-                         ? -frame->light_direction[i] : 0.0f;
-            color[i] = zcsr_gl_3d_finite3(frame->light_color)
-                           ? frame->light_color[i] : 0.0f;
-        }
-        color[3] = 1.0f; /* intensity */
-        dir[3] = 0.0f;   /* directional */
-        return 1u;
-    }
     if (count > ZCSR_GL_3D_MAX_LIGHTS) count = ZCSR_GL_3D_MAX_LIGHTS;
     for (i = 0; i < count; ++i) {
-        const zcsr_gl_3d_light* light = &frame->lights[i];
-        int kind = (int)light->kind;
-        float intensity;
-        if (kind < 0 || kind > 2) kind = 0;
-        intensity = isfinite(light->intensity) ? light->intensity : 1.0f;
+        const zcsr_linear_binding_light* light = &binding->lights[i];
+        int kind = zcsr_gl_3d_shader_kind(light->kind);
+        float intensity = isfinite(light->intensity) ? light->intensity : 0.0f;
         if (intensity < 0.0f) intensity = 0.0f;
-        pos[i * 4 + 0] = zcsr_gl_3d_finite3(light->position) ? light->position[0] : 0.0f;
-        pos[i * 4 + 1] = zcsr_gl_3d_finite3(light->position) ? light->position[1] : 0.0f;
-        pos[i * 4 + 2] = zcsr_gl_3d_finite3(light->position) ? light->position[2] : 0.0f;
-        dir[i * 4 + 0] = zcsr_gl_3d_finite3(light->direction) ? light->direction[0] : 0.0f;
-        dir[i * 4 + 1] = zcsr_gl_3d_finite3(light->direction) ? light->direction[1] : 0.0f;
-        dir[i * 4 + 2] = zcsr_gl_3d_finite3(light->direction) ? light->direction[2] : 0.0f;
+        pos[i * 4 + 0] = isfinite(light->position.x) ? light->position.x : 0.0f;
+        pos[i * 4 + 1] = isfinite(light->position.y) ? light->position.y : 0.0f;
+        pos[i * 4 + 2] = isfinite(light->position.z) ? light->position.z : 0.0f;
+        dir[i * 4 + 0] = isfinite(light->direction.x) ? light->direction.x : 0.0f;
+        dir[i * 4 + 1] = isfinite(light->direction.y) ? light->direction.y : 0.0f;
+        dir[i * 4 + 2] = isfinite(light->direction.z) ? light->direction.z : 0.0f;
         dir[i * 4 + 3] = (float)kind;
-        color[i * 4 + 0] = zcsr_gl_3d_finite3(light->color) ? light->color[0] : 0.0f;
-        color[i * 4 + 1] = zcsr_gl_3d_finite3(light->color) ? light->color[1] : 0.0f;
-        color[i * 4 + 2] = zcsr_gl_3d_finite3(light->color) ? light->color[2] : 0.0f;
+        color[i * 4 + 0] = isfinite(light->color.r) ? light->color.r : 0.0f;
+        color[i * 4 + 1] = isfinite(light->color.g) ? light->color.g : 0.0f;
+        color[i * 4 + 2] = isfinite(light->color.b) ? light->color.b : 0.0f;
         color[i * 4 + 3] = intensity;
         params[i * 4 + 0] = isfinite(light->inner_cos) ? light->inner_cos : 0.0f;
         params[i * 4 + 1] = isfinite(light->outer_cos) ? light->outer_cos : 0.0f;
@@ -696,7 +699,8 @@ static uint32_t zcsr_gl_3d_prepare_lights(const zcsr_gl_3d_frame* frame,
     return count;
 }
 
-bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
+bool zcsr_gl_3d_begin(zcsr_gl_renderer* r,
+                      const zcsr_linear_space_3d_binding* binding) {
     float light_pos[ZCSR_GL_3D_MAX_LIGHTS * 4];
     float light_dir[ZCSR_GL_3D_MAX_LIGHTS * 4];
     float light_color[ZCSR_GL_3D_MAX_LIGHTS * 4];
@@ -705,41 +709,52 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     float exposure;
     float grade_amount;
     float grade_color[3];
-    float eye[3];
-    if (r == NULL || frame == NULL) return false;
+    const zcsr_linear_binding_palette* pal;
+    if (r == NULL || binding == NULL) return false;
     if (r->target != 0) {
         ZCSR_LOG_ERROR("glrender", "3D begin: only the linear frame target is supported");
+        return false;
+    }
+    /* Closed-environment + bias + light-policy validation runs before any GL
+     * state modification, clear, or shadow pass. An invalid binding returns
+     * false and leaves the previously accepted state untouched. */
+    if (!zcsr_linear_binding_3d_is_valid(binding)) {
+        ZCSR_LOG_ERROR("glrender", "3D begin: invalid closed-environment binding");
         return false;
     }
     if (!zcsr_gl_make_current(r)) return false;
     if (!zcsr_gl_3d_init(r)) return false;
 
-    zcsr_gl_3d_mat4_multiply(r->g3d_view_proj, frame->projection, frame->view);
-    zcsr_gl_3d_view_eye(frame->view, eye);
-    memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
-    light_count = zcsr_gl_3d_prepare_lights(frame, light_pos, light_dir,
+    zcsr_gl_3d_mat4_multiply(r->g3d_view_proj, binding->projection.m,
+                             binding->view.m);
+    memcpy(r->g3d_light_vp, binding->shadow.light_view_projection.m,
+           sizeof(r->g3d_light_vp));
+    light_count = zcsr_gl_3d_prepare_lights(binding, light_pos, light_dir,
                                             light_color, light_params);
-    exposure = isfinite(frame->exposure) && frame->exposure > 0.0f
-                   ? frame->exposure : 1.0f;
-    grade_amount = isfinite(frame->grade_amount) ? frame->grade_amount : 0.0f;
+
+    pal = &binding->palette;
+    exposure = isfinite(pal->exposure) && pal->exposure > 0.0f
+                   ? pal->exposure : 1.0f;
+    grade_amount = isfinite(pal->grade_amount) ? pal->grade_amount : 0.0f;
     if (grade_amount < 0.0f) grade_amount = 0.0f;
     if (grade_amount > 1.0f) grade_amount = 1.0f;
-    if (!zcsr_gl_3d_finite3(frame->grade_color)) {
+    if (!isfinite(pal->grade_color.r) || !isfinite(pal->grade_color.g) ||
+        !isfinite(pal->grade_color.b)) {
         grade_color[0] = 0.0f;
         grade_color[1] = 0.0f;
         grade_color[2] = 0.0f;
     } else {
-        grade_color[0] = frame->grade_color[0];
-        grade_color[1] = frame->grade_color[1];
-        grade_color[2] = frame->grade_color[2];
+        grade_color[0] = pal->grade_color.r;
+        grade_color[1] = pal->grade_color.g;
+        grade_color[2] = pal->grade_color.b;
     }
 
-    if (frame->enable_shadows &&
-        !zcsr_gl_3d_ensure_shadow(r, frame->shadow_map_size)) {
+    if (binding->shadow.enabled &&
+        !zcsr_gl_3d_ensure_shadow(r, binding->shadow.map_size)) {
         ZCSR_LOG_WARN("glrender", "3D begin: shadow map unavailable; drawing unshadowed");
         r->g3d_has_shadows = false;
     } else {
-        r->g3d_has_shadows = frame->enable_shadows && r->g3d_shadow_ready;
+        r->g3d_has_shadows = binding->shadow.enabled && r->g3d_shadow_ready;
     }
     /* ensure_shadow binds and then unbinds its own FBO; bind the linear frame
      * after it so the main pass cannot land on the default framebuffer. */
@@ -752,14 +767,15 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     r->g3d_scissor_was_enabled = glIsEnabled(GL_SCISSOR_TEST) ? true : false;
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-    glDepthMask(GL_TRUE);
+    /* Fixed depth baseline: Normal-Z, clip [-1,1], LOWER_LEFT, range [0,1],
+     * clear depth 1.0, GL_LESS, depth write TRUE. The main pass never changes
+     * the depth function to serve shadow comparison. */
+    zcsr_gl_depth_baseline_apply(r);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    glClearColor(frame->clear_color[0], frame->clear_color[1],
-                 frame->clear_color[2], frame->clear_color[3]);
+    glClearColor(pal->clear_color.r, pal->clear_color.g,
+                 pal->clear_color.b, pal->clear_alpha);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     glUseProgram(r->g3d_prog);
@@ -767,20 +783,23 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     glUniform1f(r->g3d_loc_grade_amount, grade_amount);
     glUniform3f(r->g3d_loc_grade_color, grade_color[0], grade_color[1],
                 grade_color[2]);
-    glUniform3f(r->g3d_loc_camera_pos, eye[0], eye[1], eye[2]);
+    glUniform3f(r->g3d_loc_camera_pos,
+                binding->camera_position.x, binding->camera_position.y,
+                binding->camera_position.z);
     glUniform1i(r->g3d_loc_light_count, (GLint)light_count);
     glUniform4fv(r->g3d_loc_light_pos, ZCSR_GL_3D_MAX_LIGHTS, light_pos);
     glUniform4fv(r->g3d_loc_light_dir, ZCSR_GL_3D_MAX_LIGHTS, light_dir);
     glUniform4fv(r->g3d_loc_light_color, ZCSR_GL_3D_MAX_LIGHTS, light_color);
     glUniform4fv(r->g3d_loc_light_params, ZCSR_GL_3D_MAX_LIGHTS, light_params);
-    glUniform3f(r->g3d_loc_ambient, frame->ambient[0], frame->ambient[1],
-                frame->ambient[2]);
-    zcsr_gl_uniform_matrix4fv(r->g3d_loc_light_vp, frame->light_view_projection);
+    glUniform3f(r->g3d_loc_ambient, pal->ambient.r, pal->ambient.g,
+                pal->ambient.b);
+    zcsr_gl_uniform_matrix4fv(r->g3d_loc_light_vp,
+                               binding->shadow.light_view_projection.m);
     glUniform2f(r->g3d_loc_shadow_texel,
                 1.0f / (float)(r->g3d_shadow_size > 0 ? r->g3d_shadow_size : 1),
                 1.0f / (float)(r->g3d_shadow_size > 0 ? r->g3d_shadow_size : 1));
-    glUniform1f(r->g3d_loc_shadow_bias,
-                frame->shadow_bias > 0.0f ? frame->shadow_bias : 0.0015f);
+    r->g3d_shadow_bias = binding->shadow.bias;
+    glUniform1f(r->g3d_loc_shadow_bias, r->g3d_shadow_bias);
     glUniform1i(r->g3d_loc_shadows, r->g3d_has_shadows ? 1 : 0);
     glUniform1i(r->g3d_loc_has_tex, 0);
     glUniform1i(r->g3d_loc_shadow_map, 1);
@@ -791,24 +810,33 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
     return true;
 }
 
-bool zcsr_gl_3d_begin_shadow(zcsr_gl_renderer* r, const zcsr_gl_3d_frame* frame) {
-    if (r == NULL || frame == NULL || !frame->enable_shadows) return false;
+bool zcsr_gl_3d_begin_shadow(zcsr_gl_renderer* r,
+                             const zcsr_linear_space_3d_binding* binding) {
+    if (r == NULL || binding == NULL) return false;
+    /* Validate before entering any shadow-pass GL state; an invalid binding
+     * does not touch the previously accepted bias and does not run the pass. */
+    if (!zcsr_linear_binding_3d_is_valid(binding)) {
+        ZCSR_LOG_ERROR("glrender", "3D shadow begin: invalid closed-environment binding");
+        return false;
+    }
+    if (!binding->shadow.enabled) return false;
     if (!zcsr_gl_make_current(r)) return false;
     if (!zcsr_gl_3d_init(r)) return false;
-    if (!zcsr_gl_3d_ensure_shadow(r, frame->shadow_map_size)) {
+    if (!zcsr_gl_3d_ensure_shadow(r, binding->shadow.map_size)) {
         ZCSR_LOG_WARN("glrender", "3D shadow pass: depth target unavailable");
         return false;
     }
-    memcpy(r->g3d_light_vp, frame->light_view_projection, sizeof(r->g3d_light_vp));
+    memcpy(r->g3d_light_vp, binding->shadow.light_view_projection.m,
+           sizeof(r->g3d_light_vp));
     glBindFramebuffer(GL_FRAMEBUFFER, r->g3d_shadow_fbo);
     glViewport(0, 0, r->g3d_shadow_size, r->g3d_shadow_size);
     r->g3d_scissor_saved = true;
     r->g3d_scissor_was_enabled = glIsEnabled(GL_SCISSOR_TEST) ? true : false;
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-    glDepthMask(GL_TRUE);
+    /* Fixed depth baseline; shadow pass uses front-face culling for the depth
+     * prepass but keeps the same Normal-Z / [0,1] / GL_LESS convention. */
+    zcsr_gl_depth_baseline_apply(r);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_FRONT);
     glClear(GL_DEPTH_BUFFER_BIT);
@@ -833,7 +861,7 @@ void zcsr_gl_3d_end_shadow(zcsr_gl_renderer* r) {
     zcsr_gl_state_cache_invalidate(r);
 }
 
-void zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+bool zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
                                    const float model[16], const float tint[3],
                                    float opacity) {
     zcsr_gl_3d_mesh_slot* s;
@@ -843,10 +871,18 @@ void zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
     zcsr_gl_tex_entry* tex_entry;
     unsigned int tex_id;
     if (r == NULL || mesh == 0u || mesh > ZCSR_GL_3D_MAX_MESHES ||
-        model == NULL) return;
-    if (!r->g3d_active && !r->g3d_shadow_active) return;
+        model == NULL) return false;
+    if (!r->g3d_active && !r->g3d_shadow_active) return false;
+    /* Draw boundary: the matrix must be sR before any VAO bind, upload, or
+     * draw call. Invalid matrices bind nothing, upload nothing and issue no
+     * GL draw; the same check runs in both main and shadow passes. */
+    if (!zcsr_gl_3d_validate_model_matrix(model)) {
+        ZCSR_LOG_ERROR("glrender",
+                       "3D draw: rejected non-sR model matrix (uniform scale / rotation / det check)");
+        return false;
+    }
     s = &r->g3d_meshes[mesh - 1u];
-    if (!s->in_use) return;
+    if (!s->in_use) return false;
     material_opacity = isfinite(opacity) && opacity > 0.0f ? opacity : 1.0f;
     if (material_opacity > 1.0f) material_opacity = 1.0f;
     material_opacity *= s->opacity;
@@ -888,17 +924,18 @@ void zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)s->vertex_count);
     }
     glBindVertexArray(0);
+    return true;
 }
 
-void zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+bool zcsr_gl_3d_draw_mesh_tinted(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
                                  const float model[16], const float tint[3]) {
-    zcsr_gl_3d_draw_mesh_material(r, mesh, model, tint, 1.0f);
+    return zcsr_gl_3d_draw_mesh_material(r, mesh, model, tint, 1.0f);
 }
 
-void zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
+bool zcsr_gl_3d_draw_mesh(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
                           const float model[16]) {
     static const float white[3] = { 1.0f, 1.0f, 1.0f };
-    zcsr_gl_3d_draw_mesh_tinted(r, mesh, model, white);
+    return zcsr_gl_3d_draw_mesh_tinted(r, mesh, model, white);
 }
 
 void zcsr_gl_3d_end(zcsr_gl_renderer* r) {

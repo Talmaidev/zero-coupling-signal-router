@@ -68,17 +68,13 @@
 #define ZCSR_COLOR_TIER ZCSR_COLOR_OPT_LINEAR_HDR
 #endif
 
-/* ---- Ruling 9: optional three-slot persistent-mapped ring.
- * Assemble-time opt-in. The default build keeps the original 8-slot
- * DynamicDraw ring byte-for-byte; persistent mapping exists only when this is
- * compiled to 1. The goal is async non-blocking writes, not fewer calls for
- * their own sake (V3 upload_bytes=0 already measured physical upload ≈0.35 ms). */
+/* ---- Ruling 9: persistent-mapped three-slot ring.
+ * Admission is a runtime capability decision (contract §8.1); the compile-time
+ * option guard remains only for assembly compatibility. */
 #ifndef ZCSR_INST_PERSISTENT_RING
 #define ZCSR_INST_PERSISTENT_RING 0
 #endif
-#if ZCSR_INST_PERSISTENT_RING
 #define ZCSR_INST_PERSISTENT_SLOTS 3
-#endif
 
 /* Persistent-mapped storage enums, GLSL version strings and the framebuffer-sRGB
  * toggle live in glrender_gl.h next to the vendored GL loader; this contract
@@ -119,6 +115,30 @@ typedef enum {
     ZCSR_GL_DRIVER_APPLE,
     ZCSR_GL_DRIVER_MESA
 } zcsr_gl_gpu_driver;
+
+/* Internal platform creation failure classes (not public API). Leaves record
+ * the stage/detail/platform error code; glrender.c logs them uniformly. */
+typedef enum {
+    ZCSR_GL_PLATFORM_FAIL_NONE = 0,
+    ZCSR_GL_PLATFORM_FAIL_DISPLAY_INIT,
+    ZCSR_GL_PLATFORM_FAIL_CONFIG,
+    ZCSR_GL_PLATFORM_FAIL_BOOTSTRAP_CONTEXT,
+    ZCSR_GL_PLATFORM_FAIL_CREATE_CONTEXT_EXT,
+    ZCSR_GL_PLATFORM_FAIL_CONTEXT_REQUEST,
+    ZCSR_GL_PLATFORM_FAIL_MAKE_CURRENT,
+    ZCSR_GL_PLATFORM_FAIL_GLAD_LOAD,
+    ZCSR_GL_PLATFORM_FAIL_CONTEXT_VALIDATION,
+    ZCSR_GL_PLATFORM_FAIL_CAPABILITY,
+    ZCSR_GL_PLATFORM_FAIL_MODULE_INIT
+} zcsr_gl_platform_failure;
+
+#if ZCSR_PLATFORM_IS_WINDOWS && !defined(_WIN64)
+#  define ZCSR_GL_INTERNAL_APIENTRY __stdcall
+#else
+#  define ZCSR_GL_INTERNAL_APIENTRY
+#endif
+typedef void (ZCSR_GL_INTERNAL_APIENTRY *zcsr_internal_gl_clip_control_fn)(
+    unsigned int origin, unsigned int depth);
 
 enum {
     ZCSR_GL_MAX_SPRITES = 10000,
@@ -167,6 +187,26 @@ typedef struct {
     size_t first;
     size_t count;
 } zcsr_gl_draw;
+
+/* Compile-time ceiling over every tier's instance stride (FULL is the widest
+ * record at 168 B). Defined after the instance-record headers are included. */
+#define ZCSR_GL_MAX_INSTANCE_STRIDE 168u
+_Static_assert(ZCSR_GL_MAX_INSTANCES > 0,
+               "the instance count ceiling must be non-zero");
+_Static_assert(ZCSR_GL_MAX_INSTANCE_STRIDE > 0,
+               "the instance stride ceiling must be non-zero");
+_Static_assert((size_t)ZCSR_GL_MAX_INSTANCES <= SIZE_MAX / ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "one instance slot cannot be expressed in size_t");
+_Static_assert(ZCSR_GL_LAYOUT_STRIDE <= ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "active tier stride exceeds the instance stride ceiling");
+_Static_assert(sizeof(zcsr_gl_instance_plain) <= ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "plain tier record exceeds the instance stride ceiling");
+_Static_assert(sizeof(zcsr_instance_pos_uv) <= ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "POS_UV tier record exceeds the instance stride ceiling");
+_Static_assert(sizeof(zcsr_instance_compact) <= ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "COMPACT tier record exceeds the instance stride ceiling");
+_Static_assert(sizeof(zcsr_gl_instance) <= ZCSR_GL_MAX_INSTANCE_STRIDE,
+               "FULL tier record exceeds the instance stride ceiling");
 
 /* ---- Light2D extension (implementation in glrender_light2d_ext.c) -------------------------- */
 enum {
@@ -281,6 +321,9 @@ struct zcsr_gl_renderer {
     bool g3d_shadow_ready;
     bool g3d_scissor_saved;
     bool g3d_scissor_was_enabled;
+    /* Validated shadow bias cached at begin time; an invalid frame never
+     * overwrites this previously accepted value. */
+    float g3d_shadow_bias;
     unsigned int g3d_prog;
     unsigned int g3d_shadow_prog;
     int g3d_loc_mvp;
@@ -349,15 +392,7 @@ struct zcsr_gl_renderer {
     int plain_uniform_view;
     int plain_uniform_tex;
 
-    /* ---- GL state cache mirror -------------------------------------------------
-     * Last program / VAO / texture / viewport the renderer applied itself. */
-    unsigned int st_cache_program;
-    unsigned int st_cache_vao;
-    unsigned int st_cache_tex0;
-    unsigned int st_cache_tex1;
-    int st_cache_vp_w;
-    int st_cache_vp_h;
-    bool st_cache_valid;
+    /* The six-domain GL state cache lives at the tail of this struct. */
 
     /* Instanced selection surface (rulings 1/3/4). Pass 1 writes the culling
      * bitmap and the 4 B index array; pass 2 walks only the index array instead
@@ -383,10 +418,8 @@ struct zcsr_gl_renderer {
     int      stat_inst_cull_path;     /* 0 = bitmap path, 1 = full_cull sweep */
     size_t   stat_inst_upload_calls; /* glBufferSubData driver-upload calls (ruling 9) */
     size_t   stat_inst_map_writes;   /* batches written into the persistent mapping */
-#if ZCSR_INST_PERSISTENT_RING
-    void*    inst_persist_map;        /* persistent coherent ring mapping (opt-in) */
+void*    inst_persist_map;        /* persistent coherent ring mapping */
     bool     inst_persist_ready;      /* init-time capability decision; NOT a per-frame switch */
-#endif
 
     /* ---- optional GPU elapsed-time query (desktop GL 3.3) ---- */
     unsigned int gpu_timer_queries[2];
@@ -432,7 +465,7 @@ struct zcsr_gl_renderer {
     size_t l2d_ray_box_count;          /* boxes uploaded this frame */
     int l2d_light_loc_boxes_count;     /* u_BoxCount */
     int l2d_light_loc_boxes_tex;       /* u_Boxes sampler */
-    int l2d_light_loc_env_kind;        /* u_env_kind: 0 legacy, 1 ENV_2D, 2 ENV_2_5D */
+    int l2d_light_loc_env_kind;        /* u_env_kind: 1 ENV_2D, 2 ENV_2_5D */
     int l2d_light_env_kind;            /* active linear environment kind */
     const zcsr_color_pipeline_desc* color_pipeline;
     bool path_a_tint_linear; /* false: display input decoded on CPU upload; true: caller passes linear */
@@ -463,7 +496,6 @@ struct zcsr_gl_renderer {
     int l2d_light_loc_shadow;
     int l2d_light_loc_use_shadow;
     int l2d_light_loc_normals_on;
-    int l2d_light_loc_dist_scale;
     int l2d_light_loc_light_z;   /* u_light_z: flame height above the plane */
     int l2d_light_loc_shadowres; /* u_shadowres: mask size for the 5-tap bias */
     int l2d_light_loc_position;  /* u_Position sampler (unit 5, world 3D) */
@@ -492,34 +524,10 @@ struct zcsr_gl_renderer {
     zcsr_l2d_post_process_fn l2d_post_cb;
     void* l2d_post_ud;
 
-    /* ---- G-buffer geometry submission (gl_render_l2d_geo.h; lazy-init on
-     * first geo_begin, released from zcsr_gl_core_destroy) ---- */
-    unsigned int l2d_geo_prog;
-    unsigned int l2d_geo_vao;
-    unsigned int l2d_geo_vbo;
-    int l2d_geo_loc_cam, l2d_geo_loc_ppu, l2d_geo_loc_k, l2d_geo_loc_view;
-    int l2d_geo_loc_albedo, l2d_geo_loc_emissive;
-    /* textured variant: own program+VAO/VBO, samples the host texture on unit 0 */
-    unsigned int l2d_geo_tex_prog;
-    unsigned int l2d_geo_tex_vao;
-    unsigned int l2d_geo_tex_vbo;
-    int l2d_geo_tex_loc_cam, l2d_geo_tex_loc_ppu, l2d_geo_tex_loc_k, l2d_geo_tex_loc_view;
-    int l2d_geo_tex_loc_tint, l2d_geo_tex_loc_emissive, l2d_geo_tex_loc_sampler;
-    int l2d_geo_tex_loc_tex_display, l2d_geo_tex_loc_tint_display;
-    int l2d_geo_tex_loc_matrix0, l2d_geo_tex_loc_matrix1, l2d_geo_tex_loc_matrix2;
-    /* normal-mapped variant: albedo + tangent-space normal map, TBN in FS */
-    unsigned int l2d_geo_nmap_prog;
-    unsigned int l2d_geo_nmap_vao;
-    unsigned int l2d_geo_nmap_vbo;
-    int l2d_geo_nmap_loc_cam, l2d_geo_nmap_loc_ppu, l2d_geo_nmap_loc_k,
-        l2d_geo_nmap_loc_view;
-    int l2d_geo_nmap_loc_tint, l2d_geo_nmap_loc_emissive,
-        l2d_geo_nmap_loc_albedo, l2d_geo_nmap_loc_nmap;
-    int l2d_geo_nmap_loc_tex_display, l2d_geo_nmap_loc_tint_display;
-    bool l2d_geo_active;
-    int l2d_geo_saved_prog, l2d_geo_saved_vao, l2d_geo_saved_vbo;
-    int l2d_geo_saved_blend, l2d_geo_saved_depth, l2d_geo_saved_cull;
-    int l2d_geo_saved_active_tex, l2d_geo_saved_unit0_tex;
+    /* ---- G-buffer geometry submission (gl_render_l2d_geo.h). The lazy
+     * programs/VAOs/VBOs and saved GL state live in the glrender_l2d_geo.c
+     * file-scope registry (g_geo), not in this renderer struct; released from
+     * zcsr_gl_core_destroy via zcsr_gl_l2d_geo_cleanup. ---- */
     int l2d_deferred_loc_light; /* u_Light sampler in the composite fs */
 
     /* ---- native platform context (exactly one platform leaf compiles) ----
@@ -545,6 +553,7 @@ struct zcsr_gl_renderer {
     void* egl_surface;    /* EGLSurface            */
     void* egl_context;    /* EGLContext            */
     void* egl_window;     /* struct wl_egl_window* */
+    bool  egl_initialized;
 #  endif
 #elif ZCSR_PLATFORM_IS_WINDOWS
     void* hwnd;           /* HWND   */
@@ -556,17 +565,122 @@ struct zcsr_gl_renderer {
      * and the pure-C translation units never need ObjC syntax. */
     void* ctx;
 #endif
+
+    /* ---- tail-appended ring latch/fences and six-domain cache (§7.3, §8.2, §9) ---- */
+    bool     render_failed;           /* latch; set by ring invariant/sync failures */
+    bool     inst_diag_drew;          /* diagnostic reads pending a fence */
+    unsigned int inst_wraps;          /* in-frame ring wraps; reset at advance_frame */
+    void*    inst_slot_fence[ZCSR_INST_PERSISTENT_SLOTS]; /* opaque GLsync per slot */
+
+    bool          st_vp_valid;
+    int           st_cache_vp_w;
+    int           st_cache_vp_h;
+    bool          st_program_valid;
+    unsigned int  st_cache_program;
+    bool          st_uview_valid;
+    int           st_uniform_view_w;
+    int           st_uniform_view_h;
+    bool          st_vao_valid;
+    unsigned int  st_cache_vao;
+    bool          st_tex0_valid;
+    unsigned int  st_cache_tex0;
+    bool          st_tex1_valid;
+    unsigned int  st_cache_tex1;
+
+    /* ---- deployment context validation and platform failure classification ---- */
+    bool expected_api_gles;
+    int  expected_version_major;
+    int  expected_version_minor;
+    bool expected_core_profile;
+    zcsr_gl_platform_failure platform_failure;
+    const char* platform_failure_stage;
+    const char* platform_failure_detail;
+    long platform_failure_code;
+    bool context_validated;
+    bool context_is_gles;
+    int  context_version_major;
+    int  context_version_minor;
+    int  context_glsl_major;
+    int  context_glsl_minor;
+    bool context_core_profile;
+
+    /* Per-renderer capability reporting mirrors (formerly file-scope statics). */
+    bool  cap_gpu_timer_report;
+    bool  cap_base_instance_report;
+    bool  cap_indirect_report;
+    int   cap_max_texture_size_report;
+    int   cap_max_msaa_samples_report;
+    float cap_max_anisotropy_report;
+    bool  cap_linear_workflow_report;
+
+    /* Clip Control belongs to this renderer/context lifecycle; re-probed on
+     * every creation and cleared with the context. */
+    zcsr_internal_gl_clip_control_fn clip_control_slot;
+    bool clip_control_available;
+    bool clip_control_probed;
 };
+
+static inline void zcsr_gl_platform_expect(zcsr_gl_renderer* r, bool gles,
+                                           int major, int minor, bool core) {
+    if (!r) return;
+    r->expected_api_gles = gles;
+    r->expected_version_major = major;
+    r->expected_version_minor = minor;
+    r->expected_core_profile = core;
+    r->platform_failure = ZCSR_GL_PLATFORM_FAIL_NONE;
+    r->platform_failure_stage = NULL;
+    r->platform_failure_detail = NULL;
+    r->platform_failure_code = 0;
+}
+
+static inline void zcsr_gl_platform_fail(zcsr_gl_renderer* r,
+                                         zcsr_gl_platform_failure kind,
+                                         const char* stage,
+                                         const char* detail,
+                                         long platform_code) {
+    if (!r) return;
+    if (r->platform_failure == ZCSR_GL_PLATFORM_FAIL_NONE) {
+        r->platform_failure = kind;
+        r->platform_failure_stage = stage;
+        r->platform_failure_detail = detail;
+        r->platform_failure_code = platform_code;
+    }
+}
+
+static inline void zcsr_gl_state_cache_invalidate_drawable(zcsr_gl_renderer* r) {
+    if (!r) return;
+    r->st_vp_valid = false;
+    r->st_uview_valid = false;
+    r->st_cache_vp_w = 0;
+    r->st_cache_vp_h = 0;
+    r->st_uniform_view_w = 0;
+    r->st_uniform_view_h = 0;
+}
+
+static inline void zcsr_gl_state_cache_invalidate_textures(zcsr_gl_renderer* r) {
+    if (!r) return;
+    r->st_tex0_valid = false;
+    r->st_tex1_valid = false;
+    r->st_cache_tex0 = 0;
+    r->st_cache_tex1 = 0;
+}
 
 static inline void zcsr_gl_state_cache_invalidate(zcsr_gl_renderer* r) {
     if (!r) return;
-    r->st_cache_valid = false;
+    r->st_vp_valid = false;
+    r->st_program_valid = false;
+    r->st_uview_valid = false;
+    r->st_vao_valid = false;
+    r->st_tex0_valid = false;
+    r->st_tex1_valid = false;
+    r->st_cache_vp_w = 0;
+    r->st_cache_vp_h = 0;
     r->st_cache_program = 0;
+    r->st_uniform_view_w = 0;
+    r->st_uniform_view_h = 0;
     r->st_cache_vao = 0;
     r->st_cache_tex0 = 0;
     r->st_cache_tex1 = 0;
-    r->st_cache_vp_w = 0;
-    r->st_cache_vp_h = 0;
 }
 
 /* ---- Platform backend -----------------------------------------------------------------------
@@ -590,7 +704,15 @@ void zcsr_gl_platform_set_vsync(zcsr_gl_renderer* r, bool on);
  * fails the renderer: an unknown or software driver stays on the generic path
  * and is only reported in the startup diagnostic. */
 void zcsr_gl_detect_gpu(zcsr_gl_renderer* r);
+/* Unified actual-context validation after platform_init made the final
+ * context current and glad loaded its base entries, before GPU/cap probing or
+ * any renderer module init. On failure it records the failure class/stage on
+ * r and returns false. */
+bool zcsr_gl_validate_context(zcsr_gl_renderer* r);
 void zcsr_gl_detect_capabilities(zcsr_gl_renderer* r);
+/* Clears module-local actual-context/per-context resolver state at the end of
+ * a renderer lifecycle (never a process-level capability cache). */
+void zcsr_gl_context_state_reset(void);
 
 /* ---- Core (shader/program/VAO/VBO/FBO/white-tex/texture CRUD/clear/set_target) -------------- */
 /* Shared shader helpers (used by both core sprite-program and instanced program). */
@@ -643,9 +765,29 @@ void zcsr_gl_record_draw(zcsr_gl_renderer* r, unsigned int texture, size_t first
 /* ---- Instanced (program/init/destroy/draw/radix sort/state sort) --------------------------- */
 bool zcsr_gl_instanced_init(zcsr_gl_renderer* r);
 void zcsr_gl_instanced_destroy(zcsr_gl_renderer* r);
+/* Teardown helper used only after the persistent-ring glFinish/drain checks
+ * pass: deletes every recorded slot fence and unmaps/clears the ring map. */
+void zcsr_gl_ring_teardown_gl(zcsr_gl_renderer* r);
+/* Shared ring reservation used by generic and COMPACT upload paths. */
+bool zcsr_inst_ring_reserve(zcsr_gl_renderer* r, size_t count, size_t stride,
+                            size_t* out_offset, bool* out_diag);
 void zcsr_gl_inst_advance_frame(zcsr_gl_renderer* r);
-/* Runtime probe: GL_ARB_buffer_storage advertised in the current context. */
+/* Runtime probe: persistent-ring admission condition 1 (desktop 4.4+/ARB or
+ * GLES 3.1+/EXT_buffer_storage advertised), API family first. */
 bool zcsr_gl_has_buffer_storage(void);
+bool zcsr_gl_context_is_gles(void);
+void zcsr_gl_gpu_timer_reset(void);
+
+/* Reapply the fixed depth baseline: Normal-Z, clip [-1,1], origin LOWER_LEFT,
+ * depth range [0,1], clear depth 1.0, GL_LESS, depth write TRUE, depth test
+ * enabled. Called from context init and each 3D/shadow pass entry. */
+void zcsr_gl_depth_baseline_apply(zcsr_gl_renderer* r);
+
+/* True when glClipControl was resolved and the context advertises GL 4.5 or
+ * GL_ARB_clip_control. Legacy/GLES contexts report false and keep the fixed
+ * convention without calling a missing entry. */
+bool zcsr_gl_depth_clip_control_available(const zcsr_gl_renderer* r);
+bool zcsr_gl_has_extension(const char* extension);
 
 /* ---- GPU elapsed-time query (desktop GL 3.3; no-op/false on Android) ---------------------- */
 void zcsr_gl_gpu_timer_destroy(zcsr_gl_renderer* r);
@@ -656,26 +798,8 @@ void zcsr_gl_gpu_timer_destroy(zcsr_gl_renderer* r);
 bool zcsr_gl_l2d_init(zcsr_gl_renderer* r);
 void zcsr_gl_l2d_destroy(zcsr_gl_renderer* r);
 
-/* ---- Platform proc-address resolver (shared by capability probing and the G2
- * persistent-mapped ring buffer, 裁决 9). Implemented by the active platform leaf.
- * Returns NULL for a NULL name or on platforms with no matching loader. */
-void* zcsr_gl_proc_address(const char* name);
-
-/* Load a GL entry point into a correctly typed function-pointer slot.
- *
- * The platform resolver returns `void*` (GLX/EGL/WGL expose the address through
- * different ABIs), and ISO C forbids casting an object pointer to a function
- * pointer. Copy the address byte-for-byte into the caller's slot instead; the
- * destination is zeroed first so a missing entry stays NULL. This is a loader
- * ABI boundary, not a data-pointer use. */
-static inline void zcsr_gl_load_proc(void* dst, size_t dst_size, const char* name) {
-    void* raw;
-    if (!dst || dst_size == 0) return;
-    memset(dst, 0, dst_size);
-    raw = zcsr_gl_proc_address(name);
-    if (!raw) return;
-    memcpy(dst, &raw, dst_size < sizeof(raw) ? dst_size : sizeof(raw));
-}
+/* Platform proc resolution lives in glrender_gl.h next to the project GL
+ * header, so the calling convention comes from GLAPIENTRY, never hand-written. */
 
 /* Short diagnostic backend tag reported in the GPU info string (glx / egl-wayland /
  * wgl / cgl / egl-android / headless). Implemented by the active platform leaf. */

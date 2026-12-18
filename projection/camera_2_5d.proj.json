@@ -1,0 +1,21 @@
+{
+  "schema": "zcsr.projection.v1",
+  "id": "camera_2_5d",
+  "struct_type": "zcsr_camera_2_5d",
+  "title": "CAM_2_5D affine height-shear camera",
+  "world_args": ["wx", "wy", "wz"],
+  "uniforms": [
+    {"name": "center_x", "cpu_field": "center_x", "glsl": "u_cam.x"},
+    {"name": "center_y", "cpu_field": "center_y", "glsl": "u_cam.y"},
+    {"name": "px_per_unit", "cpu_field": "px_per_unit", "glsl": "u_ppu"},
+    {"name": "height_shear", "cpu_field": "height_shear", "glsl": "u_k"},
+    {"name": "view_w", "cpu_field": "view_w", "cpu_as": "float", "glsl": "u_view.x"},
+    {"name": "view_h", "cpu_field": "view_h", "cpu_as": "float", "glsl": "u_view.y"}
+  ],
+  "forward": [
+    ["u", "wx - center_x"],
+    ["v", "wy - center_y - height_shear * wz"],
+    ["sx", "view_w * 0.5 + px_per_unit * u"],
+    ["sy", "view_h * 0.5 + px_per_unit * v"]
+  ]
+}

@@ -1,5 +1,6 @@
 #include "zcsr/linear_space/env_2_5d.h"
 #include "zcsr/linear_space/detail_2d_common.h"
+#include "zcsr/generated/camera_2_5d_forward.h"
 
 #include <math.h>
 
@@ -66,6 +67,8 @@ static void env25_project(const zcsr_linear_env* env,
                           const zcsr_vec3* world,
                           zcsr_screen_point* out_screen) {
     const zcsr_env_2_5d_config* c;
+    zcsr_camera_2_5d cam;
+    float sx, sy;
     (void)env;
     if (out_screen == NULL) return;
     out_screen->x = 0.0f;
@@ -74,17 +77,22 @@ static void env25_project(const zcsr_linear_env* env,
     out_screen->sort_key = 0.0f;
     if (!env25_config_valid(config) || world == NULL) return;
     c = &config->u.two_5d;
-    zcsr_linear_project_height_shear(c->view_w,
-                                     c->view_h,
-                                     c->center_x,
-                                     c->center_y,
-                                     c->px_per_unit,
-                                     c->height_shear,
-                                     world,
-                                     out_screen);
+    cam.center_x = c->center_x;
+    cam.center_y = c->center_y;
+    cam.px_per_unit = c->px_per_unit;
+    cam.height_shear = c->height_shear;
+    cam.view_w = c->view_w;
+    cam.view_h = c->view_h;
+    /* Height-shear forward: the single CPU arithmetic source generated from
+     * projection/camera_2_5d.proj.json. */
+    zcsr_generated_camera_2_5d_forward(&cam, world->x, world->y, world->z,
+                                       &sx, &sy);
+    out_screen->x = sx;
+    out_screen->y = sy;
     out_screen->depth = world->z;
-    out_screen->sort_key = c->height_shear * (world->y - c->center_y) +
-                           world->z;
+    /* Painter q-key: the camera's own single implementation, not an env copy. */
+    out_screen->sort_key = zcsr_camera_2_5d_sort_key(&cam, world->x, world->y,
+                                                     world->z);
 }
 
 static float env25_shadow(const zcsr_linear_env* env,

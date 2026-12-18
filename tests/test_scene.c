@@ -32,7 +32,7 @@ int main(void) {
     zcsr_scene_entity ea, eb, ec;
 
     zcsr_scene_init(&scene);
-    zcsr_scene_camera_init(&scene.camera, 800, 600, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
+    zcsr_camera_3d_ortho_init(&scene.camera, 800, 600, 0.0f, 45.0f, 0.0f, 20.0f, 8.0f);
 
     ea = entity(-2.0f, 0.0f, 0, 0);
     eb = entity(0.0f, 0.0f, 1, 0);
@@ -65,7 +65,7 @@ int main(void) {
         assert(zcsr_scene_has_quad(&scene, c));
         assert(zcsr_scene_entity_quad(&scene, c, readback));
         assert(readback[0].x == 5.0f && readback[2].y == 1.0f);
-        assert(zcsr_scene_camera_project(&scene.camera, 5.5f, 0.5f, 0.0f, &sx, &sy, NULL));
+        assert(zcsr_camera_3d_ortho_project(&scene.camera, 5.5f, 0.5f, 0.0f, &sx, &sy, NULL));
         assert(zcsr_scene_pick(&scene, sx, sy) == c);
         assert(zcsr_scene_clear_quad(&scene, c));
         assert(!zcsr_scene_has_quad(&scene, c));
@@ -90,7 +90,7 @@ int main(void) {
         size_t dn;
 
         zcsr_scene_init(depth_scene);
-        zcsr_scene_camera_init(&depth_scene->camera, 800, 600, 0.0f, 45.0f,
+        zcsr_camera_3d_ortho_init(&depth_scene->camera, 800, 600, 0.0f, 45.0f,
                                0.0f, 20.0f, 8.0f);
         far_e = entity(0.0f, 0.0f, 0, 0);
         far_e.z = -6.0f;

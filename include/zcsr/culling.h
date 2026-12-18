@@ -12,6 +12,9 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Axis-aligned box in world/pixel coordinates. */
 typedef struct {
@@ -98,4 +101,7 @@ size_t zcsr_bitmap_count(const uint8_t* bits, size_t count);
 size_t zcsr_bitmap_to_indices(const uint8_t* bits, size_t count,
                               uint32_t* out, size_t out_capacity);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_CULLING_H */

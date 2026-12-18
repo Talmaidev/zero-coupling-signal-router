@@ -12,6 +12,9 @@
  */
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* One small image to pack. The packer reorders this array in place (sorts by height),
  * so it must be writable. */
@@ -61,4 +64,7 @@ void zcsr_atlas_blit(uint8_t* atlas_pixels, uint16_t atlas_w,
                      int x, int y,
                      const uint8_t* src, uint16_t src_w, uint16_t src_h);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_TEXTURE_ATLAS_H */

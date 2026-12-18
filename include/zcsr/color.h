@@ -1,5 +1,8 @@
 #ifndef ZCSR_COLOR_H
 #define ZCSR_COLOR_H
+#ifdef __cplusplus
+extern "C" {
+#endif
 /* Engine-ext — shared color-modulation type for path A (glrender), the offline
  * image-processing path, and the legacy Light2D tint. The legacy tint is a
  * single RGBA modulation per `mode`; the newer `zcsr_color_transform` adds
@@ -96,4 +99,7 @@ typedef struct {
     float rim_amount;      /* 0..2 */
 } zcsr_color_transform;
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_COLOR_H */

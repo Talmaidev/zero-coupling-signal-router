@@ -13,6 +13,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Opaque animated-image handle. Backed by the caller-provided scratch buffer
  * passed to zcsr_image_anim_open(); do not free the handle itself. */
@@ -56,4 +59,7 @@ int zcsr_image_anim_delay_ms(const zcsr_image_anim* anim, int index);
  * caller buffer itself is owned by the caller. */
 void zcsr_image_anim_close(zcsr_image_anim* anim);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_IMAGE_ANIMATION_H */

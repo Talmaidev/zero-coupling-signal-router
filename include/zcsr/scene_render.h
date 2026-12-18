@@ -16,6 +16,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* One projected scene quad. The four screen-space corners are already in
  * output pixels; the renderer does not rotate or expand an axis-aligned
@@ -50,4 +53,7 @@ size_t zcsr_scene_build_quad_instances(const zcsr_scene* scene,
 size_t zcsr_scene_draw_quads(zcsr_gl_renderer* renderer, const zcsr_scene* scene,
                              zcsr_scene_quad_instance* scratch, size_t capacity);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_SCENE_RENDER_H */

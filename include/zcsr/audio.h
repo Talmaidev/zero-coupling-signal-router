@@ -5,6 +5,9 @@
  * Implementer: modules/audio. Wires into the zcsr/signal.h router. */
 #include "signal.h"
 #include <stdbool.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Signal tags this module responds to (wire these into a router: PLAY/STOP -> slots below). */
 #define ZCSR_SIG_PLAY_SOUND "PLAY_SOUND"
@@ -28,4 +31,7 @@ bool        zcsr_audio_register_wav(zcsr_audio*, const char* id, const char* wav
 bool        zcsr_audio_slot_play(const char* payload); /* connect to "PLAY_SOUND" */
 bool        zcsr_audio_slot_stop(const char* payload); /* connect to "STOP_SOUND" */
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_AUDIO_H */

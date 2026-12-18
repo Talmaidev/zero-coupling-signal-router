@@ -9,6 +9,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct zcsr_font_atlas zcsr_font_atlas;
 
@@ -41,4 +44,7 @@ void zcsr_font_draw_text(zcsr_font_atlas*, const char* utf8,
                           float x, float y, float scale,
                           float r, float g, float b, float a);
 
+#ifdef __cplusplus
+}
+#endif
 #endif /* ZCSR_FONT_ATLAS_H */
