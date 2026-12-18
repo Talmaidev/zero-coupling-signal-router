@@ -167,6 +167,72 @@ static void test_env_identities(void)
                  "unknown") == 0, "unknown env name");
 }
 
+/* ---- section 1b: enum COUNT / table static binding ---------------------- */
+
+static void test_enum_count_binding(void)
+{
+    int i;
+    int j;
+    int n;
+
+    /* The terminal COUNT members are the single source for the table sizes. */
+    CHECK(ZCSR_LINEAR_ENV_COUNT == 4, "env enum terminal COUNT is 4");
+    CHECK(ZCSR_LINEAR_BACKEND_COUNT == 4, "backend enum terminal COUNT is 4");
+    CHECK(zcsr_linear_space_env_count() == (int)ZCSR_LINEAR_ENV_COUNT,
+          "env_count equals enum terminal COUNT");
+    CHECK(zcsr_linear_space_backend_count() == (int)ZCSR_LINEAR_BACKEND_COUNT,
+          "backend_count equals enum terminal COUNT");
+    CHECK(zcsr_linear_space_env_identity(ZCSR_LINEAR_ENV_COUNT) == NULL,
+          "COUNT is not a valid env id");
+    CHECK(zcsr_linear_space_backend_slot(ZCSR_LINEAR_BACKEND_COUNT) == NULL,
+          "COUNT is not a valid backend id");
+
+    n = zcsr_linear_space_env_count();
+    for (i = 0; i < n; ++i) {
+        zcsr_linear_env_id a;
+        const zcsr_linear_env_identity* identity;
+
+        CHECK(zcsr_linear_space_env_id_at(i, &a), "env_id_at covers enum");
+        CHECK((int)a == i, "env_id_at index equals enum value");
+        identity = zcsr_linear_space_env_identity(a);
+        CHECK(identity != NULL && identity->env_id == a,
+              "every env enum has an identity row");
+        for (j = i + 1; j < n; ++j) {
+            zcsr_linear_env_id b;
+            CHECK(zcsr_linear_space_env_id_at(j, &b),
+                  "pair env_id_at in range");
+            CHECK(a != b, "env enum values are unique");
+        }
+    }
+    {
+        zcsr_linear_env_id out_env;
+        zcsr_linear_backend out_backend;
+        CHECK(!zcsr_linear_space_env_id_at(n, &out_env),
+              "env_id_at rejects COUNT index");
+        CHECK(!zcsr_linear_space_backend_at(n, &out_backend),
+              "backend_at rejects COUNT index");
+    }
+
+    n = zcsr_linear_space_backend_count();
+    for (i = 0; i < n; ++i) {
+        zcsr_linear_backend a;
+        const zcsr_linear_backend_slot* slot;
+
+        CHECK(zcsr_linear_space_backend_at(i, &a),
+              "backend_at covers enum");
+        CHECK((int)a == i, "backend_at index equals enum value");
+        slot = zcsr_linear_space_backend_slot(a);
+        CHECK(slot != NULL && slot->backend == a,
+              "every backend enum has a slot row");
+        for (j = i + 1; j < n; ++j) {
+            zcsr_linear_backend b;
+            CHECK(zcsr_linear_space_backend_at(j, &b),
+                  "pair backend_at in range");
+            CHECK(a != b, "backend enum values are unique");
+        }
+    }
+}
+
 /* ---- section 2: backend slots and selection ------------------------------ */
 
 static void test_backend_slots(void)
@@ -458,6 +524,7 @@ static void test_light2d_mapping(void)
 int main(void)
 {
     test_env_identities();
+    test_enum_count_binding();
     test_backend_slots();
     test_env_mutex();
     test_light2d_mapping();

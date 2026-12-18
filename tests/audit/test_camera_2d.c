@@ -57,15 +57,31 @@ static void roundtrip(void) {
     }
 }
 
-/* World length -> pixel length scales by p. */
+/* World length -> pixel length scales by p; invalid, negative, non-finite or
+ * overflowing inputs fail closed to 0. */
 static void pixel_size(void) {
     zcsr_camera_2d c;
+    zcsr_camera_2d bad;
     CHECK_MSG(zcsr_camera_2d_init(&c, 800, 600, 100.0f, 200.0f, 2.0f),
               "size: init accepted");
     CHECK_MSG(near_f(zcsr_camera_2d_world_to_px_size(&c, 3.5f), 7.0f, 1e-3f),
               "size: 3.5 world units = 7 px");
     CHECK_MSG(near_f(zcsr_camera_2d_world_to_px_size(&c, 0.0f), 0.0f, 1e-3f),
               "size: zero world size = zero px");
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(&c, -1.0f) == 0.0f,
+              "size: negative world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(&c, NAN) == 0.0f,
+              "size: NaN world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(&c, INFINITY) == 0.0f,
+              "size: +Inf world size fails closed to 0");
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(&c, 3.0e38f) == 0.0f,
+              "size: overflowing scaled result fails closed to 0");
+    bad = c;
+    bad.px_per_unit = 0.0f;
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(&bad, 1.0f) == 0.0f,
+              "size: invalid camera returns 0");
+    CHECK_MSG(zcsr_camera_2d_world_to_px_size(NULL, 1.0f) == 0.0f,
+              "size: NULL camera returns 0");
 }
 
 /* Own View fields: centre, p, pixel half extents W/2, H/2. */

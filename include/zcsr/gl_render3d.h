@@ -74,7 +74,9 @@ bool zcsr_gl_3d_validate_model_matrix(const float m[16]);
  * is read or modified. */
 bool zcsr_gl_3d_validate_shadow_bias(float bias);
 
-/* Column-major matrix helpers. */
+/* Column-major matrix helpers (m[column * 4 + row], column-vector M·v).
+ * mat4_multiply computes out = a * b (so a model transform composes as
+ * P·V·M); out may alias a and/or b. */
 void zcsr_gl_3d_mat4_identity(float out[16]);
 void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16]);
 

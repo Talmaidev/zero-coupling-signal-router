@@ -425,17 +425,21 @@ void zcsr_gl_3d_mat4_identity(float out[16]) {
 }
 
 void zcsr_gl_3d_mat4_multiply(float out[16], const float a[16], const float b[16]) {
+    /* out = a * b (column-vector convention, column-major storage). The
+     * product is staged in a local so out may alias a and/or b. */
+    float t[16];
     int c;
     int row;
     for (c = 0; c < 4; ++c) {
         for (row = 0; row < 4; ++row) {
-            out[c * 4 + row] =
+            t[c * 4 + row] =
                 a[0 * 4 + row] * b[c * 4 + 0] +
                 a[1 * 4 + row] * b[c * 4 + 1] +
                 a[2 * 4 + row] * b[c * 4 + 2] +
                 a[3 * 4 + row] * b[c * 4 + 3];
         }
     }
+    for (c = 0; c < 16; ++c) out[c] = t[c];
 }
 
 /* --- 3D transform / shadow-bias validation (public API) ------------------ */
@@ -456,13 +460,13 @@ bool zcsr_gl_3d_validate_scale(float sx, float sy, float sz) {
 bool zcsr_gl_3d_validate_model_matrix(const float m[16]) {
     int i;
     float c[3][3];
+    float u[3][3];
     float len[3];
     float lo_len;
     float hi_len;
     float dot01;
     float dot02;
     float dot12;
-    float det;
     float det_r;
     if (m == NULL) return false;
     for (i = 0; i < 16; ++i) {
@@ -473,28 +477,35 @@ bool zcsr_gl_3d_validate_model_matrix(const float m[16]) {
     c[1][0] = m[4];  c[1][1] = m[5];  c[1][2] = m[6];
     c[2][0] = m[8];  c[2][1] = m[9];  c[2][2] = m[10];
     for (i = 0; i < 3; ++i) {
-        len[i] = sqrtf(c[i][0] * c[i][0] + c[i][1] * c[i][1] +
-                       c[i][2] * c[i][2]);
-        if (len[i] <= 1e-12f) return false;
+        float l2 = c[i][0] * c[i][0] + c[i][1] * c[i][1] +
+                   c[i][2] * c[i][2];
+        len[i] = sqrtf(l2);
+        if (!isfinite(len[i]) || len[i] <= 1e-12f) return false;
+        u[i][0] = c[i][0] / len[i];
+        u[i][1] = c[i][1] / len[i];
+        u[i][2] = c[i][2] / len[i];
     }
     lo_len = fminf(fminf(len[0], len[1]), len[2]);
     hi_len = fmaxf(fmaxf(len[0], len[1]), len[2]);
-    if ((hi_len - lo_len) / hi_len > ZCSR_GL_3D_VALIDATE_EPS) return false;
+    if (!((hi_len - lo_len) / hi_len <= ZCSR_GL_3D_VALIDATE_EPS)) return false;
 
-    dot01 = c[0][0] * c[1][0] + c[0][1] * c[1][1] + c[0][2] * c[1][2];
-    dot02 = c[0][0] * c[2][0] + c[0][1] * c[2][1] + c[0][2] * c[2][2];
-    dot12 = c[1][0] * c[2][0] + c[1][1] * c[2][1] + c[1][2] * c[2][2];
-    if (fabsf(dot01) / (len[0] * len[1]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
-    if (fabsf(dot02) / (len[0] * len[2]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
-    if (fabsf(dot12) / (len[1] * len[2]) > ZCSR_GL_3D_VALIDATE_EPS) return false;
+    /* Orthogonality on the normalized columns: scale-independent and free of
+     * overflow at extreme uniform scales. */
+    dot01 = u[0][0] * u[1][0] + u[0][1] * u[1][1] + u[0][2] * u[1][2];
+    dot02 = u[0][0] * u[2][0] + u[0][1] * u[2][1] + u[0][2] * u[2][2];
+    dot12 = u[1][0] * u[2][0] + u[1][1] * u[2][1] + u[1][2] * u[2][2];
+    if (!(fabsf(dot01) <= ZCSR_GL_3D_VALIDATE_EPS)) return false;
+    if (!(fabsf(dot02) <= ZCSR_GL_3D_VALIDATE_EPS)) return false;
+    if (!(fabsf(dot12) <= ZCSR_GL_3D_VALIDATE_EPS)) return false;
 
-    det = c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1])
-        - c[1][0] * (c[0][1] * c[2][2] - c[0][2] * c[2][1])
-        + c[2][0] * (c[0][1] * c[1][2] - c[0][2] * c[1][1]);
-    if (!(det > 0.0f)) return false;
-    /* Normalized R = c/|c| must be unit-length, orthogonal, det ≈ +1. */
-    det_r = det / (len[0] * len[1] * len[2]);
-    if (fabsf(det_r - 1.0f) > ZCSR_GL_3D_VALIDATE_EPS) return false;
+    /* Normalized R = c/|c| must be a proper rotation: det ≈ +1. Computed from
+     * the unit columns so s^3 cannot overflow/underflow the determinant, and
+     * the negated <= form rejects NaN fail-closed. */
+    det_r = u[0][0] * (u[1][1] * u[2][2] - u[1][2] * u[2][1])
+          - u[1][0] * (u[0][1] * u[2][2] - u[0][2] * u[2][1])
+          + u[2][0] * (u[0][1] * u[1][2] - u[0][2] * u[1][1]);
+    if (!(det_r > 0.0f)) return false;
+    if (!(fabsf(det_r - 1.0f) <= ZCSR_GL_3D_VALIDATE_EPS)) return false;
     return true;
 }
 

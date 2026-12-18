@@ -1057,8 +1057,11 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
     float ppu;
     if (!zcsr_l2d_camera_ppu(ctx, &ppu)) return false;
     int scale = ctx->options.light_scale_pct;
-    int buf_w = (ctx->width * scale) / 100;
-    int buf_h = (ctx->height * scale) / 100;
+    /* Widen before multiplying: width is an int up to INT_MAX and scale is
+     * 25/50/100, so the unscaled product can overflow int. The quotient is
+     * <= INT_MAX again because scale <= 100. */
+    int buf_w = (int)(((int64_t)ctx->width * (int64_t)scale) / 100);
+    int buf_h = (int)(((int64_t)ctx->height * (int64_t)scale) / 100);
     size_t i;
     bool ok = true;
 

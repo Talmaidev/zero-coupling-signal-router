@@ -117,6 +117,9 @@ bool zcsr_camera_2d_px_to_world(const zcsr_camera_2d* c,
 float zcsr_camera_2d_world_to_px_size(const zcsr_camera_2d* c,
                                       float world_size)
 {
+    float px;
     if (!zcsr_cam2d_valid(c)) return 0.0f;
-    return world_size * c->px_per_unit;
+    if (!isfinite(world_size) || world_size < 0.0f) return 0.0f;
+    px = world_size * c->px_per_unit;
+    return isfinite(px) ? px : 0.0f;
 }
