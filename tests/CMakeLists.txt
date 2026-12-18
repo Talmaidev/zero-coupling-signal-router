@@ -555,6 +555,16 @@ set_tests_properties(zcsr_camera_3d_persp_test PROPERTIES
     TIMEOUT 60
     LABELS "acceptance;camera;cpu")
 
+# CPU-only preset mesh generation: catalog defaults/keys, validate, counts,
+# bbox/normals/winding/UV invariants and capacity guards. No GL dependency.
+add_executable(zcsr_mesh_presets_test audit/test_mesh_presets.c)
+target_link_libraries(zcsr_mesh_presets_test PRIVATE zcsr_mesh_presets)
+target_include_directories(zcsr_mesh_presets_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME zcsr_mesh_presets_test COMMAND zcsr_mesh_presets_test)
+set_tests_properties(zcsr_mesh_presets_test PROPERTIES
+    TIMEOUT 60
+    LABELS "acceptance;mesh_presets;cpu")
+
 # External coordinator: one closed environment + one carrier slot; maps only
 # the 2D / 2.5D closed environments onto Light2D's minimal env input contract.
 add_executable(zcsr_linear_space_test audit/test_linear_space.c)
