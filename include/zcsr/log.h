@@ -6,9 +6,9 @@
 /*
  * ZCSR logging contract, revision 1.
  *
- * Internal-only status: revision 1 is not part of the v1.0.0 release pin and
- * must not be tagged or released. This tree remains an internal test tree;
- * do not create a tag or re-cut zcsr-release for this header.
+ * Internal-only status: revision 1 is not part of the 1.0.0 product version pin
+ * and must not be tagged or released. This tree remains an internal test tree;
+ * do not create a tag for this header; release snapshots track `main` only.
  *
  * This header is the only supported logging surface.  It deliberately does
  * not expose mutexes, atomics, queues or platform handles: those are an
