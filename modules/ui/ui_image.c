@@ -4,9 +4,9 @@
  * 于是 Image 永远画不出图。现在真的写进节点状态，由 draw list 生成 ZCSR_DRAW_IMAGE，
  * 再由 GL 后端按 resource_key 查宿主纹理表。
  *
- * 边界：fit_mode 只记录意图。contain/cover 需要纹理像素尺寸，而 ZCSR_DrawCommand
- * 当前不带尺寸（宿主资源表也没给），所以 draw 端仍按 stretch 铺满 rect。
- * 等资源表补上 w/h 后再在 draw 端实现 contain/cover，不在这里假装做过。
+ * fit_mode 记录在节点上，随 ZCSR_DrawCommand.image_fit 送到 v2 渲染端。contain/cover
+ * 的宽高比依据来自宿主资源绑定的源像素尺寸（zcsr_ui_gl_resource.source_w/h）；
+ * 宿主没给尺寸（0）时渲染端退回 stretch，不会猜一个宽高比。
  */
 #include "ui_internal.h"
 

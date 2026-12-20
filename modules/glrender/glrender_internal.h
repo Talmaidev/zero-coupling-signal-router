@@ -501,9 +501,6 @@ void*    inst_persist_map;        /* persistent coherent ring mapping */
     int l2d_light_loc_position;  /* u_Position sampler (unit 5, world 3D) */
     int l2d_light_loc_px_per_unit; /* camera zoom: px per world unit */
     int l2d_light_loc_parallel;  /* u_parallel: 1 = parallel light */
-    int l2d_light_loc_spot;      /* u_spot: 1 = spot light */
-    int l2d_light_loc_inner;     /* u_inner: spot inner cone angle */
-    int l2d_light_loc_outer;     /* u_outer: spot outer cone angle */
     int l2d_light_loc_dir3;      /* u_dir3: parallel unit travel direction */
     float l2d_px_per_unit;       /* active zoom for world->px quad sizing */
     int l2d_view_w, l2d_view_h;  /* view size for parallel fullscreen quads */

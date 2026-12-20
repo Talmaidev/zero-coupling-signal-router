@@ -245,6 +245,7 @@ typedef struct zcsr_gl_3d_draw_item {
     zcsr_gl_3d_mesh mesh;
     float depth;
     float opacity;
+    uint32_t order; /* submission index; tie-breaker so qsort order is deterministic */
 } zcsr_gl_3d_draw_item;
 
 static int zcsr_gl_3d_depth_ascending(const void* a, const void* b) {
@@ -252,11 +253,13 @@ static int zcsr_gl_3d_depth_ascending(const void* a, const void* b) {
     const zcsr_gl_3d_draw_item* ib = (const zcsr_gl_3d_draw_item*)b;
     if (ia->depth < ib->depth) return -1;
     if (ia->depth > ib->depth) return 1;
+    if (ia->order < ib->order) return -1;
+    if (ia->order > ib->order) return 1;
     return 0;
 }
 
 size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
-                             const zcsr_gl_3d_scene* scene,
+                             zcsr_gl_3d_scene* scene,
                              const zcsr_linear_space_3d_binding* binding) {
     float view_projection[16];
     float eye[3];
@@ -305,10 +308,15 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
                 item->inst = inst;
                 item->mesh = mesh;
                 item->opacity = inst->opacity;
+                item->order = i;
                 item->depth = binding->view.m[2] * inst->model[12] +
                               binding->view.m[6] * inst->model[13] +
                               binding->view.m[10] * inst->model[14] +
                               binding->view.m[14];
+            } else {
+                /* Explicit overflow signal: the dropped count is queryable
+                 * after the draw call instead of a silent bucket full-drop. */
+                ++scene->transparent_dropped;
             }
             continue;
         }
@@ -336,6 +344,11 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
         zcsr_gl_state_cache_invalidate(renderer);
     }
     return drawn;
+}
+
+size_t zcsr_gl_3d_scene_transparent_dropped(const zcsr_gl_3d_scene* scene) {
+    if (scene == NULL) return 0u;
+    return scene->transparent_dropped;
 }
 
 size_t zcsr_gl_3d_draw_scene_shadow(zcsr_gl_renderer* renderer,

@@ -107,15 +107,14 @@ static void env3p_light(const zcsr_linear_env* env,
     float spot;
     float cos_angle;
     float dir_len;
-    (void)env;
     if (out_linear == NULL) return;
     out_linear->r = 0.0f;
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_ENV_LIGHT_POINT && query->kind != ZCSR_ENV_LIGHT_SPOT) {
-        return;
-    }
+    /* Fail closed: perspective supports point and spot lights; a disallowed
+     * kind leaves the output at zero after a pre-check via zcsr_env_allows_light. */
+    if (!zcsr_env_allows_light(env, query->kind)) return;
     dx = query->position.x - surface->x;
     dy = query->position.y - surface->y;
     dz = query->position.z - surface->z;
@@ -152,6 +151,8 @@ static void env3p_light(const zcsr_linear_env* env,
 
 static const zcsr_linear_env g_env_3d_perspective = {
     "zcsr.linear.env.3d_perspective",
+    ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_POINT) |
+        ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_SPOT),
     env3p_config_valid,
     env3p_project,
     env3p_shadow,

@@ -85,8 +85,6 @@ bool zcsr_light2d_sun_to_light(const zcsr_light2d_sun* sun, zcsr_light* out) {
     out->dir_x = sun->dir_x / len;
     out->dir_y = sun->dir_y / len;
     out->dir_z = sun->dir_z / len;
-    out->inner_angle = 0.0f;
-    out->outer_angle = 0.0f;
     out->type = ZCSR_LIGHT_PARALLEL;
     out->r = sun->r;
     out->g = sun->g;

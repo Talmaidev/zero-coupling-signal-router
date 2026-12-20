@@ -68,7 +68,11 @@ unsigned zcsr_input_ext_text_input_capabilities(void);
  * False on Android/Wayland/macOS/X11/Win32 today; callers must not assume it. */
 bool zcsr_input_ext_soft_keyboard_available(void);
 
-/* ---- Gamepad (up to 2, Xbox layout) ---- */
+/* ---- Gamepad (up to ZCSR_PAD_MAX, Xbox layout) ----
+ * Boundary: the engine tracks only the first ZCSR_PAD_MAX controller slots;
+ * backend controller slots beyond this number are not mirrored into pad state.
+ * ZCSR_PAD_MAX is the engine slot capacity, not the maximum number of controllers
+ * the underlying OS/XInput/evdev/GameController framework may expose. */
 enum { ZCSR_PAD_MAX = 2 };
 typedef enum {
     ZCSR_PAD_A, ZCSR_PAD_B, ZCSR_PAD_X, ZCSR_PAD_Y,

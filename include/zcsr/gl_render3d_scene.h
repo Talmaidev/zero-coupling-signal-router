@@ -10,6 +10,13 @@
  *
  * The caller owns the scene storage. A scene is valid for one render thread;
  * mesh handles remain owned by the caller and are not destroyed with it.
+ *
+ * Transparent pass boundary (heuristic, not OIT): the sort key is the model
+ * translation projected into view space; it does not include the rotated or
+ * scaled mesh AABB center, so overlapping or rotated blends may still order
+ * incorrectly. Instances with an equal depth key fall back to submission
+ * order. There is no order-independent transparency, no per-pixel depth sort,
+ * and no screen-size LOD in Tier 0.
  */
 #include "gl_render3d.h"
 
@@ -45,6 +52,11 @@ typedef struct zcsr_gl_3d_scene_instance {
 typedef struct zcsr_gl_3d_scene {
     zcsr_gl_3d_scene_instance instances[ZCSR_GL_3D_MAX_SCENE_INSTANCES];
     uint32_t count;
+    /* Number of transparent instances that could not be routed to the sorted
+     * bucket because the fixed capacity was reached. Always 0 in the current
+     * fixed-capacity layout (bucket size == instance capacity); the counter is
+     * the explicit failure signal if a future layout widens the gap. */
+    uint32_t transparent_dropped;
 } zcsr_gl_3d_scene;
 
 /* Clear the list. Does not touch meshes. */
@@ -71,9 +83,10 @@ int zcsr_gl_3d_scene_add_lod(zcsr_gl_3d_scene* scene, zcsr_gl_3d_mesh mesh,
 
 /* Draw visible instances into the active main pass. The binding supplies the
  * view-projection used for culling and the camera position for LOD selection.
- * Returns the number of instances sent. */
+ * The scene is mutated to record the transparent-bucket overflow counter;
+ * returns the number of instances sent. */
 size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
-                             const zcsr_gl_3d_scene* scene,
+                             zcsr_gl_3d_scene* scene,
                              const zcsr_linear_space_3d_binding* binding);
 
 /* Draw cast_shadow instances into the active shadow pass, culled against the
@@ -82,6 +95,11 @@ size_t zcsr_gl_3d_draw_scene(zcsr_gl_renderer* renderer,
 size_t zcsr_gl_3d_draw_scene_shadow(zcsr_gl_renderer* renderer,
                                     const zcsr_gl_3d_scene* scene,
                                     const zcsr_linear_space_3d_binding* binding);
+
+/* Number of transparent instances dropped because the sorted bucket reached
+ * its fixed capacity (0 in the current layout). Read this after a draw call to
+ * detect an overflow instead of relying on a silent drop. */
+size_t zcsr_gl_3d_scene_transparent_dropped(const zcsr_gl_3d_scene* scene);
 
 /* Clip-space AABB test shared by the two scene passes. The matrix is the
  * column-major projection * view product. Inverted or non-finite boxes return

@@ -2,6 +2,27 @@
 #include "ui_internal.h"
 #include "zcsr/diagnostics.h"
 
+ZCSR_Result ui_node_write_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uint32_t n)
+{
+    ZCSR_UI_Node* nd = ui_find_node(ui, id);
+    if (!nd) {
+        ZCSR_LOG_ERROR("ui_node", "set_text: node not found: %u", id);
+        return ZCSR_ERR_NOT_FOUND;
+    }
+    if (!t && n > 0u) {
+        ZCSR_LOG_ERROR("ui_node", "set_text: NULL text with non-zero length");
+        return ZCSR_ERR_INVALID_ARGUMENT;
+    }
+    if (n >= nd->text_cap) {
+        ZCSR_LOG_ERROR("ui_node", "set_text: text too long: %u >= %u", n, nd->text_cap);
+        return ZCSR_ERR_BUFFER_TOO_SMALL;
+    }
+
+    if (n > 0u && t) memcpy(nd->text_buf, t, n);
+    nd->text_buf[n] = '\0';
+    return ZCSR_OK;
+}
+
 ZCSR_Result zcsr_button_set_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uint32_t n)
 {
     ZCSR_UI_Node* nd = ui_find_node(ui, id);
@@ -13,18 +34,7 @@ ZCSR_Result zcsr_button_set_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uin
         ZCSR_LOG_ERROR("ui_button", "set_text: node %u is not a button", id);
         return ZCSR_ERR_TYPE_MISMATCH;
     }
-    if (!t && n > 0) {
-        ZCSR_LOG_ERROR("ui_button", "set_text: NULL text with non-zero length");
-        return ZCSR_ERR_INVALID_ARGUMENT;
-    }
-    if (n >= nd->text_cap) {
-        ZCSR_LOG_ERROR("ui_button", "set_text: text too long: %u >= %u", n, nd->text_cap);
-        return ZCSR_ERR_BUFFER_TOO_SMALL;
-    }
-
-    if (n > 0 && t) memcpy(nd->text_buf, t, n);
-    nd->text_buf[n] = '\0';
-    return ZCSR_OK;
+    return ui_node_write_text(ui, id, t, n);
 }
 
 /* 注：原 zcsr_button_set_colors(normal/hover/pressed/disabled) 已废弃并删除。

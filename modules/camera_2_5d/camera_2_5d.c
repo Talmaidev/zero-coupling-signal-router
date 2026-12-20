@@ -63,37 +63,57 @@ bool zcsr_camera_2_5d_move_to(zcsr_camera_2_5d* c, float wx, float wy)
     return true;
 }
 
-bool zcsr_camera_2_5d_set_pitch_deg(zcsr_camera_2_5d* c, float pitch_deg)
+/* Single-source pitch -> shear conversion. The math domain is theta in
+ * (0°, 90°]; a finite pitch outside it, a non-finite pitch, or a non-finite /
+ * negative k is rejected. No other module may re-derive cot(theta).
+ *
+ * out_shear receives k = cot(theta); out_ground_sin receives sin(theta), the
+ * ground foreshortening factor an adapter multiplies its orthographic scale by.
+ * 90° is pure top-down: k = 0, sin = 1.
+ */
+static bool pitch_to_shear(float pitch_deg, float* out_shear,
+                           float* out_ground_sin)
 {
-    float clamped, rad, k;
-    if (c == NULL) return false;
-    /* Non-finite pitch is rejected without touching the stored state. */
-    if (!isfinite(pitch_deg)) return false;
-
-    clamped = pitch_deg;
-    if (clamped < 20.0f) clamped = 20.0f;
-    if (clamped > 90.0f) clamped = 90.0f;
-
-    /* 90° is pure top-down: k = cot(90°) = 0. */
-    if (clamped >= 90.0f) {
-        c->height_shear = 0.0f;
+    float rad, sin_v, cos_v, k;
+    if (out_shear == NULL) return false;
+    if (!isfinite(pitch_deg) || pitch_deg <= 0.0f || pitch_deg > 90.0f) {
+        return false;
+    }
+    if (pitch_deg >= 90.0f) {
+        *out_shear = 0.0f;
+        if (out_ground_sin != NULL) *out_ground_sin = 1.0f;
         return true;
     }
-
-    rad = clamped * ZCSR_2_5D_PI / 180.0f;
-    {
-        float cos_v = cosf(rad);
-        float sin_v = sinf(rad);
-        /* Near 90° the cosine can round to a tiny negative through triangle
-         * rounding; that residue is not a real negative shear. Flatten only a
-         * sub-ULP-sized negative back to 0 so k stays non-negative and
-         * approaches 0 monotonically toward top-down. Genuine pitches in
-         * [20°, 90°) keep cos well above this threshold. */
-        if (cos_v < 0.0f && cos_v > -1.0e-6f) cos_v = 0.0f;
-        k = cos_v / sin_v;
-    }
+    rad = pitch_deg * ZCSR_2_5D_PI / 180.0f;
+    sin_v = sinf(rad);
+    cos_v = cosf(rad);
+    /* Near 90° the cosine can round to a tiny negative through triangle
+     * rounding; that residue is not a real negative shear. Flatten only a
+     * sub-ULP-sized negative back to 0 so k stays non-negative and approaches
+     * 0 monotonically toward top-down. */
+    if (cos_v < 0.0f && cos_v > -1.0e-6f) cos_v = 0.0f;
+    k = cos_v / sin_v;
     if (!isfinite(k) || k < 0.0f) return false;
-    c->height_shear = k;
+    *out_shear = k;
+    if (out_ground_sin != NULL) *out_ground_sin = sin_v;
+    return true;
+}
+
+bool zcsr_camera_2_5d_pitch_to_shear(float pitch_deg,
+                                     float* out_shear,
+                                     float* out_ground_sin)
+{
+    return pitch_to_shear(pitch_deg, out_shear, out_ground_sin);
+}
+
+bool zcsr_camera_2_5d_set_pitch_deg(zcsr_camera_2_5d* c, float pitch_deg)
+{
+    float shear;
+    if (c == NULL) return false;
+    /* Non-finite or out-of-domain pitch is rejected without touching the
+     * stored state; there is no convenience clamp. */
+    if (!pitch_to_shear(pitch_deg, &shear, NULL)) return false;
+    c->height_shear = shear;
     return true;
 }
 

@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
                                                  (zcsr_rect){ 0, 0, 1920, 1080 });
     if (!surface) {
         printf("SKIP: no window surface (headless / no DISPLAY)\n");
-        return 0;
+        return 77;
     }
 
     if (!zcsr_render_backend_available(ZCSR_RENDER_BACKEND_GPU)
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     if (!renderer) {
         printf("SKIP: GL renderer unavailable on this surface/backend\n");
         zcsr_surface_destroy(surface);
-        return 0;
+        return 77;
     }
     zcsr_gl_set_vsync(renderer, false);
 

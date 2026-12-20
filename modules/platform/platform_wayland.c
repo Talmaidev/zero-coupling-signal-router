@@ -352,6 +352,8 @@ int zcsr_surface_height(const zcsr_surface* s) { return s ? s->height : 0; }
 /* Display + window state                                             */
 /* ================================================================== */
 
+/* T0 platform boundary: Wayland reports a single head. Multi-head enumeration
+ * is not implemented yet; see the zcsr_display_count contract in zcsr/platform.h. */
 int zcsr_display_count(void) { return 1; }
 
 bool zcsr_display_get(int index, zcsr_display_info* out) {

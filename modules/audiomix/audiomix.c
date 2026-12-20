@@ -632,14 +632,15 @@ static void zcsr_mix_render_period(zcsr_mixer* m) {
             /* ---- streaming PCM channels ---- */
             if (states[c] != ZCSR_MIX_CH_ACTIVE) continue;
             if (atomic_load_explicit(&ch->is_stream, memory_order_acquire)) {
-                unsigned int w, r, avail, idx;
+                uint64_t w, r;
+                unsigned int avail, idx;
                 int vol;
                 if (atomic_load_explicit(&ch->stream_paused, memory_order_acquire)) continue;
                 w = atomic_load_explicit(&ch->stream_write, memory_order_acquire);
                 r = atomic_load_explicit(&ch->stream_read, memory_order_relaxed);
-                avail = w - r;
+                avail = (unsigned int)(w - r);
                 if (avail == 0) continue;  /* underrun: silence */
-                idx = (r % ZCSR_MIX_STREAM_FRAMES) * 2u;
+                idx = (unsigned int)(r % ZCSR_MIX_STREAM_FRAMES) * 2u;
                 vol = (int)atomic_load_explicit(&ch->stream_volume_q8, memory_order_acquire);
                 {
                     int bus_q8 = atomic_load_explicit(&m->bus_gain_q8[ZCSR_MIX_BUS_MUSIC], memory_order_relaxed);
@@ -1022,7 +1023,8 @@ int zcsr_mix_attach_stream(zcsr_mixer* m) {
 size_t zcsr_mix_feed_stream(zcsr_mixer* m, int channel,
                              const int16_t* pcm, size_t frames) {
     zcsr_mix_channel* ch;
-    unsigned int w, r, space, n, i;
+    uint64_t w, r;
+    unsigned int space, n, i;
     if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS || !pcm) return 0;
     ch = &m->channels[channel];
     if (!atomic_load_explicit(&ch->is_stream, memory_order_acquire)) return 0;
@@ -1035,10 +1037,10 @@ size_t zcsr_mix_feed_stream(zcsr_mixer* m, int channel,
     if (atomic_load_explicit(&ch->state, memory_order_acquire) != ZCSR_MIX_CH_ACTIVE) return 0;
     w = atomic_load_explicit(&ch->stream_write, memory_order_relaxed);
     r = atomic_load_explicit(&ch->stream_read, memory_order_acquire);
-    space = ZCSR_MIX_STREAM_FRAMES - (w - r);
+    space = (unsigned int)(ZCSR_MIX_STREAM_FRAMES - (w - r));
     n = (unsigned int)(frames < space ? frames : space);
     for (i = 0; i < n; ++i) {
-        unsigned idx = ((w + i) % ZCSR_MIX_STREAM_FRAMES) * 2u;
+        unsigned idx = (unsigned int)((w + i) % ZCSR_MIX_STREAM_FRAMES) * 2u;
         ch->pcm_ring[idx + 0] = pcm[i * 2 + 0];
         ch->pcm_ring[idx + 1] = pcm[i * 2 + 1];
     }
@@ -1078,7 +1080,7 @@ uint64_t zcsr_mix_stream_consumed_frames(const zcsr_mixer* m, int channel) {
 
 bool zcsr_mix_stream_flush(zcsr_mixer* m, int channel) {
     zcsr_mix_channel* ch;
-    unsigned int w;
+    uint64_t w;
     if (!m || channel < 0 || channel >= ZCSR_MIX_CHANNELS) return false;
     ch = &m->channels[channel];
     if (!atomic_load_explicit(&ch->is_stream, memory_order_acquire)) return false;

@@ -44,6 +44,24 @@ static void test_decode(void) {
     }
 }
 
+/* Capability snapshot: unconditional stb routes and the derived animation flag.
+ * WEBP is intentionally not asserted here: it follows ZCSR_HAVE_LIBWEBP and is
+ * covered by test_image_webp / test_image_hdr under the libwebp gate. */
+static void test_caps(void) {
+    const zcsr_image_caps_info* caps = zcsr_image_caps();
+    CK("caps non-null", caps != 0);
+    if (!caps) return;
+    CK("png decode cap", caps->decode[ZCSR_IMAGE_FMT_PNG]);
+    CK("jpeg decode cap", caps->decode[ZCSR_IMAGE_FMT_JPEG]);
+    CK("bmp decode cap", caps->decode[ZCSR_IMAGE_FMT_BMP]);
+    CK("gif decode cap", caps->decode[ZCSR_IMAGE_FMT_GIF]);
+    /* Animated is derived from the compiled multi-frame backends; the GIF89a
+     * loader is unconditional, so the contract flag stays true on this build. */
+    CK("animated derived from compiled backends", caps->animated);
+    CK("unknown format has no decode cap",
+       !caps->decode[ZCSR_IMAGE_FMT_UNKNOWN]);
+}
+
 static void test_processing(void) {
     unsigned char src_pixels[16] = {
         0, 255, 0, 255,     10, 250, 10, 200,
@@ -143,6 +161,7 @@ static void test_chroma_monotonic(void) {
 int main(void) {
     test_guards();
     test_decode();
+    test_caps();
     test_processing();
     test_variant_modes();
     test_bounds();

@@ -94,11 +94,13 @@ bool zcsr_camera_3d_persp_look_at(zcsr_camera_3d_persp* c,
 /* Build the View for the current pose. Returns false when fov_y is not in
  * (0, 180), the derived focal scale q = 1 / tan(fov_y / 2) is non-finite or
  * non-positive, near_z <= 0, far_z <= near_z, the viewport is zero/negative,
- * any stored value is non-finite, or the produced basis is non-finite /
- * non-unit-orthogonal / its basis cross product collapses toward zero. The
- * closed-form Euler vertical pose (pitch = +/-90, F parallel to +/-Y)
- * stays legal: the retained-yaw R/U remain unit orthonormal and finite. On
- * failure out_view is left untouched. */
+ * any stored value is non-finite, or the produced basis is degenerate
+ * (non-finite, length² outside ±2e-3 of 1, pairwise dot > 1e-3, or the basis
+ * cross product collapses toward zero). The basis check is a degeneracy
+ * backstop, not a complete unit-orthonormal validation. The closed-form Euler
+ * vertical pose (pitch = +/-90, F parallel to +/-Y) stays legal: the
+ * retained-yaw R/U remain unit orthonormal and finite. On failure out_view is
+ * left untouched. */
 bool zcsr_camera_3d_persp_view_make(const zcsr_camera_3d_persp* c,
                                     zcsr_camera_3d_persp_view* out_view);
 

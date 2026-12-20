@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include "zcsr/camera_2d.h"
 #include "zcsr/camera_2_5d.h"
-#include "transform.h"
+#include "zcsr/transform.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

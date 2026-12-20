@@ -3,8 +3,8 @@
  * Self-contained C17 translation unit: links only the real public target
  * zcsr_camera_2_5d (no 2D header, no shared formula). Covers the §5.2
  * documented numeric anchor, known-height inverse, ground inverse, fixed-height
- * forward/inverse roundtrip, pitch clamp / non-finite rejection, the k = 0
- * type boundary, View fields, and the fail-closed rejection rules (p <= 0,
+ * forward/inverse roundtrip, pitch out-of-domain rejection / k stability, the
+ * k = 0 type boundary, View fields, and the fail-closed rejection rules (p <= 0,
  * viewport <= 0, NaN/Inf inputs, k < 0 or non-finite).
  *
  * Exit 0: all checks passed. Non-zero: a check failed; the message names the
@@ -120,23 +120,24 @@ static void pitch_conversion(void) {
               "pitch: read back 20");
 }
 
-/* Finite pitch is clamped to [20°, 90°]; non-finite input leaves state. */
-static void pitch_clamp_and_reject(void) {
+/* Pitch domain (0°, 90°]: out-of-domain finite pitch and non-finite input are
+ * rejected without touching the stored state; there is no convenience clamp. */
+static void pitch_reject_out_of_domain(void) {
     zcsr_camera_2_5d c, snap;
     CHECK_MSG(zcsr_camera_2_5d_init(&c, 800, 600, 100.0f, 200.0f, 2.0f, 0.5f),
               "pitch: init accepted");
     snap = c;
 
-    /* Above 90 clamps to 90 -> k = 0. */
-    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 100.0f), "pitch: 100 clamped");
-    CHECK_MSG(near_f(c.height_shear, 0.0f, 1e-6f), "pitch: 100 -> k = 0");
+    /* Above 90 rejected: previous k (0.5) preserved, not clamped to 90. */
+    CHECK_MSG(!zcsr_camera_2_5d_set_pitch_deg(&c, 100.0f), "pitch: 100 rejected");
+    CHECK_MSG(near_f(c.height_shear, 0.5f, 1e-6f), "pitch: 100 keeps k = 0.5");
 
-    /* Below 20 clamps to 20 -> k = cot20. */
-    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, -5.0f), "pitch: -5 clamped");
-    CHECK_MSG(near_f(c.height_shear, 2.74748f, 1e-3f), "pitch: -5 -> k ≈ 2.747");
+    /* Below/equal 0 rejected: previous k preserved, not clamped to 20. */
+    CHECK_MSG(!zcsr_camera_2_5d_set_pitch_deg(&c, -5.0f), "pitch: -5 rejected");
+    CHECK_MSG(near_f(c.height_shear, 0.5f, 1e-6f), "pitch: -5 keeps k = 0.5");
+    CHECK_MSG(!zcsr_camera_2_5d_set_pitch_deg(&c, 0.0f), "pitch: 0 rejected");
 
-    /* Non-finite rejected: keep this clamped state, untouched. */
-    snap = c;
+    /* Non-finite rejected: keep the previous state, untouched. */
     CHECK_MSG(!zcsr_camera_2_5d_set_pitch_deg(&c, NAN), "pitch: NaN rejected");
     CHECK_MSG(c.height_shear == snap.height_shear &&
               c.center_x == snap.center_x && c.center_y == snap.center_y &&
@@ -145,6 +146,41 @@ static void pitch_clamp_and_reject(void) {
               "pitch: NaN keeps previous state");
     CHECK_MSG(!zcsr_camera_2_5d_set_pitch_deg(&c, INFINITY), "pitch: Inf rejected");
     CHECK_MSG(c.height_shear == snap.height_shear, "pitch: Inf keeps previous k");
+}
+
+/* k stability across the accepted domain: cot decreases monotonically toward 0
+ * as pitch grows to 90°; 20° (lower end of the old convenience range) is still
+ * accepted, and the near-90 residue flattens to k = 0 without a negative k. */
+static void pitch_k_stability(void) {
+    zcsr_camera_2_5d c;
+    float k20, k45, k63, k89, k90;
+    CHECK_MSG(zcsr_camera_2_5d_init(&c, 800, 600, 100.0f, 200.0f, 2.0f, 0.5f),
+              "pitch: init accepted");
+
+    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 20.0f), "pitch: 20 accepted");
+    k20 = c.height_shear;
+    CHECK_MSG(near_f(k20, 2.74748f, 1e-3f), "pitch: 20 -> k ≈ 2.747");
+    CHECK_MSG(k20 >= 0.0f, "pitch: 20 k non-negative");
+
+    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 45.0f), "pitch: 45 accepted");
+    k45 = c.height_shear;
+    CHECK_MSG(near_f(k45, 1.0f, 1e-3f), "pitch: 45 -> k = 1");
+
+    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 63.4f), "pitch: 63.4 accepted");
+    k63 = c.height_shear;
+    CHECK_MSG(near_f(k63, 0.5f, 1e-2f), "pitch: 63.4 -> k ≈ 0.5");
+
+    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 89.9f), "pitch: 89.9 accepted");
+    k89 = c.height_shear;
+    CHECK_MSG(k89 >= 0.0f, "pitch: 89.9 k non-negative");
+
+    CHECK_MSG(zcsr_camera_2_5d_set_pitch_deg(&c, 90.0f), "pitch: 90 accepted");
+    k90 = c.height_shear;
+    CHECK_MSG(near_f(k90, 0.0f, 1e-6f), "pitch: 90 -> k = 0");
+
+    /* cot decreases: 20 > 45 > 63.4 > 89.9 > 90 = 0. */
+    CHECK_MSG(k20 > k45 && k45 > k63 && k63 > k89 && k89 >= k90,
+              "pitch: k monotonically decreases toward 0");
 }
 
 /* k = 0 still belongs to the 2.5D type boundary: a ground point maps and
@@ -321,7 +357,8 @@ int main(void) {
     inverse_ground();
     roundtrip_at_z();
     pitch_conversion();
-    pitch_clamp_and_reject();
+    pitch_reject_out_of_domain();
+    pitch_k_stability();
     k_zero_boundary();
     pixel_size();
     view_fields();

@@ -172,6 +172,8 @@ static zcsr_video_error ff_open(const char* path, void** out_state,
         goto fail;
     }
 
+    /* T0 scope: only the selected video stream is decoded. An embedded audio
+     * track is not demuxed or played back (future scope); see include/zcsr/video.h. */
     stream_idx = av_find_best_stream(s->fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
     if (stream_idx < 0) {
         ret = stream_idx;
@@ -358,7 +360,8 @@ static zcsr_video_error ff_seek_frame(void* state, uint64_t frame_index) {
     }
 
     /* Seek back to the start, flush, then discard leading frames so the next
-     * decoded frame is exactly the requested index. */
+     * decoded frame is exactly the requested index. O(n) in frame index: no
+     * seek index buffer is retained (T0 scope; see include/zcsr/video.h). */
     ret = av_seek_frame(s->fmt, s->stream_idx, 0, AVSEEK_FLAG_BACKWARD);
     if (ret < 0) {
         return ZCSR_VIDEO_ERR_DECODE;

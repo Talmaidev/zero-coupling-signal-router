@@ -101,7 +101,7 @@ struct zcsr_music {
     _Atomic bool paused;
     _Atomic bool loop;
     _Atomic int state;
-    _Atomic unsigned int session_base_frames;
+    _Atomic uint64_t session_base_frames;
     uint64_t frames_sent;
     zcsr_thread thread_handle;
     bool started;
@@ -1233,7 +1233,7 @@ static bool music_apply_seek(zcsr_music* m) {
     m->out_pending_offset = 0;
     m->frames_sent = 0;
     consumed = zcsr_mix_stream_consumed_frames(m->mixer, m->stream_channel);
-    atomic_store(&m->session_base_frames, (unsigned int)consumed);
+    atomic_store(&m->session_base_frames, consumed);
     atomic_store(&m->position_base_frames, consumed);
     atomic_store(&m->position_base_ms, target);
     return true;
@@ -1282,7 +1282,7 @@ static void music_thread_main(zcsr_music* m) {
                 }
                 /* natural end: drain mixer */
                 while (!atomic_load(&m->stop_requested)) {
-                    uint64_t base = (uint64_t)atomic_load(&m->session_base_frames);
+                    uint64_t base = atomic_load(&m->session_base_frames);
                     uint64_t now = zcsr_mix_stream_consumed_frames(m->mixer, m->stream_channel);
                     if (now - base >= m->frames_sent) break;
                     sleep_ms(1);
@@ -1338,7 +1338,7 @@ bool zcsr_music_play(zcsr_music* m) {
     atomic_store(&m->stop_requested, false);
     atomic_store(&m->paused, false);
     start_frames = zcsr_mix_stream_consumed_frames(m->mixer, m->stream_channel);
-    atomic_store(&m->session_base_frames, (unsigned int)start_frames);
+    atomic_store(&m->session_base_frames, start_frames);
     atomic_store(&m->position_base_frames, start_frames);
     music_set_error(m, ZCSR_MUSIC_ERR_NONE);
     /* set PLAYING before creating thread */

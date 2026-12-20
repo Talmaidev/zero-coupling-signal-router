@@ -15,15 +15,15 @@
  * Axis adapter: zcsr_scene is x/z ground + y height; Light2D is x/y ground +
  * z elevation. Therefore scene (x,y,z) -> Light2D (x, z, y).
  *
- * Camera adapter is a restricted approximate adapter for the supported slice
- * only (yaw = 0, roll = 0, pitch in (0, 90]). The 2.5D shear camera has one
- * isotropic ppu, so the pitched ortho camera's depth foreshortening is
- * approximated: the horizontal scale agrees exactly, but depth/height
- * separation (1/sin theta) is folded into the single shear k = cot theta and
- * is not reproduced exactly. The 20° figure in zcsr_camera_2_5d_set_pitch_deg
- * is only that API's convenience clamp, not this bridge's math domain; the
- * bridge still accepts 0 < pitch < 20° by mathematical cot. At 90° the shear
- * is k = 0, matching zcsr_camera_2_5d_set_pitch_deg. Non-zero yaw/roll are
+ * Camera adapter is a restricted-slice adapter for the supported slice only
+ * (yaw = 0, roll = 0, pitch in (0, 90]). Per scheme B (CAMERA_MATH_MODEL.md
+ * §6.3) the bridged 2.5D parameters are p = s·sin(theta), k = cot(theta),
+ * c_x = t_x, c_y = t_z − k·t_y: ground-depth and height match the 3D ortho
+ * term by term, while the horizontal axis is compressed by sin(theta). The
+ * single shear k and the ground factor come from the zcsr_camera_2_5d single
+ * source; this bridge keeps no second cot(theta) or shear constant. The math
+ * domain is (0, 90°]; the setter rejects out-of-domain finite pitch with no
+ * convenience clamp. At 90° the shear is k = 0. Non-zero yaw/roll are
  * rejected rather than silently mis-projected.
  */
 
@@ -68,13 +68,12 @@ typedef struct zcsr_scene_submit_stats {
 
 /* Path-B bridge: convert the scene's 3D orthographic camera to the Light2D
  * 2.5D shear camera. Supported slice only: yaw = 0, roll = 0, pitch in
- * (0, 90] degrees. The camera setter's 20° convenience clamp does NOT apply
- * here; the bridge accepts 0 < pitch < 20° by mathematical cot. A near-90°
- * cosine rounding residue (cos in (-1e-6, 0)) is flattened to 0, the same
- * threshold as zcsr_camera_2_5d_set_pitch_deg; 90° stores k = 0. Returns
- * false for a non-zero yaw/roll, non-positive pitch/ortho/view, a degenerate
- * cotangent, or any non-finite value. The result is populated through
- * zcsr_camera_2_5d_init; pure math, no GL. */
+ * (0, 90] degrees (the math domain; there is no convenience clamp). Scheme B:
+ * p = s·sin(theta), k = cot(theta), c_y = t_z − k·t_y. The shear and ground
+ * factor come from the zcsr_camera_2_5d single source. Returns false for a
+ * non-zero yaw/roll, non-positive or out-of-domain pitch/ortho/view, a
+ * non-finite/negative k, or any non-finite value. The result is populated
+ * through zcsr_camera_2_5d_init; pure math, no GL. */
 bool zcsr_scene_submit_camera_2_5d(const zcsr_camera_3d_ortho* ortho,
                                    zcsr_camera_2_5d* out);
 

@@ -292,6 +292,9 @@ void zcsr_surface_pump_events(zcsr_surface* s) {
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+/* Private Win32 enumeration-table cap. The cross-platform boundary is documented
+ * in zcsr/platform.h: this 8-slot Win32 table is not a shared display limit;
+ * X11/Wayland currently report a single head. */
 #ifndef ZCSR_DISPLAY_MAX
 #define ZCSR_DISPLAY_MAX 8
 #endif

@@ -166,6 +166,88 @@ static void test_scene_add(void) {
                 "scene rejects overflow");
 }
 
+static void test_binding_contract(void) {
+    zcsr_camera_3d_persp pc;
+    zcsr_camera_3d_ortho oc;
+    zcsr_linear_space_3d_binding persp_binding;
+    zcsr_linear_space_3d_binding ortho_binding;
+
+    zcsr_camera_3d_persp_init(&pc, W, H, 0.0f, 0.0f, 4.0f,
+                              0.0f, 0.0f, 51.6f);
+    zcsr_camera_3d_persp_look_at(&pc, 0.0f, 0.0f, 0.0f);
+    zcsr_camera_3d_persp_set_clip(&pc, 0.1f, 100.0f);
+    expect_true(zcsr_linear_space_bind_3d_persp(&pc, &persp_binding),
+                "validator: persp base binding valid");
+    expect_true(zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: persp binding passes");
+
+    /* Light count cap: > 8 is rejected, not truncated. */
+    persp_binding.light_count = ZCSR_LINEAR_BINDING_MAX_LIGHTS + 1;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: light_count > 8 rejected");
+    persp_binding.light_count = 0;
+
+    /* Shadow map size: 0 means carrier default; > 4096 rejected. */
+    expect_true(zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: map_size 0 allowed");
+    persp_binding.shadow.map_size = 4096;
+    expect_true(zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: map_size 4096 allowed");
+    persp_binding.shadow.map_size = 4097;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: map_size > 4096 rejected");
+    persp_binding.shadow.map_size = -1;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: negative map_size rejected");
+    persp_binding.shadow.map_size = 0;
+
+    /* Palette ranges: exposure must be > 0; grade_amount and clear_alpha in
+     * [0,1]; the carrier consumes these directly, no neutralization fallback. */
+    persp_binding.palette.exposure = 0.0f;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: zero exposure rejected");
+    persp_binding.palette.exposure = 1.0f;
+    persp_binding.palette.grade_amount = 1.5f;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: grade_amount > 1 rejected");
+    persp_binding.palette.grade_amount = 0.0f;
+    persp_binding.palette.clear_alpha = 2.0f;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: clear_alpha > 1 rejected");
+    persp_binding.palette.clear_alpha = 1.0f;
+
+    /* 3D carrier fixed 1/d² attenuation: radius/decay are accepted as zero
+     * only; non-zero is rejected instead of silently ignored. */
+    persp_binding.light_count = 1;
+    zcsr_linear_binding_light_default_parallel(
+        &persp_binding.lights[0], (zcsr_vec3){0.0f, 1.0f, 0.0f},
+        (zcsr_linear_rgb){1.0f, 1.0f, 1.0f}, 1.0f);
+    persp_binding.lights[0].radius = 1.0f;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: non-zero radius rejected in 3D");
+    persp_binding.lights[0].radius = 0.0f;
+    persp_binding.lights[0].decay = 0.5f;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: non-zero decay rejected in 3D");
+    persp_binding.lights[0].decay = 0.0f;
+
+    /* Env light-kind policy: ortho accepts parallel only; perspective accepts
+     * point/spot only. The policy comes from the env descriptor, not an env_id
+     * switch in the binding layer. */
+    zcsr_camera_3d_ortho_init(&oc, W, H, 0.0f, 90.0f, 0.0f, 4.0f, 4.0f);
+    zcsr_camera_3d_ortho_set_target(&oc, 0.0f, 0.0f, 0.0f);
+    expect_true(zcsr_linear_space_bind_3d_ortho(&oc, 0.1f, 20.0f,
+                                                &ortho_binding),
+                "validator: ortho base binding valid");
+    ortho_binding.light_count = 1;
+    ortho_binding.lights[0].kind = ZCSR_ENV_LIGHT_POINT;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&ortho_binding),
+                "validator: ortho rejects point");
+    persp_binding.lights[0].kind = ZCSR_ENV_LIGHT_PARALLEL;
+    expect_true(!zcsr_linear_binding_3d_is_valid(&persp_binding),
+                "validator: perspective rejects parallel");
+}
+
 static void cube_mesh(zcsr_gl_3d_vertex v[8], uint32_t idx[36]) {
     static const float p[8][3] = {
         { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 }, { -1, 1, -1 },
@@ -224,7 +306,7 @@ static bool render_mesh_center(zcsr_gl_renderer* renderer, zcsr_gl_3d_mesh mesh,
 }
 
 static bool render_scene_center(zcsr_gl_renderer* renderer,
-                                const zcsr_gl_3d_scene* scene,
+                                zcsr_gl_3d_scene* scene,
                                 zcsr_linear_space_3d_binding* binding,
                                 unsigned char* pixels, size_t pixel_bytes,
                                 int* out_w, int* out_h) {
@@ -258,7 +340,7 @@ static int test_render(void) {
                                   (zcsr_rect){ 0, 0, W, H });
     if (!surface) {
         printf("SKIP: no window surface (headless / no DISPLAY)\n");
-        return 2;
+        return 77;
     }
 #if defined(_WIN32)
     /* This test is a GL smoke test, not a presentation test. The platform's
@@ -280,7 +362,7 @@ static int test_render(void) {
     if (!renderer) {
         printf("SKIP: GL renderer unavailable on this surface/backend\n");
         zcsr_surface_destroy(surface);
-        return 2;
+        return 77;
     }
     zcsr_gl_set_vsync(renderer, false);
 
@@ -341,7 +423,7 @@ static int test_render(void) {
 
     binding.shadow.enabled = true;
     binding.shadow.bias = 0.0f;
-    binding.shadow.map_size = 512;
+    binding.shadow.map_size = 1024; /* non-512 shadow map; validator caps at 4096 */
     binding.palette.ambient.r = 0.18f;
     binding.palette.ambient.g = 0.18f;
     binding.palette.ambient.b = 0.20f;
@@ -598,13 +680,29 @@ static int test_render(void) {
         float model[16];
         zcsr_gl_3d_scene_init(&transparent_scene);
         binding_ambient_only(&binding, 1.0f);
-        if (zcsr_gl_3d_scene_add_ex(&transparent_scene, mesh, identity, tint,
-                                    false, 0.5f, true) != 0 ||
+        /* Two transparent instances at distinct depths exercise the back-to-front
+         * sort and the deterministic tie-breaker; the bucket must report zero
+         * dropped instances. */
+        {
+            float far_transparent_model[16];
+            zcsr_gl_3d_mat4_identity(far_transparent_model);
+            far_transparent_model[12] = -2.56f;
+            far_transparent_model[13] = -1.92f;
+            far_transparent_model[14] = -3.20f;
+            if (zcsr_gl_3d_scene_add_ex(&transparent_scene, mesh, identity, tint,
+                                        false, 0.5f, true) != 0 ||
+                zcsr_gl_3d_scene_add_ex(&transparent_scene, mesh, far_transparent_model, tint,
+                                        false, 0.5f, true) != 1) {
+                printf("FAIL: transparent scene setup failed\n");
+                ++failures;
+            }
+        }
+        if (failures == 0 &&
             !render_mesh_center(renderer, mesh, &binding, model, pixels,
                                 sizeof pixels, &out_w, &out_h)) {
-            printf("FAIL: transparent scene setup failed\n");
+            printf("FAIL: transparent opaque reference draw/readback failed\n");
             ++failures;
-        } else {
+        } else if (failures == 0) {
             opaque_value = pixels[center];
             if (!render_scene_center(renderer, &transparent_scene, &binding,
                                      pixels, sizeof pixels, &out_w, &out_h)) {
@@ -616,6 +714,10 @@ static int test_render(void) {
                       transparent_value < opaque_value)) {
                     printf("FAIL: transparent pass did not blend (%u vs %u)\n",
                            (unsigned)opaque_value, (unsigned)transparent_value);
+                    ++failures;
+                }
+                if (zcsr_gl_3d_scene_transparent_dropped(&transparent_scene) != 0u) {
+                    printf("FAIL: transparent bucket dropped instances\n");
                     ++failures;
                 }
             }
@@ -772,14 +874,15 @@ int main(void) {
     test_matrices();
     test_scene_add();
     test_scene_cull();
+    test_binding_contract();
     if (failures) {
         printf("FAIL: %d matrix contract(s)\n", failures);
         return 1;
     }
     render_result = test_render();
-    if (render_result == 2) {
+    if (render_result == 77) {
         printf("SKIP: 3D raster check (no GL 3.3 context on this host)\n");
-        return 0;
+        return 77;
     }
     if (render_result != 0) return 1;
     printf("PASS: 3D linear pipeline matrices + cube/shadow/light frame\n");

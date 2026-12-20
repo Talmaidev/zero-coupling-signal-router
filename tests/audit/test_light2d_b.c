@@ -82,8 +82,6 @@ static void make_light(zcsr_light* light, zcsr_light_type type)
     light->dir_x = 0.0f;
     light->dir_y = 0.0f;
     light->dir_z = -1.0f;
-    light->inner_angle = 0.2f;
-    light->outer_angle = 0.4f;
     light->r = 1.0f;
     light->g = 0.9f;
     light->b = 0.8f;
@@ -98,7 +96,6 @@ static int test_cpu_coordinator(void)
     zcsr_light2d_env_input canonical25;
     zcsr_light point;
     zcsr_light parallel;
-    zcsr_light spot;
 
     CHECK(coordinator_map(ZCSR_LINEAR_ENV_2D, &in2d),
           "coordinator selects 2d env");
@@ -119,23 +116,18 @@ static int test_cpu_coordinator(void)
 
     make_light(&point, ZCSR_LIGHT_POINT);
     make_light(&parallel, ZCSR_LIGHT_PARALLEL);
-    make_light(&spot, ZCSR_LIGHT_SPOT);
 
-    /* ENV_2D: point + parallel accepted, spot rejected. */
+    /* ENV_2D: point + parallel accepted. */
     CHECK(zcsr_light2d_env_input_accepts_light(&in2d, &point),
           "2d accepts point");
     CHECK(zcsr_light2d_env_input_accepts_light(&in2d, &parallel),
           "2d accepts parallel");
-    CHECK(!zcsr_light2d_env_input_accepts_light(&in2d, &spot),
-          "2d rejects spot");
 
-    /* ENV_2_5D: point only; parallel and spot rejected. */
+    /* ENV_2_5D: point only; parallel rejected. */
     CHECK(zcsr_light2d_env_input_accepts_light(&in25, &point),
           "2.5d accepts point");
     CHECK(!zcsr_light2d_env_input_accepts_light(&in25, &parallel),
           "2.5d rejects parallel");
-    CHECK(!zcsr_light2d_env_input_accepts_light(&in25, &spot),
-          "2.5d rejects spot");
 
     /* Quality gate: deferred carrier only on HIGH/ULTRA. */
     CHECK(zcsr_light2d_env_input_supported(&in2d, ZCSR_LIGHT_QUALITY_HIGH),
@@ -148,7 +140,7 @@ static int test_cpu_coordinator(void)
           "2.5d rejects MEDIUM");
 
     /* Cross-environment mixing: a 2.5D input cannot keep parallel enabled, and
-     * a 2D input cannot require ray_shadows or accept a spot. */
+     * a 2D input cannot require ray_shadows or enable the closed SPOT flag. */
     {
         zcsr_light2d_env_input bad;
         bad = in25;
@@ -181,9 +173,10 @@ static unsigned char renderer_buf[ZCSR_GL_RENDERER_BYTES];
 static unsigned char light2d_buf[1024u * 1024u];
 static unsigned char pixels[B_W * B_H * 4u];
 
-/* One lighting frame on the shared context. `reject` lists light types that
- * add_light must refuse in this frame; `accept` is the light that must be
- * accepted and drawn. */
+/* One lighting frame on the shared context. When reject != accept, the reject
+ * light must be refused by add_light and the accept light drawn; when
+ * reject == accept there is no rejected type in this policy, so only the
+ * accepted light is submitted. */
 static int run_frame(zcsr_gl_renderer* renderer, zcsr_light2d_ctx* ctx,
                      const zcsr_light2d_env_input* in,
                      const zcsr_camera_2d* cam2d,
@@ -213,9 +206,15 @@ static int run_frame(zcsr_gl_renderer* renderer, zcsr_light2d_ctx* ctx,
         return 0;
     }
 
-    make_light(&bad_light, reject);
-    CHECK(!zcsr_light2d_add_light(ctx, &bad_light),
-          "rejected light type refused");
+    /* When reject != accept, the reject light must be refused by add_light;
+     * when reject == accept there is no rejected Light2D type in this policy
+     * (SPOT is closed at the validator level, covered by the CPU checks above),
+     * so only the accepted light is submitted. */
+    if (reject != accept) {
+        make_light(&bad_light, reject);
+        CHECK(!zcsr_light2d_add_light(ctx, &bad_light),
+              "rejected light type refused");
+    }
 
     make_light(&good_light, accept);
     CHECK(zcsr_light2d_add_light(ctx, &good_light),
@@ -275,14 +274,15 @@ static int test_gl_draw(zcsr_gl_renderer* renderer)
         CHECK(coordinator_map(ZCSR_LINEAR_ENV_2_5D, &in25),
               "coordinator 2.5d input");
 
-        /* ENV_2D frame: spot rejected; parallel accepted and drawn. */
+        /* ENV_2D frame: point and parallel are both accepted; SPOT is closed
+         * at the validator level (checked in the CPU coordinator section). */
         if (!run_frame(renderer, ctx, &in2d, &cam2, &cam25,
-                       ZCSR_LIGHT_SPOT, ZCSR_LIGHT_PARALLEL)) {
+                       ZCSR_LIGHT_PARALLEL, ZCSR_LIGHT_PARALLEL)) {
             zcsr_light2d_destroy(ctx);
             return 1;
         }
 
-        /* ENV_2_5D frame: parallel and spot rejected; point accepted and drawn. */
+        /* ENV_2_5D frame: parallel rejected; point accepted and drawn. */
         if (!run_frame(renderer, ctx, &in25, &cam2, &cam25,
                        ZCSR_LIGHT_PARALLEL, ZCSR_LIGHT_POINT)) {
             zcsr_light2d_destroy(ctx);
@@ -292,7 +292,7 @@ static int test_gl_draw(zcsr_gl_renderer* renderer)
         /* Cross-env frame on the same context: rebinding 2D must not keep the
          * 2.5D point-only constraint. */
         if (!run_frame(renderer, ctx, &in2d, &cam2, &cam25,
-                       ZCSR_LIGHT_SPOT, ZCSR_LIGHT_PARALLEL)) {
+                       ZCSR_LIGHT_PARALLEL, ZCSR_LIGHT_PARALLEL)) {
             zcsr_light2d_destroy(ctx);
             return 1;
         }
@@ -312,7 +312,7 @@ static int test_gl_draw(zcsr_gl_renderer* renderer)
                                         0.0f, 0.0f, 96.0f, 1.0f),
                   "2.5d mismatched-viewport camera init");
             if (!run_frame(renderer, ctx, &in2d, &cam2_off, &cam25_off,
-                           ZCSR_LIGHT_SPOT, ZCSR_LIGHT_PARALLEL)) {
+                           ZCSR_LIGHT_PARALLEL, ZCSR_LIGHT_PARALLEL)) {
                 zcsr_light2d_destroy(ctx);
                 return 1;
             }

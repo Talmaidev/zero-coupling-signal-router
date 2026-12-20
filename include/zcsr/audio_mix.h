@@ -129,7 +129,7 @@ bool        zcsr_mix_register_wav(zcsr_mixer*, const char* id, const char* wav_p
  * unknown id). volume 0..1; loop repeats until stopped. Non-blocking (posts to the audio thread).
  * Main-loop thread. */
 /* 音量总线：每路通道属于一条总线，mix 时 clip volume × bus gain × master gain。
- * 之前只有 per-clip volume，所以 Master/Music/SFX/Voice 四个滑杆没有落点。 */
+ * 共三条总线：SFX、Music、Voice（见下枚举）；总线增益与主增益分别控制。 */
 typedef enum {
     ZCSR_MIX_BUS_SFX = 0,     /* 音效、UI */
     ZCSR_MIX_BUS_MUSIC = 1,   /* 流式音乐 */
@@ -201,8 +201,9 @@ bool        zcsr_mix_stream_set_volume(zcsr_mixer*, int channel, float volume);
 /* Atomic read/write only; callable from the main-loop thread or the single producer thread. */
 bool        zcsr_mix_stream_set_paused(zcsr_mixer*, int channel, bool paused);
 
-/* Frames consumed by the mixer since attach (monotonic, 32-bit; wraps at 2^32).
- * Atomic read only; callable from the main-loop thread or the producer thread. */
+/* Frames consumed by the mixer since attach (monotonic, 64-bit; does not wrap
+ * across realistic session lengths). Atomic read only; callable from the
+ * main-loop thread or the producer thread. */
 uint64_t    zcsr_mix_stream_consumed_frames(const zcsr_mixer*, int channel);
 
 /* Discard all buffered PCM in a stream channel. Touches only stream read/write

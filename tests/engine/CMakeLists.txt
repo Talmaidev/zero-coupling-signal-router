@@ -130,12 +130,25 @@ foreach(fnt_t0 font_ttf font_otf)
     endif()
 endforeach()
 
+# GL/display-dependent entries: exit 77 means Skipped (no GL context/display),
+# never a pass. The source skip branches return 77; SKIP_RETURN_CODE 77 here
+# mirrors the gl_depth_stages registration so CTest records the entry as
+# Skipped instead of counting a skip as PASS or a missing-backend FAIL.
 zcsr_add_engine_test(glrender test_glrender.c)
-set_tests_properties(glrender PROPERTIES RESOURCE_LOCK zcsr_gui_display)
+set_tests_properties(glrender PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "module;glrender;gl"
+    RESOURCE_LOCK zcsr_gui_display)
 zcsr_add_engine_test(compact_pixel test_compact_pixel.c)
-set_tests_properties(compact_pixel PROPERTIES RESOURCE_LOCK zcsr_gui_display)
+set_tests_properties(compact_pixel PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "module;compact_pixel;gl"
+    RESOURCE_LOCK zcsr_gui_display)
 zcsr_add_engine_test(glrender3d test_glrender3d.c)
-set_tests_properties(glrender3d PROPERTIES RESOURCE_LOCK zcsr_gui_display)
+set_tests_properties(glrender3d PROPERTIES
+    SKIP_RETURN_CODE 77
+    LABELS "module;glrender3d;gl"
+    RESOURCE_LOCK zcsr_gui_display)
 zcsr_add_engine_test(hsm test_hsm.c)
 zcsr_add_engine_test(image test_image.c)
 # image_hdr's capability-table contract asserts the WebP decode/animated slots

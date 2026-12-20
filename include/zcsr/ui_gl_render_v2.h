@@ -12,11 +12,15 @@
 extern "C" {
 #endif
 
-/* Render all draw commands from the UI runtime.
- * Must be called inside zcsr_gl_begin / zcsr_gl_flush. */
-/* Render the v2 draw-command list. `res` maps the host's resource_key -> GPU texture
- * (same table the v1 backend takes); pass NULL/0 when the frame draws no images. */
-void zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
+/* Render the v2 draw-command list. `res` maps the host's resource_key -> GPU texture;
+ * pass NULL/0 when the frame draws no images. Must be called inside
+ * zcsr_gl_begin / zcsr_gl_flush.
+ *
+ * Error channel: this entry returns ZCSR_OK when the command list was translated,
+ * and ZCSR_ERR_NULL_POINTER when renderer or ui is NULL. GL batch enqueue/flush
+ * failures are the gl_renderer's own contract (see gl_render.h); this layer does
+ * not pretend to report per-command GL errors it cannot observe. */
+ZCSR_Result zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
                           const zcsr_ui_gl_resource* res, size_t res_count);
 
 #ifdef __cplusplus

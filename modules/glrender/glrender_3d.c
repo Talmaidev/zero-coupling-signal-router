@@ -1,7 +1,8 @@
 /* glrender_3d.c — Tier 0 OpenGL/GLES 3D baseline.
  *
  * One depth-correct forward pass, one directional shadow map, and immutable
- * instanced meshes written straight into the unified RGBA16F linear frame.
+ * meshes written straight into the unified RGBA16F linear frame. Tier 0 draws
+ * each mesh with a plain indexed/array draw; there is no GPU instancing path.
  * Present/readback then applies the existing color pipeline exactly once.
  *
  * The explicit backends (D3D12/Vulkan/Metal) are adapter slots in the
@@ -87,6 +88,11 @@ static const char* zcsr_gl_3d_main_vs =
     "  gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
     "}\n";
 
+/* Main fragment shader. The shadow PCF here is a fixed 2x2 diagonal kernel:
+ * four taps at (-,-),(+,-),(-,+),(+,+) with weight 0.25 and NO center tap.
+ * This is deliberately distinct from the CPU oracle's square (radius 0..3)
+ * kernel in zcsr_shadow_pcf; the two share only the shadow contract, not the
+ * kernel shape or its boundary semantics. */
 static const char* zcsr_gl_3d_main_fs =
     ZCSR_GL_GLSL_VERSION
     ZCSR_GL_GLSL_FRAGMENT_PRECISION
@@ -261,6 +267,10 @@ static bool zcsr_gl_3d_ensure_shadow(zcsr_gl_renderer* r, int size) {
     unsigned int tex = 0;
     unsigned int fbo = 0;
     if (r == NULL) return false;
+    /* map_size policy (also enforced by zcsr_linear_binding_3d_is_valid):
+     * 0 means the carrier default (1024); negative and > 4096 are rejected by
+     * the validator before this helper runs. The <= 0 default below and the
+     * 4096 clamp are unreachable defense in depth, not silent fallbacks. */
     if (size <= 0) size = ZCSR_GL_3D_DEFAULT_SHADOW_SIZE;
     if (size > 4096) size = 4096;
     if (r->g3d_shadow_fbo != 0u && r->g3d_shadow_tex != 0u &&
@@ -627,6 +637,10 @@ zcsr_gl_3d_mesh zcsr_gl_3d_mesh_create(zcsr_gl_renderer* r,
     r->g3d_meshes[i].pbr = desc->pbr;
     r->g3d_meshes[i].metallic = desc->metallic;
     r->g3d_meshes[i].roughness = desc->roughness;
+    /* Deterministic carrier normalization (documented defaults, not silent
+     * fallback): opacity <= 0 means opaque; roughness <= 0 defaults to 0.5;
+     * metallic/roughness/opacity are clamped into [0,1]. Non-finite material
+     * values were already rejected by the validator above. */
     r->g3d_meshes[i].opacity = desc->opacity > 0.0f ? desc->opacity : 1.0f;
     if (r->g3d_meshes[i].opacity > 1.0f) r->g3d_meshes[i].opacity = 1.0f;
     if (r->g3d_meshes[i].roughness <= 0.0f) r->g3d_meshes[i].roughness = 0.5f;
@@ -670,7 +684,10 @@ static int zcsr_gl_3d_shader_kind(zcsr_env_light_kind kind) {
 }
 
 /* Pack the binding's explicit light list into the four vec4 uniform arrays.
- * Invalid entries are neutralized rather than sent to the shader as NaN. */
+ * zcsr_linear_binding_3d_is_valid already rejects a light_count outside
+ * [0, ZCSR_GL_3D_MAX_LIGHTS] and non-finite / out-of-range light fields; the
+ * clamp and finite guards below are unreachable defense in depth against a
+ * future bypass, not a silent carrier fallback. */
 static uint32_t zcsr_gl_3d_prepare_lights(
     const zcsr_linear_space_3d_binding* binding,
     float pos[ZCSR_GL_3D_MAX_LIGHTS * 4],
@@ -743,22 +760,15 @@ bool zcsr_gl_3d_begin(zcsr_gl_renderer* r,
     light_count = zcsr_gl_3d_prepare_lights(binding, light_pos, light_dir,
                                             light_color, light_params);
 
+    /* The binding validator already rejects a non-finite or out-of-range
+     * palette; the carrier consumes these values directly instead of silently
+     * neutralizing an invalid one. */
     pal = &binding->palette;
-    exposure = isfinite(pal->exposure) && pal->exposure > 0.0f
-                   ? pal->exposure : 1.0f;
-    grade_amount = isfinite(pal->grade_amount) ? pal->grade_amount : 0.0f;
-    if (grade_amount < 0.0f) grade_amount = 0.0f;
-    if (grade_amount > 1.0f) grade_amount = 1.0f;
-    if (!isfinite(pal->grade_color.r) || !isfinite(pal->grade_color.g) ||
-        !isfinite(pal->grade_color.b)) {
-        grade_color[0] = 0.0f;
-        grade_color[1] = 0.0f;
-        grade_color[2] = 0.0f;
-    } else {
-        grade_color[0] = pal->grade_color.r;
-        grade_color[1] = pal->grade_color.g;
-        grade_color[2] = pal->grade_color.b;
-    }
+    exposure = pal->exposure;
+    grade_amount = pal->grade_amount;
+    grade_color[0] = pal->grade_color.r;
+    grade_color[1] = pal->grade_color.g;
+    grade_color[2] = pal->grade_color.b;
 
     if (binding->shadow.enabled &&
         !zcsr_gl_3d_ensure_shadow(r, binding->shadow.map_size)) {
@@ -894,12 +904,18 @@ bool zcsr_gl_3d_draw_mesh_material(zcsr_gl_renderer* r, zcsr_gl_3d_mesh mesh,
     }
     s = &r->g3d_meshes[mesh - 1u];
     if (!s->in_use) return false;
-    material_opacity = isfinite(opacity) && opacity > 0.0f ? opacity : 1.0f;
-    if (material_opacity > 1.0f) material_opacity = 1.0f;
+    /* Draw boundary: a non-finite or non-positive opacity is rejected instead
+     * of being silently clamped to the opaque default. A non-finite tint is
+     * likewise rejected; a NULL tint is the documented white convenience. */
+    if (!isfinite(opacity) || opacity <= 0.0f) return false;
+    material_opacity = opacity > 1.0f ? 1.0f : opacity;
     material_opacity *= s->opacity;
     if (material_opacity > 1.0f) material_opacity = 1.0f;
-    if (tint == NULL || !isfinite(tint[0]) || !isfinite(tint[1]) ||
-        !isfinite(tint[2])) {
+    if (tint != NULL && (!isfinite(tint[0]) || !isfinite(tint[1]) ||
+                         !isfinite(tint[2]))) {
+        return false;
+    }
+    if (tint == NULL) {
         tint_value[0] = 1.0f;
         tint_value[1] = 1.0f;
         tint_value[2] = 1.0f;

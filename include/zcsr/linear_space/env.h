@@ -178,9 +178,15 @@ typedef struct zcsr_light_query {
     float outer_cos;
 } zcsr_light_query;
 
+/* Bitmask over zcsr_env_light_kind: bit k is set when this closed environment
+ * supports light kind k in its own L formula. The mask travels with the env
+ * descriptor; the binding layer never switches on env_id to rebuild policy. */
+#define ZCSR_ENV_LIGHT_KIND_BIT(kind) (1u << ((int)(kind)))
+
 typedef struct zcsr_linear_env zcsr_linear_env;
 struct zcsr_linear_env {
     const char* id;
+    uint32_t allowed_light_kinds;
     bool (*config_valid)(const zcsr_env_config* config);
     void (*project)(const zcsr_linear_env* env,
                     const zcsr_env_config* config,
@@ -224,6 +230,19 @@ void zcsr_env_config_3d(zcsr_env_config* out,
 /* Column-major transform helpers. */
 zcsr_vec4 zcsr_mat4_transform_vec4(const zcsr_mat4* matrix, zcsr_vec4 v);
 zcsr_vec3 zcsr_mat4_transform_point(const zcsr_mat4* matrix, zcsr_vec3 p);
+
+/* True when `env` declares `kind` supported in its L formula. A NULL env or
+ * an out-of-range kind returns false. The env->light entry itself leaves its
+ * output at zero for a disallowed kind; callers must pre-check with this API.
+ * Header-inline so consumers of the binding validator do not need to link a
+ * particular environment module just to inspect the descriptor mask. */
+static inline bool zcsr_env_allows_light(const zcsr_linear_env* env,
+                                         zcsr_env_light_kind kind)
+{
+    if (env == NULL) return false;
+    if (kind < ZCSR_ENV_LIGHT_POINT || kind > ZCSR_ENV_LIGHT_SPOT) return false;
+    return (env->allowed_light_kinds & ZCSR_ENV_LIGHT_KIND_BIT(kind)) != 0u;
+}
 
 /* Shared 3D PCF utility; the 3D environments use their own query matrix. */
 float zcsr_shadow_pcf(const zcsr_shadow_map* map,

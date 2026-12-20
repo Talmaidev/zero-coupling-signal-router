@@ -30,5 +30,10 @@ ZCSR_Result zcsr_label_set_color(ZCSR_UI* ui, ZCSR_NodeId id, ZCSR_Color c)
 
 ZCSR_Result zcsr_label_set_alignment(ZCSR_UI* ui, ZCSR_NodeId id, int32_t h, int32_t v)
 {
-    (void)ui;(void)id;(void)h;(void)v; return ZCSR_OK;
+    ZCSR_UI_Node* nd = ui_find_node(ui, id);
+    if (!nd) return ZCSR_ERR_NOT_FOUND;
+    (void)h; (void)v;
+    /* Alignment has no draw path yet; refuse honestly instead of a no-op OK. */
+    ZCSR_LOG_ERROR("ui_label", "set_alignment: unsupported");
+    return ZCSR_ERR_UNSUPPORTED;
 }

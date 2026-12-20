@@ -75,8 +75,11 @@ set(_forbidden_tokens
     "modules/scene_camera/")
 
 foreach(_rel IN LISTS _scan_files)
-    # The guard's own file holds the forbidden token list and prose; exclude it.
-    if(_rel STREQUAL "tests/check_legacy_camera_absent.cmake")
+    # The guard's own file holds the forbidden token list and prose; the doc-symbol
+    # allowlist quotes retired names only to record that they are absent. Exclude
+    # both from the source scan.
+    if(_rel STREQUAL "tests/check_legacy_camera_absent.cmake" OR
+       _rel STREQUAL "tools/doc_refs_allowlist.txt")
         continue()
     endif()
     if(NOT _rel MATCHES "\\.(c|h|m|cpp|hpp|txt|cmake|ps1|sh|py|xml|md)$")

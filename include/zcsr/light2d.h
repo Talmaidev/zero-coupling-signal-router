@@ -24,8 +24,7 @@ typedef enum zcsr_light_quality {
 
 typedef enum zcsr_light_type {
     ZCSR_LIGHT_POINT = 0,     /* radial falloff from a world position */
-    ZCSR_LIGHT_PARALLEL = 1,  /* fixed travel direction, no falloff */
-    ZCSR_LIGHT_SPOT = 2       /* point light restricted to a cone */
+    ZCSR_LIGHT_PARALLEL = 1   /* fixed travel direction, no falloff */
 } zcsr_light_type;
 
 /*
@@ -51,9 +50,7 @@ typedef struct zcsr_light {
     float radius;
     float decay;
     float dir_x, dir_y, dir_z; /* parallel: normalized travel direction;
-                                  spot: normalized cone aim direction */
-    float inner_angle;         /* spot: full cone radius (radians) at full power */
-    float outer_angle;         /* spot: full cone radius (radians) at zero power */
+                                  point: unused */
     zcsr_light_type type;
     float r;
     float g;
@@ -278,6 +275,9 @@ typedef struct zcsr_light2d_env_input {
     zcsr_light2d_env_kind kind;
     bool allow_point;
     bool allow_parallel;
+    /* SPOT is closed in the Light2D Tier 0 contract; this flag is retained for
+     * ABI/JSON round-trip and must always be false. A true value is rejected by
+     * zcsr_light2d_env_input_is_valid. Reopening SPOT is a product decision. */
     bool allow_spot;
     bool require_ray_shadows;
     bool require_normals;

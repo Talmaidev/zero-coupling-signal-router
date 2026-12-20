@@ -153,13 +153,14 @@ static void env25_light(const zcsr_linear_env* env,
     float ndotl;
     float fade;
     float len;
-    (void)env;
     if (out_linear == NULL) return;
     out_linear->r = 0.0f;
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_ENV_LIGHT_POINT) return;
+    /* Fail closed: only point lights are supported here; a disallowed kind
+     * leaves the output at zero after a pre-check via zcsr_env_allows_light. */
+    if (!zcsr_env_allows_light(env, query->kind)) return;
     if (!(query->radius > 0.0f) || !isfinite(query->radius)) return;
     dx = query->position.x - surface->x;
     dy = query->position.y - surface->y;
@@ -181,6 +182,7 @@ static void env25_light(const zcsr_linear_env* env,
 
 static const zcsr_linear_env g_env_2_5d = {
     "zcsr.linear.env.2_5d",
+    ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_POINT),
     env25_config_valid,
     env25_project,
     env25_shadow,

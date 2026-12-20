@@ -188,9 +188,12 @@ typedef struct {
     _Atomic bool stream_paused;
     _Atomic unsigned int stream_volume_q8;
     int16_t pcm_ring[ZCSR_MIX_STREAM_FRAMES * 2]; /* stream ring: ZCSR_MIX_STREAM_FRAMES frames * 2 channels */
-    _Atomic unsigned int stream_write;   /* monotonic write count (frames) */
-    _Atomic unsigned int stream_read;    /* monotonic read count (frames) */
-    _Atomic unsigned int stream_consumed; /* frames consumed by mixer (monotonic) */
+    /* 64-bit monotonic frame counters: do not wrap across realistic session
+     * lengths. Ring distance is write - read (mod 2^64); capacity is far below
+     * the modulus so the unsigned subtraction stays correct. */
+    _Atomic uint64_t stream_write;      /* monotonic write count (frames) */
+    _Atomic uint64_t stream_read;        /* monotonic read count (frames) */
+    _Atomic uint64_t stream_consumed;    /* frames consumed by mixer (monotonic) */
 } zcsr_mix_channel;
 
 typedef struct {

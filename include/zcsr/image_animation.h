@@ -3,6 +3,10 @@
 /* Multi-frame image contract (GIF89a animation, animated WebP; static images
  * open with frame_count == 1 so callers can use one playback path).
  *
+ * Naming boundary: this is a film-strip / timeline of still image frames. It is
+ * NOT skeletal or skinned animation: there are no bones, joints, meshes, or
+ * vertex deformation, and no animation playback state is shared with a rig.
+ *
  * Memory contract: output pixels are caller-owned. Backend scratch (decoder
  * state, canvas history) lives behind the opaque handle; there is no retained
  * per-frame heap that grows with frame count, and no allocation happens per

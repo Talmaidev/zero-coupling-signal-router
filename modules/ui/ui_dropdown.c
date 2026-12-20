@@ -1,5 +1,6 @@
 /* modules/ui/ui_dropdown.c — Dropdown/Select component. */
 #include "ui_internal.h"
+#include "zcsr/diagnostics.h"
 
 ZCSR_Result zcsr_dropdown_clear_items(ZCSR_UI* ui, ZCSR_NodeId id)
 {
@@ -14,9 +15,22 @@ ZCSR_Result zcsr_dropdown_add_item(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, u
 {
     ZCSR_UI_Node* nd = ui_find_node(ui, id);
     if (!nd) return ZCSR_ERR_NOT_FOUND;
-    if (nd->item_count >= ZCSR_DROPDOWN_MAX_ITEMS) return ZCSR_ERR_BUFFER_TOO_SMALL;
-    if (n >= ZCSR_DROPDOWN_MAX_TEXT) n = ZCSR_DROPDOWN_MAX_TEXT - 1;
-    memcpy(nd->items[nd->item_count], t, n);
+    if (!t && n > 0u) {
+        ZCSR_LOG_ERROR("ui_dropdown", "add_item: NULL text with non-zero length");
+        return ZCSR_ERR_INVALID_ARGUMENT;
+    }
+    if (nd->item_count >= ZCSR_DROPDOWN_MAX_ITEMS) {
+        ZCSR_LOG_ERROR("ui_dropdown", "add_item: item pool exhausted (%u)",
+                       ZCSR_DROPDOWN_MAX_ITEMS);
+        return ZCSR_ERR_BUFFER_TOO_SMALL;
+    }
+    /* No silent truncation: an over-long option is refused, like text_input. */
+    if (n >= ZCSR_DROPDOWN_MAX_TEXT) {
+        ZCSR_LOG_ERROR("ui_dropdown", "add_item: text too long: %u >= %u",
+                       n, ZCSR_DROPDOWN_MAX_TEXT);
+        return ZCSR_ERR_BUFFER_TOO_SMALL;
+    }
+    if (n > 0u) memcpy(nd->items[nd->item_count], t, n);
     nd->items[nd->item_count][n] = '\0';
     nd->item_count++;
     if (nd->int_val < 0) nd->int_val = 0;

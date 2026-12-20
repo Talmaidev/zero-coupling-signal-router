@@ -15,8 +15,11 @@
 static const float ZCSR_ORTHO_PI = 3.14159265358979323846f;
 
 #define ZCSR_ORTHO_PLANE_EPS 1e-6f
-/* Basis non-degeneracy tolerance: unit length 1 within 1e-3 on the length,
- * pairwise dots within 1e-3. */
+/* Basis degeneracy backstop tolerances: length² within ±2e-3 of 1 (bilateral),
+ * pairwise dots within 1e-3. This rejects a collapsed / non-finite basis the
+ * angle-level finite check missed; it is a degeneracy backstop, not a complete
+ * unit-orthonormal validation. */
+#define ZCSR_ORTHO_BASIS_LEN2_EPS 0.002f
 #define ZCSR_ORTHO_BASIS_EPS 1e-3f
 
 static float deg_to_rad(float d) { return d * ZCSR_ORTHO_PI / 180.0f; }
@@ -30,8 +33,9 @@ static bool vec3_finite(float x, float y, float z) {
     return isfinite(x) && isfinite(y) && isfinite(z);
 }
 
-/* Non-degenerate orthonormal basis backstop: every component finite, the
- * three vectors near unit length, and pairwise dots near zero. */
+/* Degeneracy backstop: every component finite, length² within the bilateral
+ * tolerance of 1, and pairwise dots near zero. Not a complete orthonormal
+ * validation; the closed-form Euler basis is mathematically unit orthogonal. */
 static bool basis3_valid(float rx, float ry, float rz,
                          float ux, float uy, float uz,
                          float fx, float fy, float fz) {
@@ -39,7 +43,9 @@ static bool basis3_valid(float rx, float ry, float rz,
     float u2 = ux * ux + uy * uy + uz * uz;
     float f2 = fx * fx + fy * fy + fz * fz;
     if (!(isfinite(r2) && isfinite(u2) && isfinite(f2))) return false;
-    if (r2 < 0.998f || u2 < 0.998f || f2 < 0.998f) return false;
+    if (fabsf(r2 - 1.0f) > ZCSR_ORTHO_BASIS_LEN2_EPS ||
+        fabsf(u2 - 1.0f) > ZCSR_ORTHO_BASIS_LEN2_EPS ||
+        fabsf(f2 - 1.0f) > ZCSR_ORTHO_BASIS_LEN2_EPS) return false;
     if (fabsf(dot3(rx, ry, rz, ux, uy, uz)) > ZCSR_ORTHO_BASIS_EPS) return false;
     if (fabsf(dot3(rx, ry, rz, fx, fy, fz)) > ZCSR_ORTHO_BASIS_EPS) return false;
     if (fabsf(dot3(ux, uy, uz, fx, fy, fz)) > ZCSR_ORTHO_BASIS_EPS) return false;

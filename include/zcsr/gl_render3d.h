@@ -3,7 +3,8 @@
 /* GPU 3D Tier 0 linear pipeline for the OpenGL/GLES renderer.
  *
  * This is the Tier 0 3D path: one depth-correct forward renderer with a
- * directional shadow map, instanced mesh upload, a small explicit light list,
+ * directional shadow map, mesh upload (plain indexed/array draw, no GPU
+ * instancing), a small explicit light list,
  * optional metallic-roughness PBR-lite, linear exposure/grade, and a
  * linear-frame output. It is deliberately small. Native explicit backends
  * (D3D12/VK/Metal) are separate adapter slots and are not implemented here.
@@ -49,9 +50,10 @@ typedef struct zcsr_gl_3d_mesh_desc {
     /* Optional metallic-roughness direct-light material. pbr=false keeps the
      * Lambert path; pbr=true adds GGX direct specular. */
     bool pbr;
-    float metallic;  /* 0..1, pbr only */
-    float roughness; /* 0..1; <= 0 means 0.5 */
-    float opacity;   /* 0..1; <= 0 means 1.0 */
+    float metallic;  /* [0,1]; clamped into range on mesh create */
+    float roughness; /* [0,1]; <= 0 defaults to 0.5; clamped on mesh create */
+    float opacity;  /* [0,1]; <= 0 defaults to opaque 1.0; clamped on mesh create.
+                      * Non-finite material values are rejected at mesh create. */
 } zcsr_gl_3d_mesh_desc;
 
 /* --- 3D transform / shadow-bias validation ------------------------------

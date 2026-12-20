@@ -85,13 +85,15 @@ static void env2d_light(const zcsr_linear_env* env,
                         zcsr_linear_rgb* out_linear) {
     float r;
     float fade;
-    (void)env;
     (void)normal;
     if (out_linear == NULL) return;
     out_linear->r = 0.0f;
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || surface == NULL) return;
+    /* Fail closed: a light kind this env does not support leaves the output at
+     * zero; the caller must pre-check zcsr_env_allows_light. */
+    if (!zcsr_env_allows_light(env, query->kind)) return;
     if (query->kind == ZCSR_ENV_LIGHT_PARALLEL) {
         out_linear->r = query->color.r * query->intensity;
         out_linear->g = query->color.g * query->intensity;
@@ -110,6 +112,8 @@ static void env2d_light(const zcsr_linear_env* env,
 
 static const zcsr_linear_env g_env_2d = {
     "zcsr.linear.env.2d",
+    ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_POINT) |
+        ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_PARALLEL),
     env2d_config_valid,
     env2d_project,
     env2d_shadow,

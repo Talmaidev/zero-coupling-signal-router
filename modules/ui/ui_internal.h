@@ -6,9 +6,11 @@
 #include "zcsr/ui_input.h"
 #include "zcsr/ui_draw_v2.h"
 #include "zcsr/ui_button.h"
-#include <stdlib.h>
 #include <string.h>
 
+/* Fixed pool ceilings. These are compile-time constants, not growable limits:
+ * create rejects a config that exceeds one, and overflowing events/commands are
+ * dropped and counted (dropped_events / dropped_draw) instead of silently kept. */
 #define ZCSR_UI_MAX_INSTANCE_COUNT 4
 #define ZCSR_UI_MAX_NODE_COUNT 256
 #define ZCSR_UI_MAX_EVENT_COUNT 128
@@ -80,10 +82,12 @@ struct ZCSR_UI {
     uint32_t      event_head;
     uint32_t      event_count;
     uint64_t      event_sequence;
+    uint32_t      dropped_events;
 
     ZCSR_DrawCommand draw_cmds[ZCSR_UI_MAX_DRAW_COMMAND_COUNT];
     uint32_t          draw_cap;
     uint32_t          draw_count;
+    uint32_t          dropped_draw;
 
     float viewport_w, viewport_h;
     ZCSR_NodeId focus_id;
@@ -97,7 +101,14 @@ struct ZCSR_UI {
 
 ZCSR_UI_Node* ui_find_node(ZCSR_UI* ui, ZCSR_NodeId id);
 const ZCSR_UI_Node* ui_find_node_c(const ZCSR_UI* ui, ZCSR_NodeId id);
-void ui_emit_event(ZCSR_UI* ui, ZCSR_EventTypeEnum type, ZCSR_NodeId src,
-                   ZCSR_ComponentId comp);
+/* Component-agnostic text writer: validates NULL / capacity and copies into the
+ * node's fixed buffer. Callers that require a specific widget type perform
+ * their own component check before calling this. */
+ZCSR_Result ui_node_write_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uint32_t n);
+/* Emit an event. `payload` may be NULL (zero payload). Returns ZCSR_OK on
+ * success; when the fixed queue is full the event is dropped and counted in
+ * dropped_events, and ZCSR_ERR_QUEUE_FULL is returned. */
+ZCSR_Result ui_emit_event(ZCSR_UI* ui, ZCSR_EventTypeEnum type, ZCSR_NodeId src,
+                          ZCSR_ComponentId comp, const ZCSR_EventPayload* payload);
 
 #endif

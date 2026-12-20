@@ -311,9 +311,6 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "uniform int u_use_shadow;\n"
         "uniform int u_parallel;\n"   /* 1: parallel light, dir3 drives N.L */
         "uniform vec3 u_dir3;\n"      /* parallel: unit travel direction (3D) */
-        "uniform int u_spot;\n"       /* 1: spot light, cone gates the point falloff */
-        "uniform float u_inner;\n"    /* spot: cone radius (radians) at full power */
-        "uniform float u_outer;\n"    /* spot: cone radius (radians) at zero power */
         "uniform vec2 u_viewpos;\n"
         "uniform vec2 u_shadowres;\n"  /* mask size, for the bias tap step */
         "uniform int u_ray_shadows;\n" /* 1: per-pixel ray test vs u_Boxes */
@@ -390,23 +387,6 @@ static unsigned int zcsr_l2d_make_light_program(void) {
         "    }\n"
         "    /* Unknown kind: no fallback attenuation; CPU input validation keeps\n"
         "     * only ENV_2D / ENV_2_5D bound. */\n"
-        "  }\n"
-        "  /* Spot light: gate the point falloff by the cone. The angle between\n"
-        "     the fragment direction and the aim direction must fall inside\n"
-        "     the outer cone; smoothstep between inner and outer for the edge. */\n"
-        "  if (u_spot != 0) {\n"
-        "    float dlen = length(to_light);\n"
-        "    if (dlen < 1e-6) {\n"
-        "      atten = 0.0;\n"
-        "    } else {\n"
-        "      /* light->fragment is the opposite of to_light; compare THAT with\n"
-        "         the aim direction u_dir3 so the cone opens along the aim. */\n"
-        "      vec3 light_to_frag = -to_light / dlen;\n"
-        "      float cos_ang = clamp(dot(light_to_frag, u_dir3), -1.0, 1.0);\n"
-        "      float ang = acos(cos_ang);\n"
-        "      float cone = 1.0 - smoothstep(u_inner, u_outer, ang);\n"
-        "      atten *= cone;\n"
-        "    }\n"
         "  }\n"
         "  /* N.L term applies only to ENV_2_5D (height-field surfaces); ENV_2D\n"
         "     keeps nl = 1.0. The neutral (0,0) G-buffer normal decodes to the up\n"
@@ -722,9 +702,6 @@ bool zcsr_gl_l2d_init(zcsr_gl_renderer* r) {
     r->l2d_light_loc_light_z = glGetUniformLocation(r->l2d_prog_light, "u_light_z");
     r->l2d_light_loc_shadowres = glGetUniformLocation(r->l2d_prog_light, "u_shadowres");
     r->l2d_light_loc_parallel = glGetUniformLocation(r->l2d_prog_light, "u_parallel");
-    r->l2d_light_loc_spot = glGetUniformLocation(r->l2d_prog_light, "u_spot");
-    r->l2d_light_loc_inner = glGetUniformLocation(r->l2d_prog_light, "u_inner");
-    r->l2d_light_loc_outer = glGetUniformLocation(r->l2d_prog_light, "u_outer");
     r->l2d_light_loc_dir3 = glGetUniformLocation(r->l2d_prog_light, "u_dir3");
     r->l2d_light_loc_boxes_count = glGetUniformLocation(r->l2d_prog_light, "u_BoxCount");
     r->l2d_light_loc_boxes_tex = glGetUniformLocation(r->l2d_prog_light, "u_Boxes");
@@ -1893,15 +1870,6 @@ bool zcsr_gl_l2d_light_emit(zcsr_gl_renderer* renderer,
     }
     if (renderer->l2d_light_loc_dir3 >= 0) {
         glUniform3f(renderer->l2d_light_loc_dir3, light->dir_x, light->dir_y, light->dir_z);
-    }
-    if (renderer->l2d_light_loc_spot >= 0) {
-        glUniform1i(renderer->l2d_light_loc_spot, light->spot ? 1 : 0);
-    }
-    if (renderer->l2d_light_loc_inner >= 0) {
-        glUniform1f(renderer->l2d_light_loc_inner, light->inner_angle);
-    }
-    if (renderer->l2d_light_loc_outer >= 0) {
-        glUniform1f(renderer->l2d_light_loc_outer, light->outer_angle);
     }
 
     if (light->parallel) {

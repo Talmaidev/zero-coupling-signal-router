@@ -22,6 +22,13 @@
  * per frame on the output path. read_frame() writes RGBA8 into a caller-provided
  * buffer.
  *
+ * Scope boundaries (T0): the opened stream decodes the selected video stream
+ * only; an embedded audio track is not demuxed or played back (future scope).
+ * Frame-index seek is O(n): it resets to the start and discards leading frames
+ * because no seek index buffer is retained; millisecond seek targets the
+ * keyframe at or before the requested time (BACKWARD), so the next decoded
+ * frame is at/after the target rather than sample-accurate.
+ *
  * T0 container/codec matrix (frozen):
  *  - containers: MP4 (ISO BMFF), WebM (EBML WebM profile)
  *  - codecs:     H.264 (AVC), VP9
@@ -150,10 +157,10 @@ zcsr_video_error zcsr_video_read_frame(zcsr_video* video,
                                        void* buffer, size_t capacity,
                                        zcsr_video_frame* out_frame);
 
-/* Seek to the presentation time closest to `ms` from the start. Targets past
- * the duration clamp to the last frame; a negative-style underflow is rejected
- * as out of range. The next read_frame() returns the frame at/after the seek
- * point. */
+/* Seek to the keyframe at or before `ms` from the start (BACKWARD); the next
+ * read_frame() returns the first frame at/after the seek point. Targets past
+ * the duration clamp to the last frame; an out-of-range target is rejected.
+ * Not sample-accurate to an arbitrary inter-frame time. */
 zcsr_video_error zcsr_video_seek_ms(zcsr_video* video, uint64_t ms);
 
 /* Seek to a 0-based frame index. Out-of-range indices return

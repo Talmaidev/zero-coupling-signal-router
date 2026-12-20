@@ -123,7 +123,7 @@ int zcsr_light2d_light_get_intensity(const zcsr_light2d_light* light, float* int
 }
 
 /* 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
- * 默认 POINT 类型；需要 SPOT/PARALLEL 时调用者在 out 上直接改 type 和方向角。 */
+ * 默认 POINT 类型；Light2D Tier 0 只开放 POINT/PARALLEL，SPOT 已关闭。 */
 void zcsr_light2d_light_to_zcsr_light(const zcsr_light2d_light* light, zcsr_light* out) {
     if (!light || !out) return;
     memset(out, 0, sizeof(*out));

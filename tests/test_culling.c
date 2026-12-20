@@ -62,6 +62,24 @@ int main(void) {
     CHECK(ngrp == nlin);
     CHECK(contains(lin, nlin, 0));
 
+    /* Output-index overflow: more visible boxes than out_capacity is reported
+     * explicitly via SIZE_MAX; the buffer is not silently truncated. The partial
+     * list already written stays in the buffer. */
+    {
+        uint32_t small[1];
+        uint8_t  seen2[NBOX];
+        zcsr_view_t big = { -1000.0f, -1000.0f, 1000.0f, 1000.0f };
+        size_t visible = zcsr_cull_linear(boxes, NBOX, &big, lin, NBOX);
+        CHECK(visible > 1u);
+        CHECK(zcsr_cull_linear(boxes, NBOX, &big, small, 1u) == (size_t)-1);
+        CHECK(zcsr_grid_query(&grid, boxes, NBOX, &big, small, 1u, seen2)
+              == (size_t)-1);
+        /* Exact boundary: capacity == visible count is not overflow. */
+        CHECK(zcsr_cull_linear(boxes, NBOX, &big, lin, visible) == visible);
+        CHECK(zcsr_grid_query(&grid, boxes, NBOX, &big, grp, visible, seen)
+              == visible);
+    }
+
     /* View outside the world: nothing. */
     view = (zcsr_view_t){ 300, 300, 400, 400 };
     nlin = zcsr_cull_linear(boxes, NBOX, &view, lin, NBOX);

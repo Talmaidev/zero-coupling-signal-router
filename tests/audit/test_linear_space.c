@@ -63,8 +63,6 @@ static void make_light(zcsr_light* light, zcsr_light_type type)
     light->dir_x = 0.0f;
     light->dir_y = 0.0f;
     light->dir_z = -1.0f;
-    light->inner_angle = 0.2f;
-    light->outer_angle = 0.4f;
     light->r = 1.0f;
     light->g = 0.9f;
     light->b = 0.8f;
@@ -449,7 +447,6 @@ static void test_light2d_mapping(void)
     zcsr_light2d_env_input in3p;
     zcsr_light point;
     zcsr_light parallel;
-    zcsr_light spot;
     zcsr_linear_space_selection sel2d;
     zcsr_linear_space_selection sel25;
     zcsr_linear_space_selection sel3o;
@@ -487,23 +484,19 @@ static void test_light2d_mapping(void)
 
     make_light(&point, ZCSR_LIGHT_POINT);
     make_light(&parallel, ZCSR_LIGHT_PARALLEL);
-    make_light(&spot, ZCSR_LIGHT_SPOT);
 
-    /* ENV_2D: point + parallel accepted, spot rejected. */
+    /* ENV_2D: point + parallel accepted. SPOT is closed in the Light2D Tier 0
+     * contract and no longer exists in zcsr_light_type. */
     CHECK(zcsr_light2d_env_input_accepts_light(&in2d, &point),
           "2d accepts point");
     CHECK(zcsr_light2d_env_input_accepts_light(&in2d, &parallel),
           "2d accepts parallel");
-    CHECK(!zcsr_light2d_env_input_accepts_light(&in2d, &spot),
-          "2d rejects spot");
 
-    /* ENV_2_5D: point only; parallel and spot rejected. */
+    /* ENV_2_5D: point only; parallel rejected. */
     CHECK(zcsr_light2d_env_input_accepts_light(&in25, &point),
           "2.5d accepts point");
     CHECK(!zcsr_light2d_env_input_accepts_light(&in25, &parallel),
           "2.5d rejects parallel");
-    CHECK(!zcsr_light2d_env_input_accepts_light(&in25, &spot),
-          "2.5d rejects spot");
 
     /* 3D environments have no Light2D carrier: mapping fails and leaves the
      * caller's input untouched, so no Light2D input is produced for them. */

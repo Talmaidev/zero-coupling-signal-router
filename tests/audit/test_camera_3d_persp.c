@@ -255,6 +255,19 @@ static void case_clip_rejection(void) {
               "clip: valid range accepted");
     CHECK_MSG(near_f(c.near_z, 1.0f, 1e-6f), "clip: near updated");
     CHECK_MSG(near_f(c.far_z, 500.0f, 1e-6f), "clip: far updated");
+
+    /* Half-open clip interval endpoints: depth == near rejected,
+     * depth == far accepted. Eye at origin, pitch/yaw 0, looks toward -Z:
+     * point z = -d projects to depth = d. */
+    CHECK_MSG(zcsr_camera_3d_persp_set_clip(&c, 1.0f, 10.0f),
+              "clip: endpoint range accepted");
+    CHECK_MSG(!zcsr_camera_3d_persp_project(&c, 0.0f, 0.0f, -1.0f,
+                                             &px, &py, &depth),
+              "clip: depth == near rejected");
+    CHECK_MSG(zcsr_camera_3d_persp_project(&c, 0.0f, 0.0f, -10.0f,
+                                            &px, &py, &depth),
+              "clip: depth == far accepted");
+    CHECK_MSG(near_f(depth, 10.0f, 1e-5f), "clip: far-end depth preserved");
 }
 
 static void case_fov_rejection(void) {
