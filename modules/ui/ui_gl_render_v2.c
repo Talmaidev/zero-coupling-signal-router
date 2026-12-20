@@ -11,20 +11,23 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
+#include <math.h>
 
 #define ZCSR_UI_CLIP_STACK_DEPTH 8
 
-static zcsr_gl_texture lookup(const zcsr_ui_gl_resource* res, size_t count, uint32_t key)
+static const zcsr_ui_gl_resource* lookup_res(const zcsr_ui_gl_resource* res, size_t count,
+                                              uint32_t key)
 {
     size_t i;
-    if (res == NULL || key == 0u) return 0;
+    if (res == NULL || key == 0u) return NULL;
     for (i = 0; i < count; ++i) {
-        if (res[i].resource_key == key) return res[i].texture;
+        if (res[i].resource_key == key) return &res[i];
     }
-    return 0;
+    return NULL;
 }
 
-void zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
+ZCSR_Result zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
                           const zcsr_ui_gl_resource* res, size_t res_count)
 {
     /* Clip stack: intersect-on-push, restore-on-pop. Depth is bounded so a malformed
@@ -35,7 +38,7 @@ void zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
     uint32_t cmd_count = 0;
     uint32_t i;
 
-    if (renderer == NULL || ui == NULL) return;
+    if (renderer == NULL || ui == NULL) return ZCSR_ERR_NULL_POINTER;
     zcsr_ui_get_draw_command_count(ui, &cmd_count);
 
     for (i = 0; i < cmd_count; i++) {
@@ -73,14 +76,44 @@ void zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
             break;
 
         case ZCSR_DRAW_IMAGE: {
-            zcsr_gl_texture tex = lookup(res, res_count, cmd.resource_key);
+            const zcsr_ui_gl_resource* entry = lookup_res(res, res_count, cmd.resource_key);
+            zcsr_gl_texture tex = entry != NULL ? entry->texture : 0;
             if (tex != 0) {
                 float u0 = cmd.uv_rect.x;
                 float v0 = cmd.uv_rect.y;
-                float u1 = u0 + ((cmd.uv_rect.width  > 0.0f) ? cmd.uv_rect.width  : 1.0f);
-                float v1 = v0 + ((cmd.uv_rect.height > 0.0f) ? cmd.uv_rect.height : 1.0f);
-                zcsr_gl_queue_atlas_sprite(renderer, tex, x, y, w, h,
-                                           u0, v0, u1, v1, cr, cg, cb, ca);
+                float uw = (cmd.uv_rect.width  > 0.0f) ? cmd.uv_rect.width  : 1.0f;
+                float vh = (cmd.uv_rect.height > 0.0f) ? cmd.uv_rect.height : 1.0f;
+                float dx = x, dy = y, dw = w, dh = h;
+                float sw = (float)entry->source_w;
+                float sh = (float)entry->source_h;
+                bool size_known = sw > 0.0f && sh > 0.0f && dw > 0.0f && dh > 0.0f;
+
+                if (size_known && cmd.image_fit == ZCSR_IMAGE_CONTAIN) {
+                    /* Letterbox: fit the whole source inside the dest, centered. */
+                    float scale = fminf(dw / sw, dh / sh);
+                    float drew = sw * scale;
+                    float dret = sh * scale;
+                    dx = x + (dw - drew) * 0.5f;
+                    dy = y + (dh - dret) * 0.5f;
+                    dw = drew;
+                    dh = dret;
+                } else if (size_known && cmd.image_fit == ZCSR_IMAGE_COVER) {
+                    /* Crop the source UV to the dest aspect so it fills the rect. */
+                    float sa = sw / sh;
+                    float da = dw / dh;
+                    float uc = u0 + uw * 0.5f;
+                    float vc = v0 + vh * 0.5f;
+                    if (sa > da) {
+                        uw *= da / sa;
+                        u0 = uc - uw * 0.5f;
+                    } else if (sa < da) {
+                        vh *= sa / da;
+                        v0 = vc - vh * 0.5f;
+                    }
+                }
+                /* ZCSR_IMAGE_STRETCH, or an unknown source size, fills the rect. */
+                zcsr_gl_queue_atlas_sprite(renderer, tex, dx, dy, dw, dh,
+                                           u0, v0, u0 + uw, v0 + vh, cr, cg, cb, ca);
             } else {
                 zcsr_gl_fill_rect(renderer, x, y, w, h, 0.35f, 0.10f, 0.42f, 0.85f);
                 zcsr_gl_draw_rect(renderer, x, y, w, h, 1.0f, 0.85f, 0.20f, 0.90f, 1.0f);
@@ -128,4 +161,5 @@ void zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
 
     /* 绘制结束必须解除裁剪，否则会污染宿主后续的其它渲染 */
     if (clip_depth > 0) zcsr_gl_scissor_off(renderer);
+    return ZCSR_OK;
 }

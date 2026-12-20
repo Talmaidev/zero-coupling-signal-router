@@ -19,7 +19,9 @@ ZCSR_Result zcsr_toggle_get_value(const ZCSR_UI* ui, ZCSR_NodeId id, bool* out)
 
 ZCSR_Result zcsr_toggle_set_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uint32_t n)
 {
-    return zcsr_button_set_text(ui, id, t, n);
+    /* The shared writer carries no button component check; a toggle is a valid
+     * text-bearing component, so the old button-only check never applied here. */
+    return ui_node_write_text(ui, id, t, n);
 }
 
 ZCSR_Result zcsr_toggle_set_enabled(ZCSR_UI* ui, ZCSR_NodeId id, bool e)

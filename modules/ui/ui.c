@@ -4,6 +4,12 @@
 
 static ZCSR_UI g_ui_pool[ZCSR_UI_MAX_INSTANCE_COUNT];
 
+/* Approximate advance of the built-in bitmap font in pixels. Precise caret /
+ * selection x needs per-glyph metrics, which the runtime does not expose yet;
+ * caret and selection use the same advance so they stay aligned. This is a
+ * layout approximation, not a font-metric contract. */
+#define ZCSR_UI_CARET_ADVANCE_PX 7.0f
+
 static ZCSR_UI* ui_pool_acquire(void)
 {
     uint32_t i;
@@ -88,15 +94,38 @@ const ZCSR_UI_Node* ui_find_node_c(const ZCSR_UI* ui, ZCSR_NodeId id)
     return NULL;
 }
 
+/* Compile-time static component registry (ADMISSION_CONTRACT §2.1, §3.3).
+ * The X-macro list below is the single place a built-in component is registered;
+ * it expands into the read-only g_ui_components table. The runtime walks this
+ * fixed table by numeric func_id only: there is no runtime register/unregister
+ * API, no heap registry entry and no string-name lookup. An unregistered
+ * func_id fails closed at node creation. Per-component draw dispatch stays in
+ * the build_draw_list switch. */
+#define UI_COMPONENT_FUNCS(X) \
+    X(ZCSR_COMPONENT_PANEL)       \
+    X(ZCSR_COMPONENT_BUTTON)      \
+    X(ZCSR_COMPONENT_TOGGLE)      \
+    X(ZCSR_COMPONENT_SLIDER)      \
+    X(ZCSR_COMPONENT_DROPDOWN)     \
+    X(ZCSR_COMPONENT_LABEL)        \
+    X(ZCSR_COMPONENT_SEPARATOR)    \
+    X(ZCSR_COMPONENT_IMAGE)       \
+    X(ZCSR_COMPONENT_TEXT_INPUT)   \
+    X(ZCSR_COMPONENT_SCROLL_VIEW)
+
+typedef struct { ZCSR_ComponentId id; } ui_component_entry;
+static const ui_component_entry g_ui_components[] = {
+#define UI_COMPONENT_ENTRY(id) { id },
+    UI_COMPONENT_FUNCS(UI_COMPONENT_ENTRY)
+#undef UI_COMPONENT_ENTRY
+};
+#define UI_COMPONENT_COUNT (sizeof(g_ui_components) / sizeof(g_ui_components[0]))
+
 static bool is_valid_component(ZCSR_ComponentId c)
 {
-    switch (c) {
-    case ZCSR_COMPONENT_PANEL: case ZCSR_COMPONENT_BUTTON:
-    case ZCSR_COMPONENT_TOGGLE: case ZCSR_COMPONENT_SLIDER:
-    case ZCSR_COMPONENT_DROPDOWN: case ZCSR_COMPONENT_LABEL:
-    case ZCSR_COMPONENT_SEPARATOR: case ZCSR_COMPONENT_IMAGE:
-    case ZCSR_COMPONENT_TEXT_INPUT: case ZCSR_COMPONENT_SCROLL_VIEW:
-        return true;
+    uint32_t i;
+    for (i = 0; i < UI_COMPONENT_COUNT; ++i) {
+        if (g_ui_components[i].id == c) return true;
     }
     return false;
 }
@@ -423,15 +452,32 @@ ZCSR_Result zcsr_node_get_child_at(const ZCSR_UI* ui, ZCSR_NodeId id, uint32_t i
     return ZCSR_ERR_NOT_FOUND;
 }
 
+/* Move focus from the previous node to `id`, keeping the per-node focused
+ * flag in sync with focus_id (the draw path reads n->focused). */
+static void ui_apply_focus(ZCSR_UI* ui, ZCSR_NodeId id)
+{
+    ZCSR_UI_Node* prev = ui_find_node(ui, ui->focus_id);
+    ZCSR_UI_Node* cur = ui_find_node(ui, id);
+    if (prev != NULL) prev->focused = false;
+    if (cur != NULL) {
+        cur->focused = true;
+        cur->text_anchor = cur->caret_byte;   /* a new focus starts collapsed */
+    }
+    ui->focus_id = id;
+}
+
 ZCSR_Result zcsr_ui_set_focus(ZCSR_UI* ui, ZCSR_NodeId id)
 {
-    ZCSR_UI_Node* n;
+    ZCSR_UI_Node* prev;
     if (!ui) return ZCSR_ERR_NULL_POINTER;
-    if (id == ZCSR_NODE_INVALID) { ui->focus_id = ZCSR_NODE_INVALID; return ZCSR_OK; }
-    n = ui_find_node(ui, id);
-    if (!n) return ZCSR_ERR_NOT_FOUND;
-    n->text_anchor = n->caret_byte;   /* a new focus always starts collapsed */
-    ui->focus_id = id;
+    if (id == ZCSR_NODE_INVALID) {
+        prev = ui_find_node(ui, ui->focus_id);
+        if (prev != NULL) prev->focused = false;
+        ui->focus_id = ZCSR_NODE_INVALID;
+        return ZCSR_OK;
+    }
+    if (!ui_find_node(ui, id)) return ZCSR_ERR_NOT_FOUND;
+    ui_apply_focus(ui, id);
     return ZCSR_OK;
 }
 
@@ -442,12 +488,14 @@ ZCSR_Result zcsr_ui_get_focus(const ZCSR_UI* ui, ZCSR_NodeId* out)
     return ZCSR_OK;
 }
 
-void ui_emit_event(ZCSR_UI* ui, ZCSR_EventTypeEnum type, ZCSR_NodeId src, ZCSR_ComponentId comp)
+ZCSR_Result ui_emit_event(ZCSR_UI* ui, ZCSR_EventTypeEnum type, ZCSR_NodeId src,
+                          ZCSR_ComponentId comp, const ZCSR_EventPayload* payload)
 {
     uint32_t tail;
     if (ui->event_count >= ui->event_cap) {
         ZCSR_LOG_WARN("ui", "Event queue full, dropping event %d", type);
-        return;
+        ui->dropped_events++;
+        return ZCSR_ERR_QUEUE_FULL;
     }
     tail = (ui->event_head + ui->event_count) % ui->event_cap;
     memset(&ui->events[tail], 0, sizeof(ui->events[tail]));
@@ -455,7 +503,54 @@ void ui_emit_event(ZCSR_UI* ui, ZCSR_EventTypeEnum type, ZCSR_NodeId src, ZCSR_C
     ui->events[tail].source_node = src;
     ui->events[tail].source_component = comp;
     ui->events[tail].sequence = ui->event_sequence++;
+    if (payload != NULL) ui->events[tail].payload = *payload;
     ui->event_count++;
+    return ZCSR_OK;
+}
+
+/* ---- Payload builders: copy the node's committed state into the event so a
+ * poll consumer does not reach back into the mutable node. ---- */
+static void payload_from_toggle(const ZCSR_UI_Node* n, ZCSR_EventPayload* p)
+{
+    memset(p, 0, sizeof(*p));
+    p->data.toggle.value = n->bool_val;
+}
+
+static void payload_from_slider(const ZCSR_UI_Node* n, ZCSR_EventPayload* p)
+{
+    float range = n->float_max - n->float_min;
+    memset(p, 0, sizeof(*p));
+    p->data.slider.value = n->float_val;
+    p->data.slider.normalized = range > 0.001f ? (n->float_val - n->float_min) / range : 0.5f;
+}
+
+static void payload_from_dropdown(const ZCSR_UI_Node* n, ZCSR_EventPayload* p)
+{
+    memset(p, 0, sizeof(*p));
+    p->data.dropdown.selected_index = n->int_val;
+    p->data.dropdown.item_count = n->item_count;
+}
+
+static void payload_from_text(const ZCSR_UI_Node* n, ZCSR_EventPayload* p)
+{
+    uint32_t len = (uint32_t)strlen(n->text_buf);
+    uint32_t start = n->text_anchor < n->caret_byte ? n->text_anchor : n->caret_byte;
+    uint32_t end = n->text_anchor < n->caret_byte ? n->caret_byte : n->text_anchor;
+    memset(p, 0, sizeof(*p));
+    p->data.text.utf8 = n->text_buf;
+    p->data.text.byte_length = len;
+    p->data.text.cursor_byte = n->caret_byte;
+    p->data.text.selection_start_byte = start;
+    p->data.text.selection_end_byte = end;
+}
+
+static void payload_from_scroll(const ZCSR_UI_Node* n, ZCSR_EventPayload* p)
+{
+    memset(p, 0, sizeof(*p));
+    p->data.scroll.offset_x = n->scroll_x;
+    p->data.scroll.offset_y = n->scroll_y;
+    p->data.scroll.content_width = n->content_w;
+    p->data.scroll.content_height = n->content_h;
 }
 
 ZCSR_Result zcsr_ui_poll_event(ZCSR_UI* ui, ZCSR_UIEvent* out)
@@ -550,15 +645,23 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
         n = ui_find_node(ui, hit);
         if (n) n->hovered = true;
 
-        /* Slider drag while captured. */
+        /* Slider drag while captured. Pointer coordinates are world space, so
+         * the fraction is derived from the world rect, not the local rect. */
         if (ui->pressed_id != ZCSR_NODE_INVALID) {
             n = ui_find_node(ui, ui->pressed_id);
             if (n && n->component == ZCSR_COMPONENT_SLIDER && n->enabled) {
-                float t = (in->pointer_position.x - n->local_rect.x) / n->local_rect.width;
-                if (t < 0) t = 0;
-                if (t > 1) t = 1;
-                n->float_val = n->float_min + t * (n->float_max - n->float_min);
-                ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component);
+                ZCSR_Rect wr;
+                if (zcsr_node_get_world_rect(ui, n->id, &wr) == ZCSR_OK && wr.width > 0.0f) {
+                    float t = (in->pointer_position.x - wr.x) / wr.width;
+                    if (t < 0) t = 0;
+                    if (t > 1) t = 1;
+                    n->float_val = n->float_min + t * (n->float_max - n->float_min);
+                    {
+                        ZCSR_EventPayload p;
+                        payload_from_slider(n, &p);
+                        (void)ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component, &p);
+                    }
+                }
             }
         }
 
@@ -576,7 +679,11 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
                     n->scroll_y = ui->scroll_capture_start_offset + dx * total_range / track_h;
                     if (n->scroll_y < 0) n->scroll_y = 0;
                     if (n->scroll_y > total_range) n->scroll_y = total_range;
-                    ui_emit_event(ui, ZCSR_EVENT_SCROLL_CHANGED, n->id, n->component);
+                    {
+                        ZCSR_EventPayload p;
+                        payload_from_scroll(n, &p);
+                        (void)ui_emit_event(ui, ZCSR_EVENT_SCROLL_CHANGED, n->id, n->component, &p);
+                    }
                 }
             }
         }
@@ -589,34 +696,45 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
                 uint32_t di;
                 for (di = 0; di < ui->node_count; di++) {
                     ZCSR_UI_Node* d = &ui->nodes[di];
-                    if (d->component != ZCSR_COMPONENT_DROPDOWN || !d->popup_open) continue;
+                    ZCSR_Rect dw;
                     float row_h = 24.0f;
-                    float popup_h = d->item_count * row_h;
+                    float popup_h;
+                    float px, py, pw;
+                    float mx, my;
+                    if (d->component != ZCSR_COMPONENT_DROPDOWN || !d->popup_open) continue;
+                    /* Hit test in world space: the popup hangs off the node's
+                     * world rect, so nested parents' offsets accumulate correctly. */
+                    if (zcsr_node_get_world_rect(ui, d->id, &dw) != ZCSR_OK) continue;
+                    popup_h = d->item_count * row_h;
                     if (d->popup_max_h > 0 && popup_h > d->popup_max_h) popup_h = d->popup_max_h;
-                    float px = d->local_rect.x;
-                    float py = d->local_rect.y + d->local_rect.height;
-                    float pw = d->local_rect.width;
-                    float mx = in->pointer_position.x;
-                    float my = in->pointer_position.y;
+                    px = dw.x;
+                    py = dw.y + dw.height;
+                    pw = dw.width;
+                    mx = in->pointer_position.x;
+                    my = in->pointer_position.y;
                     /* Click inside a popup row? */
                     if (mx >= px && mx < px + pw && my >= py && my < py + popup_h &&
                         d->enabled) {
                         uint32_t row = (uint32_t)((my - py) / row_h);
                         if (row < d->item_count) {
+                            ZCSR_EventPayload p;
                             d->int_val = (int32_t)row;
                             d->popup_open = false;
-                            ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CHANGED, d->id, d->component);
-                            ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CLOSED, d->id, d->component);
+                            payload_from_dropdown(d, &p);
+                            (void)ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CHANGED, d->id, d->component, &p);
+                            (void)ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CLOSED, d->id, d->component, &p);
                             ui->pressed_id = ZCSR_NODE_INVALID;
                             ui->captured_pointer = 0;
                             return ZCSR_OK;
                         }
                     }
                     /* Click outside the dropdown button AND popup -> close. */
-                    if (! (mx >= d->local_rect.x && mx < d->local_rect.x + d->local_rect.width &&
-                           my >= d->local_rect.y && my < d->local_rect.y + d->local_rect.height)) {
+                    if (! (mx >= dw.x && mx < dw.x + dw.width &&
+                           my >= dw.y && my < dw.y + dw.height)) {
+                        ZCSR_EventPayload p;
                         d->popup_open = false;
-                        ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CLOSED, d->id, d->component);
+                        payload_from_dropdown(d, &p);
+                        (void)ui_emit_event(ui, ZCSR_EVENT_DROPDOWN_CLOSED, d->id, d->component, &p);
                     }
                 }
             }
@@ -625,25 +743,36 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
             if (n && n->enabled) {
                 n->pressed = true;
                 ui->pressed_id = hit;
-                ui->focus_id = hit;
+                ui_apply_focus(ui, hit);
                 ui->captured_pointer = in->pointer_id;
-                /* Slider: set value immediately. */
+                /* Slider: set value immediately (world-space pointer). */
                 if (n->component == ZCSR_COMPONENT_SLIDER) {
-                    float t = (in->pointer_position.x - n->local_rect.x) / n->local_rect.width;
-                    if (t < 0) t = 0;
-                if (t > 1) t = 1;
-                    n->float_val = n->float_min + t * (n->float_max - n->float_min);
-                    ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component);
+                    ZCSR_Rect wr;
+                    if (zcsr_node_get_world_rect(ui, n->id, &wr) == ZCSR_OK && wr.width > 0.0f) {
+                        float t = (in->pointer_position.x - wr.x) / wr.width;
+                        if (t < 0) t = 0;
+                        if (t > 1) t = 1;
+                        n->float_val = n->float_min + t * (n->float_max - n->float_min);
+                        {
+                            ZCSR_EventPayload p;
+                            payload_from_slider(n, &p);
+                            (void)ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component, &p);
+                        }
+                    }
                 }
-                /* ScrollView: check if clicking the scrollbar thumb. */
+                /* ScrollView: check if clicking the scrollbar thumb. The bar sits
+                 * at the right edge of the world rect so nested offsets stay correct. */
                 if (n->component == ZCSR_COMPONENT_SCROLL_VIEW) {
-                    float bar_x = n->local_rect.x + n->local_rect.width - 8.0f;
-                    if (in->pointer_position.x >= bar_x &&
-                        n->content_h > n->local_rect.height) {
-                        ui->scroll_capture_id = hit;
-                        ui->scroll_capture_start_y = in->pointer_position.y;
-                        ui->scroll_capture_start_offset = n->scroll_y;
-                        ui->pressed_id = ZCSR_NODE_INVALID; /* don't treat as button press */
+                    ZCSR_Rect wr;
+                    if (zcsr_node_get_world_rect(ui, n->id, &wr) == ZCSR_OK &&
+                        n->content_h > wr.height) {
+                        float bar_x = wr.x + wr.width - 8.0f;
+                        if (in->pointer_position.x >= bar_x) {
+                            ui->scroll_capture_id = hit;
+                            ui->scroll_capture_start_y = in->pointer_position.y;
+                            ui->scroll_capture_start_offset = n->scroll_y;
+                            ui->pressed_id = ZCSR_NODE_INVALID; /* don't treat as button press */
+                        }
                     }
                 }
             }
@@ -657,14 +786,18 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
             hit = hit_test(ui, in->pointer_position.x, in->pointer_position.y);
             if (hit == n->id && n->enabled) {
                 if (n->component == ZCSR_COMPONENT_BUTTON) {
-                    ui_emit_event(ui, ZCSR_EVENT_BUTTON_CLICKED, n->id, n->component);
+                    (void)ui_emit_event(ui, ZCSR_EVENT_BUTTON_CLICKED, n->id, n->component, NULL);
                 } else if (n->component == ZCSR_COMPONENT_TOGGLE) {
+                    ZCSR_EventPayload p;
                     n->bool_val = !n->bool_val;
-                    ui_emit_event(ui, ZCSR_EVENT_TOGGLE_CHANGED, n->id, n->component);
+                    payload_from_toggle(n, &p);
+                    (void)ui_emit_event(ui, ZCSR_EVENT_TOGGLE_CHANGED, n->id, n->component, &p);
                 } else if (n->component == ZCSR_COMPONENT_DROPDOWN) {
+                    ZCSR_EventPayload p;
                     n->popup_open = !n->popup_open;
-                    ui_emit_event(ui, n->popup_open ? ZCSR_EVENT_DROPDOWN_OPENED : ZCSR_EVENT_DROPDOWN_CLOSED,
-                                  n->id, n->component);
+                    payload_from_dropdown(n, &p);
+                    (void)ui_emit_event(ui, n->popup_open ? ZCSR_EVENT_DROPDOWN_OPENED : ZCSR_EVENT_DROPDOWN_CLOSED,
+                                         n->id, n->component, &p);
                 }
             }
         }
@@ -677,11 +810,19 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
         ZCSR_NodeId sv = hit_test(ui, in->pointer_position.x, in->pointer_position.y);
         n = ui_find_node(ui, sv);
         if (n && n->component == ZCSR_COMPONENT_SCROLL_VIEW && n->enabled) {
+            float max_sy = n->content_h - n->local_rect.height;
+            float max_sx = n->content_w - n->local_rect.width;
             n->scroll_y += in->wheel_y * 32.0f;
-            float max_s = n->content_h - n->local_rect.height;
+            n->scroll_x += in->wheel_x * 32.0f;
             if (n->scroll_y < 0) n->scroll_y = 0;
-            if (max_s > 0 && n->scroll_y > max_s) n->scroll_y = max_s;
-            ui_emit_event(ui, ZCSR_EVENT_SCROLL_CHANGED, n->id, n->component);
+            if (max_sy > 0 && n->scroll_y > max_sy) n->scroll_y = max_sy;
+            if (n->scroll_x < 0) n->scroll_x = 0;
+            if (max_sx > 0 && n->scroll_x > max_sx) n->scroll_x = max_sx;
+            {
+                ZCSR_EventPayload p;
+                payload_from_scroll(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_SCROLL_CHANGED, n->id, n->component, &p);
+            }
         }
         break;
     }
@@ -691,11 +832,21 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
         if (!n || !n->enabled) break;
         if (n->component == ZCSR_COMPONENT_BUTTON) {
             if (in->key == ZCSR_UI_KEY_ENTER || in->key == ZCSR_UI_KEY_SPACE)
-                ui_emit_event(ui, ZCSR_EVENT_BUTTON_CLICKED, n->id, n->component);
+                (void)ui_emit_event(ui, ZCSR_EVENT_BUTTON_CLICKED, n->id, n->component, NULL);
         } else if (n->component == ZCSR_COMPONENT_TOGGLE) {
             if (in->key == ZCSR_UI_KEY_ENTER || in->key == ZCSR_UI_KEY_SPACE) {
+                ZCSR_EventPayload p;
                 n->bool_val = !n->bool_val;
-                ui_emit_event(ui, ZCSR_EVENT_TOGGLE_CHANGED, n->id, n->component);
+                payload_from_toggle(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_TOGGLE_CHANGED, n->id, n->component, &p);
+            }
+        } else if (n->component == ZCSR_COMPONENT_DROPDOWN) {
+            if (in->key == ZCSR_UI_KEY_ENTER || in->key == ZCSR_UI_KEY_SPACE) {
+                ZCSR_EventPayload p;
+                n->popup_open = !n->popup_open;
+                payload_from_dropdown(n, &p);
+                (void)ui_emit_event(ui, n->popup_open ? ZCSR_EVENT_DROPDOWN_OPENED : ZCSR_EVENT_DROPDOWN_CLOSED,
+                                     n->id, n->component, &p);
             }
         } else if (n->component == ZCSR_COMPONENT_SLIDER) {
             float step = n->float_step > 0 ? n->float_step : (n->float_max - n->float_min) * 0.1f;
@@ -707,12 +858,20 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
             if (in->key == ZCSR_UI_KEY_END) n->float_val = n->float_max;
             if (n->float_val < n->float_min) n->float_val = n->float_min;
             if (n->float_val > n->float_max) n->float_val = n->float_max;
-            ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component);
+            {
+                ZCSR_EventPayload p;
+                payload_from_slider(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_SLIDER_CHANGED, n->id, n->component, &p);
+            }
         } else if (n->component == ZCSR_COMPONENT_TEXT_INPUT) {
             if (in->key == ZCSR_UI_KEY_ENTER) {
-                ui_emit_event(ui, ZCSR_EVENT_TEXT_SUBMITTED, n->id, n->component);
+                ZCSR_EventPayload p;
+                payload_from_text(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_TEXT_SUBMITTED, n->id, n->component, &p);
             } else if (in->key == ZCSR_UI_KEY_ESCAPE) {
-                ui_emit_event(ui, ZCSR_EVENT_TEXT_CANCELLED, n->id, n->component);
+                ZCSR_EventPayload p;
+                payload_from_text(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_TEXT_CANCELLED, n->id, n->component, &p);
             } else if (n->text_cap > 0) {
                 zcsr_text_edit te = node_text_view(n);
                 bool changed = false;
@@ -739,8 +898,11 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
                     break;
                 }
                 node_text_store(n, &te);
-                if (changed)
-                    ui_emit_event(ui, ZCSR_EVENT_TEXT_CHANGED, n->id, n->component);
+                if (changed) {
+                    ZCSR_EventPayload p;
+                    payload_from_text(n, &p);
+                    (void)ui_emit_event(ui, ZCSR_EVENT_TEXT_CHANGED, n->id, n->component, &p);
+                }
             }
         }
         break;
@@ -751,8 +913,10 @@ ZCSR_Result zcsr_ui_process_input(ZCSR_UI* ui, const ZCSR_Input* in)
         if (n && n->component == ZCSR_COMPONENT_TEXT_INPUT && n->enabled && n->text_cap > 0) {
             zcsr_text_edit te = node_text_view(n);
             if (zcsr_text_insert(&te, in->text_utf8, in->text_bytes) == ZCSR_TEXT_OK) {
+                ZCSR_EventPayload p;
                 node_text_store(n, &te);
-                ui_emit_event(ui, ZCSR_EVENT_TEXT_CHANGED, n->id, n->component);
+                payload_from_text(n, &p);
+                (void)ui_emit_event(ui, ZCSR_EVENT_TEXT_CHANGED, n->id, n->component, &p);
             }
         }
         break;
@@ -770,12 +934,24 @@ ZCSR_Result zcsr_ui_release_pointer(ZCSR_UI* ui, uint32_t pid)
     return ZCSR_OK;
 }
 
+/* Fixed draw-list pool: when full, the overflowing command is dropped and
+ * counted instead of silently overwriting the last slot. */
+static bool draw_pool_full(ZCSR_UI* ui)
+{
+    if (ui->draw_count >= ui->draw_cap) {
+        ui->dropped_draw++;
+        return true;
+    }
+    return false;
+}
+
 /* Helper: push a RECT draw command. */
 static void push_rect(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
                       ZCSR_Color c, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_RECT;
     cmd->source_node = id;
@@ -787,8 +963,9 @@ static void push_rect(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
 static void push_border(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
                         float thick, ZCSR_Color c, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_BORDER;
     cmd->source_node = id;
@@ -799,10 +976,12 @@ static void push_border(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
 }
 
 static void push_image(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
-                       uint32_t key, const ZCSR_Rect* uv, ZCSR_Color tint, int32_t layer)
+                       uint32_t key, const ZCSR_Rect* uv, ZCSR_Color tint,
+                       int32_t fit, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_IMAGE;
     cmd->source_node = id;
@@ -810,14 +989,16 @@ static void push_image(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
     cmd->color = tint;
     cmd->resource_key = key;
     cmd->uv_rect = *uv;
+    cmd->image_fit = fit;
     cmd->layer = layer;
 }
 
 static void push_text(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
                       const char* utf8, uint32_t bytes, ZCSR_Color c, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_TEXT;
     cmd->source_node = id;
@@ -830,8 +1011,9 @@ static void push_text(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r,
 
 static void push_clip_push(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_CLIP_PUSH;
     cmd->source_node = id;
@@ -841,8 +1023,9 @@ static void push_clip_push(ZCSR_UI* ui, ZCSR_NodeId id, const ZCSR_Rect* r, int3
 
 static void push_clip_pop(ZCSR_UI* ui, ZCSR_NodeId id, int32_t layer)
 {
-    if (ui->draw_count >= ui->draw_cap) return;
-    ZCSR_DrawCommand* cmd = &ui->draw_cmds[ui->draw_count++];
+    ZCSR_DrawCommand* cmd;
+    if (draw_pool_full(ui)) return;
+    cmd = &ui->draw_cmds[ui->draw_count++];
     memset(cmd, 0, sizeof(*cmd));
     cmd->type = ZCSR_DRAW_CLIP_POP;
     cmd->source_node = id;
@@ -902,7 +1085,7 @@ ZCSR_Result zcsr_ui_build_draw_list(ZCSR_UI* ui)
     static const ZCSR_Color knob_off    = {0.30f, 0.30f, 0.35f, 1.0f};
     static const ZCSR_Color caret_col   = {0.85f, 0.87f, 0.90f, 1.0f};
 
-    for (k = 0; k < node_count && ui->draw_count < ui->draw_cap; k++) {
+    for (k = 0; k < node_count; k++) {
         ZCSR_UI_Node* n = &ui->nodes[draw_order[k]];
         if (!n->visible) continue;
         ZCSR_Rect r;
@@ -1024,7 +1207,8 @@ ZCSR_Result zcsr_ui_build_draw_list(ZCSR_UI* ui)
                 uv.y = n->uv_y;
                 uv.width  = (n->uv_w > 0.0f) ? n->uv_w : 1.0f;
                 uv.height = (n->uv_h > 0.0f) ? n->uv_h : 1.0f;
-                push_image(ui, n->id, &r, n->resource_key, &uv, ui_bg_color(n, bg_color), layer);
+                push_image(ui, n->id, &r, n->resource_key, &uv, ui_bg_color(n, bg_color),
+                           n->fit_mode, layer);
             } else {
                 push_rect(ui, n->id, &r, (ZCSR_Color){0.08f,0.09f,0.11f,1.0f}, layer);
                 push_border(ui, n->id, &r, 1.0f, border_col, layer);
@@ -1032,15 +1216,25 @@ ZCSR_Result zcsr_ui_build_draw_list(ZCSR_UI* ui)
             break;
         }
 
-        /* ---- TextInput: bg + text + caret ---- */
+        /* ---- TextInput: bg + selection + text + caret ---- */
         case ZCSR_COMPONENT_TEXT_INPUT: {
+            const float caret_advance = ZCSR_UI_CARET_ADVANCE_PX;
+            uint32_t sel_start = n->text_anchor < n->caret_byte ? n->text_anchor : n->caret_byte;
+            uint32_t sel_end = n->text_anchor < n->caret_byte ? n->caret_byte : n->text_anchor;
             push_rect(ui, n->id, &r, n->focused ? (ZCSR_Color){0.10f,0.13f,0.18f,1.0f} : bg_color, layer);
             if (n->text_buf[0] != '\0')
                 push_text(ui, n->id, &r, n->text_buf, (uint32_t)strlen(n->text_buf), text_col, layer);
             push_border(ui, n->id, &r, 1.0f, n->focused ? (ZCSR_Color){0.30f,0.60f,0.90f,1.0f} : border_col, layer);
-            /* Caret: thin vertical line */
             if (n->focused) {
-                ZCSR_Rect caret = { r.x + 8.0f + n->caret_byte * 7.0f, r.y + 4.0f, 2.0f, r.height - 8.0f };
+                if (sel_start != sel_end) {
+                    ZCSR_Rect sel = { r.x + 8.0f + (float)sel_start * caret_advance,
+                                      r.y + 4.0f,
+                                      (float)(sel_end - sel_start) * caret_advance,
+                                      r.height - 8.0f };
+                    push_rect(ui, n->id, &sel, (ZCSR_Color){0.30f,0.60f,0.90f,0.35f}, layer + 1);
+                }
+                ZCSR_Rect caret = { r.x + 8.0f + (float)n->caret_byte * caret_advance,
+                                    r.y + 4.0f, 2.0f, r.height - 8.0f };
                 push_rect(ui, n->id, &caret, caret_col, layer + 1);
             }
             break;
@@ -1112,5 +1306,19 @@ ZCSR_Result zcsr_node_get_color(const ZCSR_UI* ui, ZCSR_NodeId id,
     case ZCSR_COLOR_BORDER: *out = n->border_color; break;
     default: return ZCSR_ERR_INVALID_ARGUMENT;
     }
+    return ZCSR_OK;
+}
+
+ZCSR_Result zcsr_ui_get_dropped_events(const ZCSR_UI* ui, uint32_t* out_count)
+{
+    if (!ui || !out_count) return ZCSR_ERR_NULL_POINTER;
+    *out_count = ui->dropped_events;
+    return ZCSR_OK;
+}
+
+ZCSR_Result zcsr_ui_get_dropped_draw(const ZCSR_UI* ui, uint32_t* out_count)
+{
+    if (!ui || !out_count) return ZCSR_ERR_NULL_POINTER;
+    *out_count = ui->dropped_draw;
     return ZCSR_OK;
 }

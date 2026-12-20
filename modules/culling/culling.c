@@ -27,10 +27,13 @@ size_t zcsr_cull_linear(const zcsr_aabb_t* boxes, size_t count,
     if (!boxes || !view || !out_indices) return 0;
     for (i = 0; i < count; ++i) {
         if (zcsr_aabb_in_view(&boxes[i], view)) {
-            if (n >= out_capacity) return n;
-            out_indices[n++] = (uint32_t)i;
+            /* Keep counting past the buffer so an overflow is reported
+             * explicitly via the sentinel instead of silently truncating. */
+            if (n < out_capacity) out_indices[n] = (uint32_t)i;
+            ++n;
         }
     }
+    if (n > out_capacity) return ZCSR_BITMAP_BAD_COUNT;
     return n;
 }
 
@@ -95,12 +98,14 @@ size_t zcsr_grid_query(const zcsr_grid_t* g, const zcsr_aabb_t* boxes, size_t bo
             while (idx != ZCSR_CULL_EMPTY) {
                 if (!seen[idx] && zcsr_aabb_in_view(&boxes[idx], view)) {
                     seen[idx] = 1;
-                    if (n < out_capacity) out_indices[n++] = idx;
+                    if (n < out_capacity) out_indices[n] = idx;
+                    ++n;
                 }
                 idx = g->next[idx];
             }
         }
     }
+    if (n > out_capacity) return ZCSR_BITMAP_BAD_COUNT;
     return n;
 }
 

@@ -68,8 +68,8 @@ typedef struct zcsr_linear_binding_shadow {
  * grade is the distance grade used by the perspective environment. */
 typedef struct zcsr_linear_binding_palette {
     zcsr_linear_rgb ambient;
-    float exposure;        /* positive linear scaling; <= 0 means 1.0 */
-    float grade_amount;    /* 0 = off, 1 = replace albedo with grade_color */
+    float exposure;        /* positive linear scaling; must be > 0 */
+    float grade_amount;    /* 0 = off, 1 = replace albedo with grade_color; [0,1] */
     zcsr_linear_rgb grade_color;
     zcsr_linear_rgb clear_color;
     float clear_alpha;
@@ -110,10 +110,16 @@ typedef struct zcsr_linear_space_3d_binding {
     zcsr_linear_binding_light lights[ZCSR_LINEAR_BINDING_MAX_LIGHTS];
 } zcsr_linear_space_3d_binding;
 
-/* Validate one light entry: kind in range, vectors finite, intensity/decay
- * non-negative and finite, cone cosines in [-1, 1]. Kept header-inline so a
- * carrier can validate the neutral binding without linking environment or
- * camera modules. */
+/* Validate one light entry: kind in range, vectors finite, intensity
+ * non-negative and finite, cone cosines in [-1, 1].
+ *
+ * The 3D carrier shader applies a fixed 1/d² attenuation and does NOT consume
+ * `radius` / `decay`; the fields are retained for ABI/JSON round-trip only.
+ * A non-zero radius or decay is therefore rejected here instead of being
+ * silently ignored. (The 2D / 2.5D oracle and the Light2D GPU pass do consume
+ * their own radius/decay through the env light query, not through this validator.)
+ * Kept header-inline so a carrier can validate the neutral binding without
+ * linking environment or camera modules. */
 static inline bool zcsr_linear_binding_light_is_valid(
     const zcsr_linear_binding_light* light)
 {
@@ -137,6 +143,10 @@ static inline bool zcsr_linear_binding_light_is_valid(
         light->decay < 0.0f) {
         return false;
     }
+    /* 3D carrier fixed attenuation: radius/decay are accepted as zero only. */
+    if (light->radius != 0.0f || light->decay != 0.0f) {
+        return false;
+    }
     if (light->inner_cos < -1.0f || light->inner_cos > 1.0f ||
         light->outer_cos < -1.0f || light->outer_cos > 1.0f) {
         return false;
@@ -154,9 +164,10 @@ void zcsr_linear_binding_light_default_parallel(
 
 /* Validate the whole binding for carrier consumption: env_id is a 3D closed
  * environment, the camera and shadow matrices/directions are finite, bias is in
- * [0,1], the light count is within the cap and every light kind matches the
- * closed-environment policy (3D_ORTHO: PARALLEL only; 3D_PERSPECTIVE: POINT /
- * SPOT). Header-inline so the carrier never links environment factories. */
+ * [0,1], shadow map_size is 0 (carrier default) or in [1, 4096], the light count
+ * is within the cap and every light kind is declared supported by the bound
+ * environment's own policy bitmask (3D_ORTHO: PARALLEL only; 3D_PERSPECTIVE:
+ * POINT / SPOT). Header-inline so the carrier never links environment factories. */
 static inline bool zcsr_linear_binding_3d_is_valid(
     const zcsr_linear_space_3d_binding* binding)
 {
@@ -167,6 +178,21 @@ static inline bool zcsr_linear_binding_3d_is_valid(
         return false;
     }
     if (binding->env == NULL) return false;
+    if (binding->shadow.map_size < 0 || binding->shadow.map_size > 4096) {
+        return false;
+    }
+    {
+        const zcsr_linear_binding_palette* pal = &binding->palette;
+        if (!isfinite(pal->exposure) || pal->exposure <= 0.0f) return false;
+        if (!isfinite(pal->grade_amount) || pal->grade_amount < 0.0f ||
+            pal->grade_amount > 1.0f) return false;
+        if (!isfinite(pal->grade_color.r) || !isfinite(pal->grade_color.g) ||
+            !isfinite(pal->grade_color.b)) return false;
+        if (!isfinite(pal->clear_color.r) || !isfinite(pal->clear_color.g) ||
+            !isfinite(pal->clear_color.b)) return false;
+        if (!isfinite(pal->clear_alpha) || pal->clear_alpha < 0.0f ||
+            pal->clear_alpha > 1.0f) return false;
+    }
     for (i = 0; i < 16; ++i) {
         if (!isfinite(binding->view.m[i]) ||
             !isfinite(binding->projection.m[i]) ||
@@ -196,16 +222,9 @@ static inline bool zcsr_linear_binding_3d_is_valid(
     for (i = 0; i < binding->light_count; ++i) {
         const zcsr_linear_binding_light* light = &binding->lights[i];
         if (!zcsr_linear_binding_light_is_valid(light)) return false;
-        /* Closed-environment light policy: ortho accepts parallel only;
-         * perspective accepts point / spot only. */
-        if (binding->env_id == ZCSR_LINEAR_ENV_3D_ORTHO) {
-            if (light->kind != ZCSR_ENV_LIGHT_PARALLEL) return false;
-        } else {
-            if (light->kind != ZCSR_ENV_LIGHT_POINT &&
-                light->kind != ZCSR_ENV_LIGHT_SPOT) {
-                return false;
-            }
-        }
+        /* Closed-environment light policy travels with the bound env descriptor;
+         * the binding layer does not switch on env_id to rebuild it. */
+        if (!zcsr_env_allows_light(binding->env, light->kind)) return false;
     }
     return true;
 }

@@ -91,6 +91,7 @@ zcsr_vec3 zcsr_mat4_transform_point(const zcsr_mat4* matrix, zcsr_vec3 p) {
     return result;
 }
 
+
 float zcsr_shadow_pcf(const zcsr_shadow_map* map,
                       const zcsr_mat4* light_view_projection,
                       zcsr_vec3 world_point) {

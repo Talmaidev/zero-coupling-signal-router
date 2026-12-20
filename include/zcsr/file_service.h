@@ -9,6 +9,10 @@
  * - Asset Catalog
  * - Import Pipeline
  * - Resource Manager
+ *
+ * 命名边界：本服务只做路径解析与文件 IO；`zcsr_assets_*` 是其上层的导入门面，
+ * `zcsr_resource_*` 是独立的槽位/句柄/引用计数管理器。三者互不持有对方的句柄，
+ * 本服务也不缓存或解码资产字节。
  */
 #ifndef ZCSR_FILE_SERVICE_H
 #define ZCSR_FILE_SERVICE_H

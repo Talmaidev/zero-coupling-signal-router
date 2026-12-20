@@ -957,7 +957,12 @@ target_link_libraries(zcsr_scene_submit PUBLIC
   zcsr_scene zcsr_scene_render zcsr_glrender
   zcsr_camera_2_5d zcsr_camera_3d_ortho zcsr_camera_3d_persp zcsr_linear_space)
 zcsr_module(sprite)     # Lit sprite renderer (uses G-buffer from light2d)
+# Camera types appear in the public sprite header (PUBLIC). glrender is an
+# implementation dependency: the source submits through the glrender batch
+# queue, atlas rotation and Light2D geo face; the header only forwards
+# zcsr_gl_renderer, so glrender stays PRIVATE, mirroring the glrender/culling rule.
 target_link_libraries(zcsr_sprite PUBLIC zcsr_camera_2d zcsr_camera_2_5d)
+target_link_libraries(zcsr_sprite PRIVATE zcsr_glrender)
 zcsr_module(viewport)  # Engine-owned viewport fit + coordinate transform
 zcsr_module(file_service) # Unified File Service + VFS/Mount + Win32(file_win32.c) / POSIX(file_posix.c) backends
 if(NOT WIN32)

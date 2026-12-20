@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 #define ZCSR_SCENE_MAX_ENTITIES 4096u
-#define ZCSR_SCENE_MAX_LAYERS 64
+#define ZCSR_SCENE_MAX_LAYERS 64 /* valid entity layer range: [0, ZCSR_SCENE_MAX_LAYERS) */
 
 typedef uint64_t zcsr_entity_id;
 
@@ -79,7 +79,10 @@ typedef struct zcsr_scene {
 
 void zcsr_scene_init(zcsr_scene* s);
 
-/* Adds an entity and returns its stable id, or 0 when full/invalid. */
+/* Adds an entity and returns its stable id, or 0 when full/invalid.
+ * Rejected without insertion: any non-finite field (x/y/z, w/h, rotation,
+ * pivot, tint), or a layer outside [0, ZCSR_SCENE_MAX_LAYERS). Negative w/h are
+ * normalized to 0 and a zero tint alpha is normalized to 1.0 before storage. */
 zcsr_entity_id zcsr_scene_add(zcsr_scene* s, const zcsr_scene_entity* entity);
 
 bool zcsr_scene_remove(zcsr_scene* s, zcsr_entity_id id);

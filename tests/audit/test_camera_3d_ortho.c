@@ -206,6 +206,36 @@ static void case_ortho_size_rejected(void) {
               "ortho_size: negative rejected");
 }
 
+/* Distance domain: distance < 0 rejected; distance == 0 legal (eye = target,
+ * basis still built independently from the Euler angles). The contract is
+ * distance < 0, not distance <= 0. */
+static void case_distance_domain(void) {
+    zcsr_camera_3d_ortho c;
+    zcsr_camera_3d_ortho_view v;
+    float px, py, depth;
+
+    zcsr_camera_3d_ortho_init(&c, 1920, 1080, 0.0f, 0.0f, 0.0f,
+                               0.0f, 5.0f);
+    CHECK_MSG(zcsr_camera_3d_ortho_view_make(&c, &v),
+              "distance: zero distance view made");
+    CHECK_MSG(near_f(v.eye_x, 0.0f, 1e-5f) && near_f(v.eye_y, 0.0f, 1e-5f) &&
+              near_f(v.eye_z, 0.0f, 1e-5f),
+              "distance: eye = target at d=0");
+    /* pitch = 0: f = (0,0,-1); point z = -3 -> zt = 3, depth = 0 + 3 > 0. */
+    CHECK_MSG(zcsr_camera_3d_ortho_project(&c, 0.0f, 0.0f, -3.0f,
+                                           &px, &py, &depth),
+              "distance: forward point accepted at d=0");
+    CHECK_MSG(near_f(depth, 3.0f, 1e-3f), "distance: depth = zt at d=0");
+
+    zcsr_camera_3d_ortho_init(&c, 1920, 1080, 0.0f, 0.0f, 0.0f,
+                               -2.0f, 5.0f);
+    CHECK_MSG(!zcsr_camera_3d_ortho_view_make(&c, &v),
+              "distance: negative rejected");
+    CHECK_MSG(!zcsr_camera_3d_ortho_project(&c, 0.0f, 0.0f, -3.0f,
+                                             &px, &py, &depth),
+              "distance: project rejected on negative distance");
+}
+
 static void case_viewport_rejected(void) {
     zcsr_camera_3d_ortho c;
     zcsr_camera_3d_ortho_view v;
@@ -426,6 +456,7 @@ int main(void) {
     case_pitch_45_spot_check();
     case_depth_behind_rejected();
     case_ortho_size_rejected();
+    case_distance_domain();
     case_viewport_rejected();
     case_vertical_top_down_accepted();
     case_near_limit_pose_accepted();

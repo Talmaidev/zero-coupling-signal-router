@@ -353,6 +353,28 @@ static int run_gl(void) {
         return 1;
     }
 
+    /* Mesh slot capacity: 64 fixed slots. Fill the remaining slots with copies
+     * of the cube; the 65th create must be rejected with a zero handle instead
+     * of silently overwriting a slot. */
+    {
+        enum { MESH_SLOTS = 64 };
+        uint32_t k;
+        zcsr_gl_3d_mesh extra;
+        for (k = 1u; k < (uint32_t)MESH_SLOTS; ++k) {
+            extra = zcsr_gl_3d_mesh_create(r, &desc);
+            if (extra == 0u) {
+                expect_true(false, "mesh slot filled to 64");
+                break;
+            }
+        }
+        expect_true(zcsr_gl_3d_mesh_create(r, &desc) == 0u,
+                    "65th mesh rejected at fixed slot capacity");
+        /* Release the extra copies before the main flow proceeds. */
+        for (k = 2u; k <= (uint32_t)MESH_SLOTS; ++k) {
+            zcsr_gl_3d_mesh_destroy(r, (zcsr_gl_3d_mesh)k);
+        }
+    }
+
     zcsr_gl_3d_mat4_identity(identity);
     zcsr_gl_3d_mat4_identity(bad);
     bad[0] = 2.0f;  /* diag(2,1,1): non-uniform scale, rejected */

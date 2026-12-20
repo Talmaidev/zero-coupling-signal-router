@@ -13,6 +13,19 @@ static void check(int condition, const char* what) {
     }
 }
 
+/* Double-precision analytic cot(theta) for the bridge's float k reference. */
+static double ref_cot_deg(double deg) {
+    const double pi = 3.14159265358979323846;
+    double rad = deg * pi / 180.0;
+    return cos(rad) / sin(rad);
+}
+
+/* Double-precision analytic sin(theta) for the bridge's float ppu reference. */
+static double ref_sin_deg(double deg) {
+    const double pi = 3.14159265358979323846;
+    return sin(deg * pi / 180.0);
+}
+
 static void test_camera_adapter(void) {
     zcsr_camera_3d_ortho scene_cam;
     zcsr_camera_2_5d camera;
@@ -26,7 +39,9 @@ static void test_camera_adapter(void) {
     scene_cam.view_w = 1280;
     scene_cam.view_h = 720;
     check(zcsr_scene_submit_camera_2_5d(&scene_cam, &camera), "45deg camera adapts");
-    check(fabsf(camera.px_per_unit - 72.0f) < 1e-4f, "ppu = view_h/(2*ortho)");
+    /* Scheme B: p = s·sin(theta); s = view_h/(2*ortho_size) = 72. */
+    check(fabsf(camera.px_per_unit - 72.0f * (float)ref_sin_deg(45.0)) < 1e-3f,
+          "ppu = s * sin(pitch)");
     check(fabsf(camera.height_shear - 1.0f) < 1e-4f, "45deg shear = 1");
     check(camera.center_x == 4.0f, "center_x = target_x");
     check(fabsf(camera.center_y - 5.0f) < 1e-4f,
@@ -58,13 +73,6 @@ static void make_base_ortho(zcsr_camera_3d_ortho* cam, float pitch_deg) {
     cam->ortho_size = 5.0f;
     cam->view_w = 1280;
     cam->view_h = 720;
-}
-
-/* Double-precision analytic cot(theta) for the bridge's float k reference. */
-static double ref_cot_deg(double deg) {
-    const double pi = 3.14159265358979323846;
-    double rad = deg * pi / 180.0;
-    return cos(rad) / sin(rad);
 }
 
 static void check_untouched(const zcsr_camera_2_5d* camera,
@@ -103,8 +111,9 @@ static void test_camera_adapter_pitch_bounds(void) {
         err = fabs((double)camera.height_shear - ref);
         check(err <= cases[i].rel_tol * fabs(ref),
               "shear matches analytic cot");
-        check(fabsf(camera.px_per_unit - 72.0f) < 1e-4f,
-              "ppu = view_h/(2*ortho)");
+        /* Scheme B: p = s·sin(theta); s = view_h/(2*ortho_size) = 72. */
+        check(fabsf(camera.px_per_unit - 72.0f * (float)ref_sin_deg(cases[i].pitch)) < 1e-3f,
+              "ppu = s * sin(pitch)");
         check(camera.center_x == 4.0f, "center_x = target_x");
         check(camera.view_w == 1280 && camera.view_h == 720, "viewport copied");
         check(fabsf(camera.center_y -
@@ -215,6 +224,50 @@ static void test_camera_adapter_reject(void) {
               "degenerate ortho_size rejected");
         check_untouched(&camera, &sentinel, "ortho_size leaves out untouched");
     }
+}
+
+/* M1 axis-mapping consistency: the bridged 2.5D camera and the source 3D
+ * ortho camera must land the same world point on the same screen pixel under
+ * (x3,y3,z3) = (x2,z2,y2). Anchor per CAMERA_MATH_MODEL.md §6.3: s = 108,
+ * theta = 45°, target t2 = (0,2,3), P2 = (0,5,7); the 3D ortho vertical
+ * offset is -s*y_v ≈ -76.37 px. */
+static void test_bridge_m1_axis_consistency(void) {
+    zcsr_camera_3d_ortho ortho;
+    zcsr_camera_2_5d camera;
+    float px_o = 0.0f, py_o = 0.0f, depth_o = 0.0f;
+    float px_b = 0.0f, py_b = 0.0f;
+    double y_v;
+    double s = 108.0;
+    /* P3 = (x2, z2, y2) = (0, 7, 5); target t3 = (t_x, t_z, t_y) = (0, 3, 2):
+     * target_y is the height target (= t3 y3), target_z the depth target (= t3 z3). */
+    memset(&ortho, 0, sizeof(ortho));
+    ortho.target_x = 0.0f;
+    ortho.target_y = 3.0f;
+    ortho.target_z = 2.0f;
+    ortho.pitch_deg = 45.0f;
+    ortho.yaw_deg = 0.0f;
+    ortho.roll_deg = 0.0f;
+    ortho.distance = 20.0f;
+    ortho.ortho_size = 5.0f;
+    ortho.view_w = 1920;
+    ortho.view_h = 1080;
+
+    check(zcsr_scene_submit_camera_2_5d(&ortho, &camera), "M1: bridge adapts");
+    check(zcsr_camera_3d_ortho_project(&ortho, 0.0f, 7.0f, 5.0f,
+                                      &px_o, &py_o, &depth_o),
+          "M1: ortho projects point");
+    check(zcsr_camera_2_5d_world_to_px(&camera, 0.0f, 5.0f, 7.0f,
+                                       &px_b, &py_b),
+          "M1: bridged 2.5D projects point");
+
+    /* Analytic 3D vertical coordinate: y_v = cosθ(y3-t_y) - sinθ(z3-t_z),
+     * with t_y = ortho.target_y (height), t_z = ortho.target_z (depth). */
+    y_v = cos(45.0 * 3.14159265358979323846 / 180.0) * (7.0 - ortho.target_y)
+          - sin(45.0 * 3.14159265358979323846 / 180.0) * (5.0 - ortho.target_z);
+    check(fabsf((py_b - 1080.0f / 2.0f) - (float)(-s * y_v)) < 1e-2f,
+          "M1: bridged vertical offset matches §6.3 anchor");
+    check(fabsf(px_o - px_b) < 1e-3f, "M1: screen x agrees");
+    check(fabsf(py_o - py_b) < 1e-3f, "M1: screen y agrees");
 }
 
 static void test_world_quad(void) {
@@ -382,6 +435,7 @@ int main(void) {
     test_camera_adapter();
     test_camera_adapter_pitch_bounds();
     test_camera_adapter_reject();
+    test_bridge_m1_axis_consistency();
     test_world_quad();
     test_lit_order();
     test_lit_order_cross_layer();

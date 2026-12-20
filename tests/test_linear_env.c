@@ -75,6 +75,27 @@ int main(void) {
     CHECK(env2d != env25 && env25 != env3o && env3o != env3p,
           "environments are distinct descriptors");
 
+    /* Light-kind policy travels with the env descriptor. The binding layer must
+     * not switch on env_id to rebuild this table. */
+    CHECK(zcsr_env_allows_light(env2d, ZCSR_ENV_LIGHT_POINT) &&
+          zcsr_env_allows_light(env2d, ZCSR_ENV_LIGHT_PARALLEL) &&
+          !zcsr_env_allows_light(env2d, ZCSR_ENV_LIGHT_SPOT),
+          "2d allows point/parallel, not spot");
+    CHECK(zcsr_env_allows_light(env25, ZCSR_ENV_LIGHT_POINT) &&
+          !zcsr_env_allows_light(env25, ZCSR_ENV_LIGHT_PARALLEL) &&
+          !zcsr_env_allows_light(env25, ZCSR_ENV_LIGHT_SPOT),
+          "2.5d allows point only");
+    CHECK(zcsr_env_allows_light(env3o, ZCSR_ENV_LIGHT_PARALLEL) &&
+          !zcsr_env_allows_light(env3o, ZCSR_ENV_LIGHT_POINT) &&
+          !zcsr_env_allows_light(env3o, ZCSR_ENV_LIGHT_SPOT),
+          "3d ortho allows parallel only");
+    CHECK(zcsr_env_allows_light(env3p, ZCSR_ENV_LIGHT_POINT) &&
+          zcsr_env_allows_light(env3p, ZCSR_ENV_LIGHT_SPOT) &&
+          !zcsr_env_allows_light(env3p, ZCSR_ENV_LIGHT_PARALLEL),
+          "3d perspective allows point/spot");
+    CHECK(!zcsr_env_allows_light(NULL, ZCSR_ENV_LIGHT_POINT),
+          "null env rejects every kind");
+
     /* Shared 2D/2.5D algebra: one implementation, two environments. */
     CHECK(zcsr_linear_clamp01(-1.0f) == 0.0f &&
           zcsr_linear_clamp01(2.0f) == 1.0f, "shared clamp01");
@@ -197,6 +218,26 @@ int main(void) {
     map.depth = NULL;
     CHECK(approx(env3o->shadow(env3o, &shadow), 1.0f), "3d no map is lit");
 
+    /* Oracle PCF kernel boundary: the oracle samples a square kernel with
+     * radius 0..3 (radius 0 = center tap only; radius 1 = 3x3, 9 taps). This
+     * is deliberately distinct from the GL 3D forward pass's fixed 4 diagonal
+     * taps; the two are not a shared kernel, only a shared shadow contract. */
+    {
+        static float depth_mixed[9] = {1.0f, 1.0f, 1.0f,
+                                       1.0f, 0.0f, 1.0f,
+                                       1.0f, 1.0f, 1.0f};
+        zcsr_mat4 vp = identity();
+        map.depth = depth_mixed;
+        map.radius = 0;
+        CHECK(approx(zcsr_shadow_pcf(&map, &vp, (zcsr_vec3){0.0f, 0.0f, 0.2f}),
+                     0.0f),
+              "oracle radius-0 samples the center tap only");
+        map.radius = 1;
+        CHECK(approx(zcsr_shadow_pcf(&map, &vp, (zcsr_vec3){0.0f, 0.0f, 0.2f}),
+                     1.0f - 1.0f / 9.0f),
+              "oracle radius-1 samples the 3x3 square kernel");
+    }
+
     /* --- palette: 2D ramp+tint, 2.5D height tint, 3P distance grade --- */
     {
         zcsr_linear_rgb ramp[2] = {{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}};
@@ -234,6 +275,17 @@ int main(void) {
     normal = (zcsr_vec3){0.0f, 1.0f, 0.0f};
     env25->light(env25, &light, &surface, &normal, &out);
     CHECK(approx(out.r, 0.0f), "2.5d perpendicular normal is dark");
+
+    /* A kind the env does not support leaves the output at zero instead of a
+     * silent formula fallback; the caller must pre-check zcsr_env_allows_light. */
+    light.kind = ZCSR_ENV_LIGHT_PARALLEL;
+    env25->light(env25, &light, &surface, &normal, &out);
+    CHECK(approx(out.r, 0.0f) && approx(out.g, 0.0f) && approx(out.b, 0.0f),
+          "2.5d rejects parallel light to zero");
+    light.kind = ZCSR_ENV_LIGHT_POINT;
+    env3o->light(env3o, &light, &surface, &normal, &out);
+    CHECK(approx(out.r, 0.0f) && approx(out.g, 0.0f) && approx(out.b, 0.0f),
+          "3d ortho rejects point light to zero");
 
     light = (zcsr_light_query){ZCSR_ENV_LIGHT_PARALLEL, {0.0f, 0.0f, 0.0f},
                                {0.0f, 1.0f, 0.0f}, rgb(1.0f, 1.0f, 1.0f),

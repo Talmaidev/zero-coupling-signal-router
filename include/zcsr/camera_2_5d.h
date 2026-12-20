@@ -27,8 +27,9 @@
  *   x = c_x + (sx - W/2) / p
  *   y = c_y + (sy - H/2) / p
  *
- * Domain: theta in (0°, 90°] keeps k finite; the API pitch convenience range
- * is clamped to [20°, 90°]. Product domain is k >= 0; k non-finite or < 0 is
+ * Domain: theta in (0°, 90°] keeps k finite. A finite pitch outside
+ * (0°, 90°] (pitch <= 0 or pitch > 90) is rejected: the stored state is
+ * left untouched. Product domain is k >= 0; k non-finite or < 0 is
  * rejected. The kernel is span{(0, k, 1)}: one screen pixel corresponds to
  * a ray, so an inverse must fix a height or intersect a plane.
  *
@@ -79,10 +80,22 @@ bool zcsr_camera_2_5d_set_viewport(zcsr_camera_2_5d* c, int w, int h);
  * centre when the point is non-finite. */
 bool zcsr_camera_2_5d_move_to(zcsr_camera_2_5d* c, float wx, float wy);
 
-/* Set pitch in degrees. Non-finite input returns false and leaves every
- * camera field untouched. A finite input is clamped to [20°, 90°] and
- * stored as k = cot(theta); 90° stores k = 0. */
+/* Set pitch in degrees. Non-finite input, or a finite pitch outside the
+ * math domain (0°, 90°] (pitch <= 0 or pitch > 90), returns false and
+ * leaves every camera field untouched. An accepted pitch is stored as
+ * k = cot(theta); 90° stores k = 0. */
 bool zcsr_camera_2_5d_set_pitch_deg(zcsr_camera_2_5d* c, float pitch_deg);
+
+/* Convert a pitch in degrees (math domain (0°, 90°]) to the stored shear
+ * k = cot(theta) and the ground foreshortening factor sin(theta). This is the
+ * single source any adapter uses to obtain a 2.5D shear; no other module may
+ * re-derive cot(theta) or keep a second copy of this trig. out_shear must be
+ * non-NULL; out_ground_sin may be NULL when only the shear is wanted. Returns
+ * false when out_shear is NULL, the pitch is non-finite, outside (0°, 90°], or
+ * the resulting k is non-finite or negative; on failure nothing is written. */
+bool zcsr_camera_2_5d_pitch_to_shear(float pitch_deg,
+                                     float* out_shear,
+                                     float* out_ground_sin);
 
 /* Current pitch in degrees. k <= 0 reads back as 90°; a non-finite stored k
  * reads back as 90°. */
@@ -118,9 +131,12 @@ bool zcsr_camera_2_5d_px_to_world_ground(const zcsr_camera_2_5d* c,
  * px = world_size * px_per_unit. world_size is a non-negative scalar length in
  * the screen-parallel plane (X / ground Y); the isotropic px_per_unit applies,
  * there is no height_shear factor — projected height uses k = height_shear
- * through world_to_px separately. Returns 0 when the camera is invalid,
- * world_size is negative or non-finite, or the scaled result is non-finite
- * (fail-closed, same posture as zcsr_camera_2_5d_world_to_px). */
+ * through world_to_px separately. Fail-closed posture: 0.0f is returned when the
+ * camera is invalid, world_size is negative or non-finite, or the scaled result
+ * is non-finite. Note a legitimate zero-length input also yields 0.0f, so a
+ * returned 0 cannot by itself distinguish failure; callers that must separate
+ * the two should validate the camera through the bool entry points and treat a
+ * non-positive derived size as non-drawable. */
 float zcsr_camera_2_5d_world_to_px_size(const zcsr_camera_2_5d* c,
                                        float world_size);
 

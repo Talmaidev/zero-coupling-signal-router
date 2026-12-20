@@ -165,7 +165,7 @@ int main(void) {
     zcsr_surface* surface = zcsr_surface_create("zcsr glrender smoke", (zcsr_rect){ 0, 0, 320, 240 });
     if (!surface) {
         printf("SKIP: no window surface (headless / no DISPLAY)\n");
-        return 0;
+        return 77;
     }
 
     if (!zcsr_render_backend_available(ZCSR_RENDER_BACKEND_GPU)
@@ -186,7 +186,7 @@ int main(void) {
     if (!renderer) {
         printf("SKIP: GL renderer unavailable on this surface/backend\n");
         zcsr_surface_destroy(surface);
-        return 0;
+        return 77;
     }
 
     zcsr_gl_set_vsync(renderer, false);
@@ -828,6 +828,10 @@ int main(void) {
 #  if ZCSR_INSTANCE_LAYOUT != ZCSR_LAYOUT_FULL
     printf("SKIP: hue remap / ramp / glow / chroma stages require the FULL layout record; "
            "skipped on this layout tier\n");
+    zcsr_gl_texture_destroy(renderer, tex);
+    zcsr_gl_destroy(renderer);
+    zcsr_surface_destroy(surface);
+    return 77;
 #  endif
 #endif
 

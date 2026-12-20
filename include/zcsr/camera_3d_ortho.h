@@ -70,11 +70,14 @@ void zcsr_camera_3d_ortho_set_viewport(zcsr_camera_3d_ortho* c, int w, int h);
 /* Build the View for the current pose. Returns false when the viewport is
  * zero/negative, ortho_size <= 0, distance < 0, any stored value is
  * non-finite, the derived scale H / (2 * ortho_size) is non-finite or
- * non-positive, or the produced basis is non-finite / non-unit-orthogonal /
- * its basis cross product collapses toward zero. The closed-form Euler
- * vertical pose (pitch = +/-90, F parallel to +/-Y) stays legal: the
- * retained-yaw R/U remain unit orthonormal and finite. On failure out_view
- * is left untouched. */
+ * non-positive, or the produced basis is degenerate (non-finite, length²
+ * outside ±2e-3 of 1, pairwise dot > 1e-3, or the basis cross product
+ * collapses toward zero). distance == 0 is legal: eye = target, and R/U/F are
+ * still built independently from the Euler angles. The basis check is a
+ * degeneracy backstop, not a complete unit-orthonormal validation. The
+ * closed-form Euler vertical pose (pitch = +/-90, F parallel to +/-Y) stays
+ * legal: the retained-yaw R/U remain unit orthonormal and finite. On failure
+ * out_view is left untouched. */
 bool zcsr_camera_3d_ortho_view_make(const zcsr_camera_3d_ortho* c,
                                     zcsr_camera_3d_ortho_view* out_view);
 

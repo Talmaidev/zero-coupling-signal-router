@@ -99,7 +99,14 @@ typedef enum {
 } zcsr_window_mode;
 
 /* Number of currently connected displays. Always returns at least 1; when the
- * platform cannot enumerate displays it reports a single unknown fallback. */
+ * platform cannot enumerate displays it reports a single unknown fallback.
+ *
+ * Per-backend boundary (T0): the Win32 backend tracks up to 8 monitors in its
+ * private enumeration table; the X11 and Wayland backends currently report a
+ * single head (index 0 only) because multi-head enumeration is not implemented
+ * yet. Do not assume zcsr_display_count() reflects every physical monitor on
+ * Linux. The 8-slot Win32 cap and the 1-head Linux reports are explicit backend
+ * boundaries, not a shared cross-platform display limit. */
 int  zcsr_display_count(void);
 
 /* Read display `index` (0-based in enumeration order). Returns false and does

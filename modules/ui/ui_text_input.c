@@ -74,10 +74,14 @@ ZCSR_Result zcsr_text_input_get_text(const ZCSR_UI* ui, ZCSR_NodeId id,
     }
     uint32_t len = (uint32_t)strlen(nd->text_buf);
     if (req) *req = len;
-    if (buf && cap > 0) {
-        uint32_t copy = len < cap - 1 ? len : cap - 1;
-        memcpy(buf, nd->text_buf, copy);
-        buf[copy] = '\0';
+    if (buf && cap > 0u) {
+        if (len > cap - 1u) {
+            ZCSR_LOG_ERROR("ui_text_input", "get_text: buffer too small: %u > %u",
+                           len, cap - 1u);
+            return ZCSR_ERR_BUFFER_TOO_SMALL;
+        }
+        memcpy(buf, nd->text_buf, len);
+        buf[len] = '\0';
     }
     return ZCSR_OK;
 }

@@ -5,6 +5,11 @@
  * buffer via WebPDecodeRGBAInto; decoder scratch is transient and released by
  * libwebp before the call returns. Output pixels are caller-owned.
  *
+ * Capability caliber (authoritative, matched by docs/MEDIA_SUPPORT.md and
+ * docs/MEDIA_T0_SPEC.md): WebPDecodeRGBAInto accepts both lossless (VP8L) and
+ * lossy (VP8) WebP bitstreams; the T0 fixture is lossless, and the ±8 pixel
+ * tolerance is conservative for the lossy case.
+ *
  * Build contract: the module compiles with ZCSR_HAVE_LIBWEBP when the
  * prebuilt libwebp (ZCSR_LIBWEBP_ROOT; third_party/prebuilt/<os>/libwebp) is
  * available. Without it this route fails closed and zcsr_image_caps() reports

@@ -2,13 +2,10 @@
 
 #include "zcsr/resource.h"
 #include "zcsr/diagnostics.h"
-#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
-#define ZCSR_MAX_RESOURCES 256
-#define ZCSR_MAX_PATH_LEN 255
-#define ZCSR_MAX_REF_COUNT 1024
+/* 容量边界公开在 resource.h：256 静态槽位、路径 255、引用计数上限 1024。 */
 
 typedef struct zcsr_resource_entry {
     zcsr_resource_handle_t handle;
@@ -20,8 +17,8 @@ typedef struct zcsr_resource_entry {
 } zcsr_resource_entry_t;
 
 /* 全局状态 */
-static zcsr_resource_entry_t g_resources[ZCSR_MAX_RESOURCES];
-static uint32_t g_slot_generation[ZCSR_MAX_RESOURCES];  /* 每个槽位的 generation */
+static zcsr_resource_entry_t g_resources[ZCSR_RESOURCE_MAX_SLOTS];
+static uint32_t g_slot_generation[ZCSR_RESOURCE_MAX_SLOTS];  /* 每个槽位的 generation */
 static zcsr_resource_processor_fn g_processors[ZCSR_RESOURCE_TYPE_OTHER + 1];
 static int g_initialized = 0;
 
@@ -37,7 +34,7 @@ static zcsr_resource_entry_t* resource_resolve(zcsr_resource_handle_t handle) {
 
     /* ID = slot + 1 */
     uint32_t slot = handle.id - 1;
-    if (slot >= ZCSR_MAX_RESOURCES) return NULL;
+    if (slot >= ZCSR_RESOURCE_MAX_SLOTS) return NULL;
 
     zcsr_resource_entry_t* entry = &g_resources[slot];
     if (!entry->in_use) return NULL;
@@ -50,7 +47,7 @@ static zcsr_resource_entry_t* resource_resolve(zcsr_resource_handle_t handle) {
 
 /* 内部函数：根据 path 和 type 查找已有资源 */
 static zcsr_resource_entry_t* resource_find_by_path(const char* path, zcsr_resource_type_t type) {
-    for (int i = 0; i < ZCSR_MAX_RESOURCES; i++) {
+    for (int i = 0; i < ZCSR_RESOURCE_MAX_SLOTS; i++) {
         if (g_resources[i].in_use && g_resources[i].metadata.type == type) {
             if (strcmp(g_resources[i].metadata.path, path) == 0) {
                 return &g_resources[i];
@@ -62,7 +59,7 @@ static zcsr_resource_entry_t* resource_find_by_path(const char* path, zcsr_resou
 
 /* 内部函数：查找空闲槽位 */
 static int resource_find_free_slot(void) {
-    for (int i = 0; i < ZCSR_MAX_RESOURCES; i++) {
+    for (int i = 0; i < ZCSR_RESOURCE_MAX_SLOTS; i++) {
         if (!g_resources[i].in_use) {
             return i;
         }
@@ -86,8 +83,8 @@ zcsr_resource_result_t zcsr_resource_init(void) {
 void zcsr_resource_shutdown(void) {
     if (!g_initialized) return;
 
-    /* 卸载所有资源 */
-    for (int i = 0; i < ZCSR_MAX_RESOURCES; i++) {
+    /* 回收所有槽位（不释放 out_data，所有权在处理器/调用方）。 */
+    for (int i = 0; i < ZCSR_RESOURCE_MAX_SLOTS; i++) {
         if (g_resources[i].in_use) {
             g_resources[i].data = NULL;
             g_resources[i].in_use = 0;
@@ -106,6 +103,8 @@ zcsr_resource_result_t zcsr_resource_register_processor(
 ) {
     if (!g_initialized) return ZCSR_RESOURCE_ERROR_INVALID;
     if (type < 0 || type > ZCSR_RESOURCE_TYPE_OTHER) return ZCSR_RESOURCE_ERROR_INVALID;
+    /* 静态槽位不登记空处理器：加载时由“无处理器”路径 fail-closed。 */
+    if (processor == NULL) return ZCSR_RESOURCE_ERROR_INVALID;
 
     g_processors[type] = processor;
     ZCSR_LOG_DEBUG("resource", "Registered processor for type %d", type);
@@ -132,8 +131,15 @@ zcsr_resource_handle_t zcsr_resource_load(
 
     /* 检查路径长度 */
     size_t path_len = strlen(path);
-    if (path_len > ZCSR_MAX_PATH_LEN) {
-        ZCSR_LOG_ERROR("resource", "Load failed: path too long (%zu > %d)", path_len, ZCSR_MAX_PATH_LEN);
+    if (path_len > ZCSR_RESOURCE_MAX_PATH_LEN) {
+        ZCSR_LOG_ERROR("resource", "Load failed: path too long (%zu > %d)", path_len, ZCSR_RESOURCE_MAX_PATH_LEN);
+        g_stats.load_failures++;
+        return null_handle;
+    }
+
+    /* 类型越界同样 fail-closed：静态处理器槽位数固定，越界下标是未定义访问。 */
+    if (type < 0 || type > ZCSR_RESOURCE_TYPE_OTHER) {
+        ZCSR_LOG_ERROR("resource", "Load failed: invalid type %d", type);
         g_stats.load_failures++;
         return null_handle;
     }
@@ -149,7 +155,7 @@ zcsr_resource_handle_t zcsr_resource_load(
     zcsr_resource_entry_t* existing = resource_find_by_path(path, type);
     if (existing) {
         /* 检查 ref_count 上限 */
-        if (existing->ref_count >= ZCSR_MAX_REF_COUNT) {
+        if (existing->ref_count >= ZCSR_RESOURCE_MAX_REF_COUNT) {
             ZCSR_LOG_ERROR("resource", "Load cache hit failed: ref_count overflow (%d)", existing->ref_count);
             g_stats.load_failures++;
             return null_handle;
@@ -163,7 +169,7 @@ zcsr_resource_handle_t zcsr_resource_load(
     /* 查找空闲槽位 */
     int slot = resource_find_free_slot();
     if (slot < 0) {
-        ZCSR_LOG_ERROR("resource", "Load failed: no free slot (max %d)", ZCSR_MAX_RESOURCES);
+        ZCSR_LOG_ERROR("resource", "Load failed: no free slot (max %d)", ZCSR_RESOURCE_MAX_SLOTS);
         g_stats.load_failures++;
         return null_handle;
     }
@@ -198,7 +204,7 @@ zcsr_resource_handle_t zcsr_resource_load(
     entry->metadata.version = 1;
 
     /* 安全复制路径：metadata.path 是 char[256]，允许最长 255 字符 + NUL。
-     * ZCSR_MAX_PATH_LEN 是“最大字符数”，不是数组长度。 */
+     * ZCSR_RESOURCE_MAX_PATH_LEN 是“最大字符数”，不是数组长度。 */
     snprintf(entry->metadata.path, sizeof(entry->metadata.path), "%s", path);
 
     entry->data = data;
@@ -219,7 +225,7 @@ zcsr_resource_result_t zcsr_resource_retain(zcsr_resource_handle_t handle) {
         return ZCSR_RESOURCE_ERROR_INVALID;
     }
 
-    if (entry->ref_count >= ZCSR_MAX_REF_COUNT) {
+    if (entry->ref_count >= ZCSR_RESOURCE_MAX_REF_COUNT) {
         ZCSR_LOG_ERROR("resource", "Retain failed: ref_count overflow (%d)", entry->ref_count);
         return ZCSR_RESOURCE_ERROR_OUT_OF_MEMORY;
     }
@@ -330,7 +336,7 @@ void zcsr_resource_get_stats(zcsr_resource_stats_t* out_stats) {
     if (!out_stats) return;
     *out_stats = g_stats;
     out_stats->active_count = 0;
-    for (int i = 0; i < ZCSR_MAX_RESOURCES; i++) {
+    for (int i = 0; i < ZCSR_RESOURCE_MAX_SLOTS; i++) {
         if (g_resources[i].in_use) {
             out_stats->active_count++;
         }

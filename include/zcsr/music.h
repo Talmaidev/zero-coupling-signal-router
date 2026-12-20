@@ -113,7 +113,8 @@ zcsr_music_state zcsr_music_get_state(const zcsr_music*);
 
 /* Current playback position in milliseconds, measured from the beginning of the
  * track. seek_ms() changes the baseline; loop does not reset it. Monotonic between
- * seeks. Note: internal consumed_frames is 32-bit; wraps after ~27.3 hours at 44100Hz. */
+ * seeks. Internal consumed frame counters are 64-bit and do not wrap across
+ * realistic session lengths. */
 uint64_t zcsr_music_position_ms(const zcsr_music*);
 
 /* Container duration in milliseconds. Returns false when the duration is unknown

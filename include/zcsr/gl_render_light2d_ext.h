@@ -255,9 +255,7 @@ typedef struct zcsr_gl_l2d_light_draw {
     float wx, wy, height;
     float radius, decay;
     float dir_x, dir_y, dir_z;
-    float inner_angle, outer_angle;
     int   parallel;
-    int   spot;
     float cr, cg, cb;
     int   use_shadow;
 } zcsr_gl_l2d_light_draw;

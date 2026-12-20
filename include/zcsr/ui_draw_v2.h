@@ -16,6 +16,8 @@ typedef enum ZCSR_DrawCommandType {
     ZCSR_DRAW_IMAGE,
     ZCSR_DRAW_CLIP_PUSH,
     ZCSR_DRAW_CLIP_POP,
+    /* Reserved: no runtime command pushes a LINE today. The GL backend keeps a
+     * branch for it; do not emit this type from the runtime yet. */
     ZCSR_DRAW_LINE
 } ZCSR_DrawCommandType;
 
@@ -30,6 +32,11 @@ typedef struct ZCSR_DrawCommand {
     uint32_t             text_bytes;
     ZCSR_Rect            uv_rect;
     int32_t              layer;
+    /* ZCSR_ImageFit (ui_types.h) carried by IMAGE commands; 0 = stretch. The v2
+     * backend honors contain/cover using the source pixel size supplied in the
+     * zcsr_ui_gl_resource binding; when that size is unknown (0) it falls back
+     * to stretch rather than guessing an aspect ratio. */
+    int32_t              image_fit;
 } ZCSR_DrawCommand;
 
 typedef struct ZCSR_UI ZCSR_UI;

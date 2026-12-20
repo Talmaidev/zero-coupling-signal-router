@@ -215,7 +215,6 @@ bool zcsr_light2d_env_input_accepts_light(const zcsr_light2d_env_input* in,
     case ZCSR_LIGHT2D_ENV_2_5D:
         if (light->type == ZCSR_LIGHT_POINT) return in->allow_point;
         if (light->type == ZCSR_LIGHT_PARALLEL) return in->allow_parallel;
-        if (light->type == ZCSR_LIGHT_SPOT) return in->allow_spot;
         return false;
     default:
         return false;
@@ -399,13 +398,13 @@ size_t zcsr_light2d_buffer_bytes_required(zcsr_light_quality max_quality)
 static bool zcsr_l2d_validate_light(const zcsr_light* light)
 {
     if (light == NULL) return false;
+    /* SPOT is closed in the Light2D Tier 0 contract; only point and parallel
+     * lights are accepted here. */
     if (light->type != ZCSR_LIGHT_POINT &&
-        light->type != ZCSR_LIGHT_PARALLEL &&
-        light->type != ZCSR_LIGHT_SPOT) return false;
+        light->type != ZCSR_LIGHT_PARALLEL) return false;
     if (!isfinite(light->x) || !isfinite(light->y) || !isfinite(light->height) ||
         !isfinite(light->radius) || !isfinite(light->decay) ||
         !isfinite(light->dir_x) || !isfinite(light->dir_y) || !isfinite(light->dir_z) ||
-        !isfinite(light->inner_angle) || !isfinite(light->outer_angle) ||
         !isfinite(light->r) || !isfinite(light->g) ||
         !isfinite(light->b) || !isfinite(light->a)) return false;
     if (light->r < 0.0f || light->g < 0.0f || light->b < 0.0f || light->a < 0.0f) return false;
@@ -413,16 +412,10 @@ static bool zcsr_l2d_validate_light(const zcsr_light* light)
     /* Radius measures radial falloff; PARALLEL has no falloff and ignores
      * radius/position per the light2d.h contract, so its radius may stay zero. */
     if (light->type != ZCSR_LIGHT_PARALLEL && light->radius <= 0.0f) return false;
-    if (light->type == ZCSR_LIGHT_PARALLEL || light->type == ZCSR_LIGHT_SPOT) {
+    if (light->type == ZCSR_LIGHT_PARALLEL) {
         const float d2 = light->dir_x * light->dir_x + light->dir_y * light->dir_y +
                          light->dir_z * light->dir_z;
         if (d2 < 1e-12f) return false; /* zero-length direction is meaningless */
-    }
-    if (light->type == ZCSR_LIGHT_SPOT) {
-        /* cone radians: non-negative, inner no wider than outer, within pi/2. */
-        if (light->inner_angle < 0.0f || light->outer_angle < 0.0f) return false;
-        if (light->inner_angle > light->outer_angle) return false;
-        if (light->outer_angle > 1.5707963f) return false;
     }
     return true;
 }
@@ -675,8 +668,10 @@ bool zcsr_light2d_add_light(zcsr_light2d_ctx* ctx, const zcsr_light* light)
 {
     if (ctx == NULL || ctx->phase != ZCSR_L2D_PHASE_LIGHTING) return false;
     if (!zcsr_l2d_validate_light(light)) return false;
-    if (ctx->env_input_bound &&
-        !zcsr_light2d_env_input_accepts_light(&ctx->env_input, light)) {
+    /* Fail closed: the capability check does not depend on whether an env input
+     * was bound. An unbound context carries a zeroed input, which rejects every
+     * light kind; there is no built-in fallback formula. */
+    if (!zcsr_light2d_env_input_accepts_light(&ctx->env_input, light)) {
         return false;
     }
     if (ctx->light_count >= ctx->max_lights) {
@@ -1139,7 +1134,6 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
             const bool cast_shadow = from_scene_lighting
                 ? ctx->scene_lighting.sun.cast_shadow : true;
             const int parallel = (light->type == ZCSR_LIGHT_PARALLEL) ? 1 : 0;
-            const int spot = (light->type == ZCSR_LIGHT_SPOT) ? 1 : 0;
             float px, py;
             if (!zcsr_l2d_ground_project(ctx, light->x, light->y, &px, &py)) continue;
             float dir_x = 0.0f;
@@ -1155,10 +1149,10 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
                 const float len3 = sqrtf(light->dir_x * light->dir_x +
                                          light->dir_y * light->dir_y +
                                          light->dir_z * light->dir_z);
-                /* Mirror the spot-branch guard: a zero-length direction keeps
-                 * the default (0,0,1) vector instead of dividing by zero. The
-                 * upstream validator already rejects d2 < 1e-12; this is defense
-                 * in depth against a future bypass. */
+                /* A zero-length direction keeps the default (0,0,1) vector
+                 * instead of dividing by zero. The upstream validator already
+                 * rejects d2 < 1e-12; this is defense in depth against a future
+                 * bypass. */
                 if (len3 > 1e-6f) {
                     dir3_x = light->dir_x / len3;
                     dir3_y = light->dir_y / len3;
@@ -1179,16 +1173,6 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
                 }
                 max_shadow_px = zcsr_l2d_parallel_shadow_max_px(
                     ctx, dir3_z, shadow_scale, ppu);
-            } else if (spot) {
-                /* Normalize the cone aim direction; point falloff still applies. */
-                const float len3 = sqrtf(light->dir_x * light->dir_x +
-                                         light->dir_y * light->dir_y +
-                                         light->dir_z * light->dir_z);
-                if (len3 > 1e-6f) {
-                    dir3_x = light->dir_x / len3;
-                    dir3_y = light->dir_y / len3;
-                    dir3_z = light->dir_z / len3;
-                }
             }
 
             if (ctx->options.shadows && ctx->occluder_count > 0u && cast_shadow &&
@@ -1217,10 +1201,7 @@ static bool zcsr_l2d_draw_high(zcsr_light2d_ctx* ctx)
             draw.dir_x = dir3_x;
             draw.dir_y = dir3_y;
             draw.dir_z = dir3_z;
-            draw.inner_angle = light->inner_angle;
-            draw.outer_angle = light->outer_angle;
             draw.parallel = parallel;
-            draw.spot = spot;
             /* per-light intensity: color rgb x a, like the reference engine's
              * light_color.w x gain */
             draw.cr = light->r * light->a;

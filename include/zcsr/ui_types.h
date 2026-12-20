@@ -33,7 +33,13 @@ typedef uint32_t ZCSR_PropertyId;
 
 #define ZCSR_NODE_INVALID ((ZCSR_NodeId)0u)
 
-/* ---- Component IDs (stable, do not renumber) ---- */
+/* ---- Component IDs (stable, do not renumber) ----
+ * These are the UI runtime's func_id segment (ADMISSION_CONTRACT §1.3, §2.1):
+ * pinned numeric identities, stable across builds and versions. The compile-time
+ * static table in modules/ui/ui.c is the single registry. There is no runtime
+ * registration API, no string-name lookup and no heap registry entry; an
+ * unregistered id is rejected fail-closed at zcsr_node_create. New built-in
+ * components are added by extending that static table at compile time only. */
 typedef enum ZCSR_Component {
     ZCSR_COMPONENT_PANEL       = 0x5A430001u,
     ZCSR_COMPONENT_BUTTON      = 0x5A430002u,
@@ -60,7 +66,11 @@ typedef struct ZCSR_Color {
     float r, g, b, a;
 } ZCSR_Color;
 
-/* ---- Node flags ---- */
+/* ---- Node flags ----
+ * FOCUSABLE / CLIP / LOCKED are reserved for a future focus/clip/lock model.
+ * They are parsed and round-tripped through get/set flags, but the current
+ * runtime does not act on them yet (no-op by design); do not rely on a
+ * behavior that has not been wired. */
 typedef enum ZCSR_NodeFlags {
     ZCSR_NODE_VISIBLE   = 1u << 0,
     ZCSR_NODE_ENABLED   = 1u << 1,

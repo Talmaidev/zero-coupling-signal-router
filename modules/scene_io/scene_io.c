@@ -203,6 +203,11 @@ zcsr_scene_io_result zcsr_scene_io_serialize(const zcsr_scene *scene,
     return ZCSR_SCENE_IO_OK;
 }
 
+void zcsr_scene_io_free_text(char* text) {
+    /* 与 serialize 的分配器/CRT 边界保持一致；NULL 安全。 */
+    free(text);
+}
+
 #if ZCSR_PLATFORM_IS_WINDOWS
 static bool write_atomic_text(const char *utf8_path, const char *text, size_t size) {
     wchar_t dest_w[1024];
@@ -272,7 +277,7 @@ zcsr_scene_io_result zcsr_scene_io_save(const zcsr_scene *scene,
     rc = zcsr_scene_io_serialize(scene, &text, &size);
     if (rc != ZCSR_SCENE_IO_OK) return rc;
     written = write_atomic_text(utf8_path, text, size);
-    free(text);
+    zcsr_scene_io_free_text(text);
     return written ? ZCSR_SCENE_IO_OK : ZCSR_SCENE_IO_IO_ERROR;
 }
 

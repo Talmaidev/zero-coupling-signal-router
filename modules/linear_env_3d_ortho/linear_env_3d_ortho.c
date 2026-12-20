@@ -80,14 +80,15 @@ static void env3o_light(const zcsr_linear_env* env,
     float dx;
     float dy;
     float dz;
-    (void)env;
     (void)surface;
     if (out_linear == NULL) return;
     out_linear->r = 0.0f;
     out_linear->g = 0.0f;
     out_linear->b = 0.0f;
     if (query == NULL || normal == NULL) return;
-    if (query->kind != ZCSR_ENV_LIGHT_PARALLEL) return;
+    /* Fail closed: ortho supports parallel lights only; a disallowed kind
+     * leaves the output at zero after a pre-check via zcsr_env_allows_light. */
+    if (!zcsr_env_allows_light(env, query->kind)) return;
     dir_len = sqrtf(query->direction.x * query->direction.x +
                     query->direction.y * query->direction.y +
                     query->direction.z * query->direction.z);
@@ -106,6 +107,7 @@ static void env3o_light(const zcsr_linear_env* env,
 
 static const zcsr_linear_env g_env_3d_ortho = {
     "zcsr.linear.env.3d_ortho",
+    ZCSR_ENV_LIGHT_KIND_BIT(ZCSR_ENV_LIGHT_PARALLEL),
     env3o_config_valid,
     env3o_project,
     env3o_shadow,

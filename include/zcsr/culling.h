@@ -32,7 +32,9 @@ typedef struct {
 int zcsr_aabb_in_view(const zcsr_aabb_t* box, const zcsr_view_t* view);
 
 /* Linear cull: test every box. Writes the indices of visible boxes into out_indices and
- * returns the count. Stops early if out_capacity is reached. */
+ * returns the count. If the number of visible boxes exceeds out_capacity, the overflow
+ * is reported explicitly as (size_t)-1 (ZCSR bitmap sentinel); the partial list already
+ * written stays in the buffer and is not silently truncated. */
 size_t zcsr_cull_linear(const zcsr_aabb_t* boxes, size_t count,
                         const zcsr_view_t* view,
                         uint32_t* out_indices, size_t out_capacity);
@@ -58,7 +60,8 @@ size_t zcsr_grid_build(zcsr_grid_t* grid, const zcsr_aabb_t* boxes, size_t count
 /* Query the grid for boxes overlapping the view. Writes de-duplicated visible box indices
  * into out_indices (the 'seen' array, length box_count, is used to dedupe and is cleared
  * internally). A box is returned only if its AABB truly intersects the view, since a large
- * box can be linked from a cell just outside the view. Returns the visible count. */
+ * box can be linked from a cell just outside the view. Returns the visible count, or
+ * (size_t)-1 if the visible count exceeds out_capacity (explicit overflow, no truncation). */
 size_t zcsr_grid_query(const zcsr_grid_t* grid, const zcsr_aabb_t* boxes, size_t box_count,
                        const zcsr_view_t* view,
                        uint32_t* out_indices, size_t out_capacity,

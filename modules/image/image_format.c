@@ -55,7 +55,7 @@ zcsr_image_format zcsr_image_detect_format(const void* encoded, size_t encoded_l
 }
 
 const zcsr_image_caps_info* zcsr_image_caps(void) {
-    static const zcsr_image_caps_info caps = {
+    static zcsr_image_caps_info caps = {
         .decode = {
             [ZCSR_IMAGE_FMT_PNG]      = true,
             [ZCSR_IMAGE_FMT_JPEG]     = true,
@@ -66,12 +66,23 @@ const zcsr_image_caps_info* zcsr_image_caps(void) {
 #else
             [ZCSR_IMAGE_FMT_WEBP]      = false,
 #endif
+            /* HDR / ICO / CUR are legacy retained decode paths (not T0); see
+             * docs/MEDIA_SUPPORT.md §2 and docs/MEDIA_T0_SPEC.md §3.1. The
+             * decode flag means "this build can decode", not "this format is a
+             * T0 promise". */
             [ZCSR_IMAGE_FMT_HDR]      = true,
             [ZCSR_IMAGE_FMT_ICO]      = true,
             [ZCSR_IMAGE_FMT_CUR]      = true,
         },
-        .animated = true, /* GIF / animated WebP sequences decode multi-frame */
+        /* Backend capability, not a per-image frame count. Derived from the
+         * compiled multi-frame backends instead of hardcoded: GIF89a is
+         * unconditional; animated WebP follows decode[WEBP], which is gated on
+         * ZCSR_HAVE_LIBWEBP. Static PNG/JPEG/BMP/WebP/GIF still open with
+         * frame_count == 1 through the anim path. */
+        .animated = false,
     };
+    caps.animated = caps.decode[ZCSR_IMAGE_FMT_GIF] ||
+                    caps.decode[ZCSR_IMAGE_FMT_WEBP];
     return &caps;
 }
 

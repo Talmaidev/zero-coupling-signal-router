@@ -226,8 +226,6 @@ static void make_point_light(zcsr_light* light) {
     light->dir_x = 0.0f;
     light->dir_y = 0.0f;
     light->dir_z = -1.0f;
-    light->inner_angle = 0.2f;
-    light->outer_angle = 0.4f;
     light->r = 1.0f;
     light->g = 0.9f;
     light->b = 0.8f;

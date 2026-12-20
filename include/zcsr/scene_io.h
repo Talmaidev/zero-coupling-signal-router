@@ -33,11 +33,17 @@ typedef enum zcsr_scene_io_result {
 } zcsr_scene_io_result;
 
 /* On success allocates *out_text with the C allocator; the caller owns it and
- * must release it with free(). On failure *out_text is NULL and *out_size is 0.
+ * must release it through zcsr_scene_io_free_text() (never a raw free() from a
+ * mismatched CRT). On failure *out_text is NULL and *out_size is 0.
  * This allocation is a known zero-heap-policy violation; see
  * docs/MEMORY_OWNERSHIP.md. */
 zcsr_scene_io_result zcsr_scene_io_serialize(const zcsr_scene* scene,
                                              char** out_text, size_t* out_size);
+
+/* Release a buffer produced by zcsr_scene_io_serialize(). NULL is ignored.
+ * Kept on the same allocator/CRT boundary as the allocation. */
+void zcsr_scene_io_free_text(char* text);
+
 zcsr_scene_io_result zcsr_scene_io_deserialize(const char* text, size_t size,
                                                zcsr_scene* scene);
 zcsr_scene_io_result zcsr_scene_io_save(const zcsr_scene* scene,

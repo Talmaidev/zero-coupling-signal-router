@@ -112,6 +112,22 @@ int main(void) {
         assert(depth_scene->entities[dorder[2]].id == near_id);
     }
 
+    /* Rejection paths: non-finite fields and an out-of-range layer are refused
+     * without insertion. */
+    {
+        zcsr_scene_entity bad;
+        bad = entity(0.0f, 0.0f, 0, 0);
+        bad.x = NAN;
+        assert(zcsr_scene_add(&scene, &bad) == 0);
+        bad = entity(0.0f, 0.0f, 0, 0);
+        bad.w = INFINITY;
+        assert(zcsr_scene_add(&scene, &bad) == 0);
+        bad = entity(0.0f, 0.0f, ZCSR_SCENE_MAX_LAYERS, 0);
+        assert(zcsr_scene_add(&scene, &bad) == 0);
+        bad = entity(0.0f, 0.0f, -1, 0);
+        assert(zcsr_scene_add(&scene, &bad) == 0);
+    }
+
     printf("scene: ok\n");
     return 0;
 }

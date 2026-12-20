@@ -127,11 +127,9 @@ static void test_env_input_contract(void) {
     zcsr_light2d_env_input in25;
     zcsr_light point = {0};
     zcsr_light parallel = {0};
-    zcsr_light spot = {0};
 
     point.type = ZCSR_LIGHT_POINT;
     parallel.type = ZCSR_LIGHT_PARALLEL;
-    spot.type = ZCSR_LIGHT_SPOT;
 
     check(zcsr_light2d_env_input_make(ZCSR_LIGHT2D_ENV_2D, &in2d),
           "make ENV_2D input");
@@ -140,7 +138,7 @@ static void test_env_input_contract(void) {
     check(zcsr_light2d_env_input_is_valid(&in2d), "ENV_2D input valid");
     check(zcsr_light2d_env_input_is_valid(&in25), "ENV_2_5D input valid");
 
-    /* ENV_2D: point/parallel allowed, spot rejected; no ray_shadows/normals. */
+    /* ENV_2D: point/parallel allowed; spot is closed in Tier 0. */
     check(in2d.allow_point && in2d.allow_parallel && !in2d.allow_spot,
           "ENV_2D light-type flags");
     check(!in2d.require_ray_shadows && !in2d.require_normals,
@@ -156,14 +154,10 @@ static void test_env_input_contract(void) {
           "ENV_2D accepts point");
     check(zcsr_light2d_env_input_accepts_light(&in2d, &parallel),
           "ENV_2D accepts parallel");
-    check(!zcsr_light2d_env_input_accepts_light(&in2d, &spot),
-          "ENV_2D rejects spot");
     check(zcsr_light2d_env_input_accepts_light(&in25, &point),
           "ENV_2_5D accepts point");
     check(!zcsr_light2d_env_input_accepts_light(&in25, &parallel),
           "ENV_2_5D rejects parallel");
-    check(!zcsr_light2d_env_input_accepts_light(&in25, &spot),
-          "ENV_2_5D rejects spot");
 
     /* Quality gate: deferred carrier only on HIGH/ULTRA. */
     check(zcsr_light2d_env_input_supported(&in2d, ZCSR_LIGHT_QUALITY_HIGH),

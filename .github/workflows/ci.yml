@@ -1,5 +1,5 @@
-# Continuous integration: configure + build + CTest on Windows and Linux,
-# ASan+UBSan on Linux, Android NDK r27c, and macOS Cocoa build.
+# Continuous integration: configure + build + CTest on Windows, Linux and macOS,
+# ASan+UBSan on Linux, and Android NDK r27c.
 # A failing configure, build or test job is red. CTest SKIP entries are recorded
 # as skips, never counted as passes; only real test failures fail the job.
 name: ci
@@ -144,3 +144,6 @@ jobs:
 
       - name: Build
         run: cmake --build ${{ runner.temp }}/zcsr-macos --parallel
+
+      - name: CTest
+        run: ctest --test-dir ${{ runner.temp }}/zcsr-macos --output-on-failure

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.21)
 
 # Hard guard: this standalone Android project must not write its build tree
 # into the repository. The root CMakeLists.txt guard does not cover `-S android`.

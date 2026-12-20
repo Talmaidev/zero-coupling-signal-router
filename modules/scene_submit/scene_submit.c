@@ -7,18 +7,15 @@
 #include <float.h>
 #include <math.h>
 
-#define ZCSR_SCENE_SUBMIT_PI 3.14159265358979323846f
+/* Floor that rejects a degenerate quad normal whose length collapses to ~0. */
 #define ZCSR_SCENE_SUBMIT_EPS 1e-6f
-/* Near-90 cosine residue threshold, kept identical to
- * zcsr_camera_2_5d_set_pitch_deg: only a sub-ULP negative cos in
- * (-COS_EPS, 0) is flattened back to 0; a cos at or below -COS_EPS stays
- * negative and the shear is rejected. */
-#define ZCSR_SCENE_SUBMIT_COS_EPS 1e-6f
 
 bool zcsr_scene_submit_camera_2_5d(const zcsr_camera_3d_ortho* ortho,
                                    zcsr_camera_2_5d* out) {
     zcsr_camera_3d_ortho_view view;
     float shear;
+    float ground_sin;
+    float px_per_unit;
     float center_y;
     if (ortho == NULL || out == NULL) return false;
     /* The ortho View owns its own scale; the adapter reads it instead of
@@ -40,28 +37,18 @@ bool zcsr_scene_submit_camera_2_5d(const zcsr_camera_3d_ortho* ortho,
         return false; /* the 2.5D shear camera has no yaw/roll */
     }
 
-    if (ortho->pitch_deg >= 90.0f) {
-        /* Pure top-down: k = cot(90°) = 0, matching
-         * zcsr_camera_2_5d_set_pitch_deg. An explicit branch keeps cosf(pi/2)
-         * rounding to a tiny negative from producing a negative k. */
-        shear = 0.0f;
-    } else {
-        float pitch_rad;
-        float sin_pitch;
-        float cos_pitch;
-        pitch_rad = ortho->pitch_deg * (ZCSR_SCENE_SUBMIT_PI / 180.0f);
-        sin_pitch = sinf(pitch_rad);
-        cos_pitch = cosf(pitch_rad);
-        if (sin_pitch <= ZCSR_SCENE_SUBMIT_EPS) return false;
-        /* Near 90° the cosine can round to a tiny negative through triangle
-         * rounding; that residue is not a real negative shear. Flatten only a
-         * sub-ULP negative back to 0 (same threshold as the camera setter). */
-        if (cos_pitch < 0.0f && cos_pitch > -ZCSR_SCENE_SUBMIT_COS_EPS) {
-            cos_pitch = 0.0f;
-        }
-        shear = cos_pitch / sin_pitch;
-        if (!isfinite(shear) || shear < 0.0f) return false;
+    /* Single source for the 2.5D shear: k = cot(theta) and the ground
+     * foreshortening sin(theta) come from zcsr_camera_2_5d. This bridge keeps
+     * no second cot(theta) and no second shear constant. */
+    if (!zcsr_camera_2_5d_pitch_to_shear(ortho->pitch_deg, &shear,
+                                         &ground_sin)) {
+        return false;
     }
+
+    /* Scheme B (CAMERA_MATH_MODEL.md §6.3): p = s·sin(theta), k = cot(theta),
+     * c_y = t_z − k·t_y (3D target form; t_y is height, t_z is depth). */
+    px_per_unit = view.scale * ground_sin;
+    if (!isfinite(px_per_unit) || px_per_unit <= 0.0f) return false;
 
     /* Scene target (target_y is height, target_z is depth). The shear camera
      * centers the target point, so the ground-depth center shifts by k*height. */
@@ -69,7 +56,7 @@ bool zcsr_scene_submit_camera_2_5d(const zcsr_camera_3d_ortho* ortho,
     if (!isfinite(center_y)) return false;
 
     return zcsr_camera_2_5d_init(out, ortho->view_w, ortho->view_h,
-                                 ortho->target_x, center_y, view.scale, shear);
+                                 ortho->target_x, center_y, px_per_unit, shear);
 }
 
 bool zcsr_scene_entity_world_quad(const zcsr_scene* scene,

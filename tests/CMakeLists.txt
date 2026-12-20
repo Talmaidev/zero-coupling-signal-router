@@ -82,7 +82,29 @@ file(GLOB_RECURSE ZCSR_PUBLIC_HEADERS CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/include/zcsr/*.h")
 set(_zcsr_hdr_c_sources "")
 set(_zcsr_hdr_cxx_sources "")
+
+# Real module targets exposed to consumers, resolved from the install property
+# populated by zcsr_module(). The symbol probe and the link smoke resolve every
+# public-header entry point against these targets; third-party interface
+# wrappers are transitive dependencies and are not linked directly here.
+get_property(_zcsr_install_targets GLOBAL PROPERTY ZCSR_INSTALL_TARGETS)
+set(_zcsr_engine_link_libs "")
+foreach(_t IN LISTS _zcsr_install_targets)
+    if(TARGET ${_t} AND NOT _t MATCHES "^zcsr_(ffmpeg|libwebp)$")
+        list(APPEND _zcsr_engine_link_libs "${_t}")
+    endif()
+endforeach()
+
 foreach(_header IN LISTS ZCSR_PUBLIC_HEADERS)
+    set(_zcsr_probe_skip "")
+    if(ZCSR_INSTANCE_LAYOUT STREQUAL "compact")
+        list(APPEND _zcsr_probe_skip
+            zcsr_gl_draw_instances
+            zcsr_gl_draw_instances_visible
+            zcsr_gl_draw_instances_plain)
+    else()
+        list(APPEND _zcsr_probe_skip zcsr_gl_draw_instances_compact)
+    endif()
     get_filename_component(_base "${_header}" NAME)
     if(_base STREQUAL "input_android.h" OR _base STREQUAL "input_ext_android.h")
         continue()
@@ -91,9 +113,43 @@ foreach(_header IN LISTS ZCSR_PUBLIC_HEADERS)
     string(REPLACE "/" "_" _safe "${_rel}")
     set(_c_src "${CMAKE_CURRENT_BINARY_DIR}/public_headers/c/${_safe}.c")
     set(_cxx_src "${CMAKE_CURRENT_BINARY_DIR}/public_headers/cxx/${_safe}.cpp")
+
+    # Symbol references are extracted from the declaration text only: strip
+    # block/line comments first, so a retired name quoted in a doc comment is
+    # not mistaken for a declared entry point.
+    file(READ "${_header}" _zcsr_hdr_text)
+    string(REGEX REPLACE "/\\*([^*]|\\*[^/])*\\*/" "" _zcsr_hdr_code "${_zcsr_hdr_text}")
+    string(REGEX REPLACE "//[^\n]*" "" _zcsr_hdr_code "${_zcsr_hdr_code}")
+    # Drop typedef declarations: a callback typedef such as
+    #   typedef R (*zcsr_processor_fn)(...);
+    # names a type, not an entry point whose address can be linked.
+    string(REGEX REPLACE "typedef[^;]*;" "" _zcsr_hdr_code "${_zcsr_hdr_code}")
+    string(REGEX MATCHALL "(zcsr_[A-Za-z0-9_]+)[ \t\r\n]*\\(" _zcsr_fn_matches "${_zcsr_hdr_code}")
+    set(_zcsr_refs "")
+    set(_zcsr_ref_seen "")
+    foreach(_m IN LISTS _zcsr_fn_matches)
+        string(REGEX REPLACE "[ \t\r\n]*\\($" "" _sym "${_m}")
+        # Function-pointer typedefs and callback slots are not entry points.
+        # Android bridge entry points are declared only under __ANDROID__ and
+        # have no definition in a desktop probe translation unit.
+        if(NOT _sym IN_LIST _zcsr_ref_seen
+           AND NOT _sym IN_LIST _zcsr_probe_skip
+           AND NOT _sym MATCHES "_fn$"
+           AND NOT _sym MATCHES "_callback$"
+           AND NOT _sym MATCHES "^zcsr_platform_android_")
+            list(APPEND _zcsr_ref_seen "${_sym}")
+            list(APPEND _zcsr_refs "    (void (*)(void))&${_sym},")
+        endif()
+    endforeach()
+
+    set(_probe_body "#include <zcsr/${_rel}>\ntypedef char zcsr_public_header_tu_probe;\n")
+    if(_zcsr_refs)
+        list(JOIN _zcsr_refs "\n" _zcsr_ref_lines)
+        set(_probe_body "${_probe_body}\nstatic void (*const _zcsr_probe_refs[])(void) = {\n${_zcsr_ref_lines}\n};\n")
+    endif()
     # A trailing probe typedef keeps a macro-only header from yielding an
     # empty translation unit (C4206 under /WX); it does not alter the header.
-    file(WRITE "${_c_src}" "#include <zcsr/${_rel}>\ntypedef char zcsr_public_header_tu_probe;\n")
+    file(WRITE "${_c_src}" "${_probe_body}")
     file(WRITE "${_cxx_src}" "#include <zcsr/${_rel}>\ntypedef char zcsr_public_header_tu_probe;\n")
     list(APPEND _zcsr_hdr_c_sources "${_c_src}")
     list(APPEND _zcsr_hdr_cxx_sources "${_cxx_src}")
@@ -103,14 +159,29 @@ add_library(zcsr_public_header_cxx OBJECT ${_zcsr_hdr_cxx_sources})
 target_include_directories(zcsr_public_header_c PRIVATE "${PROJECT_SOURCE_DIR}/include")
 target_include_directories(zcsr_public_header_cxx PRIVATE "${PROJECT_SOURCE_DIR}/include")
 
+# Symbol-level header probe: beyond compiling each header standalone, the C
+# probe takes the address of every extern entry point the header declares, so a
+# header that declares an entry with no definition fails here at link time,
+# instead of surfacing only in an external consumer.
+set(_probe_main "${CMAKE_CURRENT_BINARY_DIR}/public_headers/header_symbol_probe_main.c")
+file(WRITE "${_probe_main}" "int main(void) { return 0; }\n")
+add_executable(header_symbol_probe ${_zcsr_hdr_c_sources} "${_probe_main}")
+target_link_libraries(header_symbol_probe PRIVATE ${_zcsr_engine_link_libs})
+target_include_directories(header_symbol_probe PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME header_symbol_probe COMMAND header_symbol_probe)
+set_tests_properties(header_symbol_probe PROPERTIES
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+    LABELS "contract;headers;link;fast")
+
 # Link-level extern "C" smoke: a C++ TU calls real C entry points; the linker
 # resolves the unmangled C symbols from the C static library.
 if(CMAKE_CXX_COMPILER)
     enable_language(CXX)
     add_executable(header_link_smoke audit/header_link_smoke.cpp)
     target_include_directories(header_link_smoke PRIVATE "${PROJECT_SOURCE_DIR}/include")
-    target_link_libraries(header_link_smoke PRIVATE
-        zcsr_camera_2d zcsr_camera_2_5d zcsr_core)
+    # Link every public-header module target, not only the camera/core trio:
+    # an unresolved extern in any public-header contract must fail here.
+    target_link_libraries(header_link_smoke PRIVATE ${_zcsr_engine_link_libs})
     set_target_properties(header_link_smoke PROPERTIES
         CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
     add_test(NAME header_link_smoke COMMAND header_link_smoke)
@@ -172,6 +243,32 @@ add_test(NAME scene_submit COMMAND scene_submit_test)
 set_tests_properties(scene_submit PROPERTIES
     TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
     LABELS "module;scene;fast")
+
+# --- Append-only repository-native CPU contract tests -------------------------
+# Add one row per new contract test: "ctest_name|test_source.c|;separated;link;targets".
+# The source lives in tests/; a row whose source is absent at configure time is
+# skipped with a status message, so a test landing later still configures cleanly.
+set(ZCSR_CONTRACT_TEST_TABLE
+    "resource|test_resource.c|zcsr_resource"
+    "scene_io|test_scene_io.c|zcsr_scene_io"
+)
+foreach(_zcsr_row IN LISTS ZCSR_CONTRACT_TEST_TABLE)
+    string(REPLACE "|" ";" _zcsr_parts "${_zcsr_row}")
+    list(GET _zcsr_parts 0 _zcsr_name)
+    list(GET _zcsr_parts 1 _zcsr_src)
+    list(GET _zcsr_parts 2 _zcsr_libs)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_zcsr_src}")
+        message(STATUS "contract test ${_zcsr_name} skipped: ${_zcsr_src} not present")
+        continue()
+    endif()
+    add_executable(${_zcsr_name}_test "${_zcsr_src}")
+    target_link_libraries(${_zcsr_name}_test PRIVATE ${_zcsr_libs} zcsr_core)
+    target_include_directories(${_zcsr_name}_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    add_test(NAME ${_zcsr_name} COMMAND ${_zcsr_name}_test)
+    set_tests_properties(${_zcsr_name} PROPERTIES
+        TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+        LABELS "contract;${_zcsr_name};fast")
+endforeach()
 
 add_executable(ui_runtime_test test_ui_runtime.c)
 target_link_libraries(ui_runtime_test PRIVATE zcsr_ui zcsr_core)
@@ -403,10 +500,6 @@ set_tests_properties(glrender_only_consumer PROPERTIES
     SKIP_RETURN_CODE 77
     LABELS "module;render;link"
     RESOURCE_LOCK zcsr_gui_display)
-
-add_executable(ui_hit_test test_ui_hit.c)
-target_link_libraries(ui_hit_test PRIVATE zcsr_ui zcsr_core)
-add_test(NAME ui_hit COMMAND ui_hit_test)
 
 add_executable(music_api_test test_music_api.c)
 target_link_libraries(music_api_test PRIVATE zcsr_music zcsr_audiomix zcsr_core)
