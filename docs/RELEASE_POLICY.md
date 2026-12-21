@@ -7,8 +7,7 @@ This tree is an internal test tree, not a product release.
 - The logging contract revision 1 is internal-only: it is not part of the
   1.0.0 product version pin and must not be described as released.
 - No release tag or GitHub release is currently created. The `main` branch is
-  the canonical source; the release repository records current `main`
-  snapshots only.
+  the canonical source.
 - A future release boundary is a separate, later decision; this tree's
   contract covers only the pinned version and the internal-only revision
   relationship above.
