@@ -30,7 +30,7 @@
 extern "C" {
 #endif
 
-/* Mutable camera parameter block (docs/CAMERA_ARCHITECTURE.md §3.1). */
+/* Mutable camera parameter block (docs/CAMERA_MATH_MODEL.md §5.1). */
 typedef struct {
     float center_x;       /* world coordinate at the viewport centre */
     float center_y;       /* world coordinate at the viewport centre */

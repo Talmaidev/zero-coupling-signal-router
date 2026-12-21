@@ -4,8 +4,7 @@
  * its own basis, View, forward projection and ray/plane inverse; it does not
  * call any other camera module.
  *
- * Formulas: docs/CAMERA_ARCHITECTURE.md §3.3,
- * docs/CAMERA_MATH_MODEL.md §5.3 / §8.
+ * Formulas: docs/CAMERA_MATH_MODEL.md §5.3 / §8.
  */
 #include "zcsr/camera_3d_ortho.h"
 
