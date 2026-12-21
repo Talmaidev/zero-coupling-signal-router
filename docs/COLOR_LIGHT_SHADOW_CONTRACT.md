@@ -87,9 +87,9 @@
   这解决“ADD 只有 0..1、HDR 火光会被压成白块”的问题。
 - alpha-rim 是独立的霜边/能量边：从 alpha 轮廓的 1px 内外差提取边缘带，只加边缘，不覆盖内部渐变。
   硬切图只有抗锯齿边会出霜边；需要宽霜边时仍应由美术提供独立霜层/法线层。
-- **原版优先**：数据侧有完整原版冰/火变体时，先在资产表解析原版 ID（如 `peashooter_ice → snow_pea`、
-  `watermelon_pitcher_ice → winter_melon`、`pea_fire → fire_pea`），命中后 `recolor` 归零，不做任何推导染色。
-  推导链只用于没有原版变体的单位。
+- **资产侧既有变体优先**：数据侧已有完整的冰/火变体时，先在资产表解析既有变体 ID（如
+  `variant_ice → source_ice`、`variant_winter → source_winter`、`variant_fire → source_fire`），
+  命中后 `recolor` 归零，不做任何推导染色；推导链只用于没有既有变体的资产。
 - 需要“蓝果 + 绿叶”这类同色系分离时，必须由资产侧提供 fruit/leaf mask 或分层图；单靠整图 hue
   无法区分同为绿色的果实与叶子。这是能力边界。
 - 粒子火焰/黑火属于 VFX 层：sprite 材质可表达“暗底 + 紫红边缘 + HDR 自发光”；独立粒子发射器、
