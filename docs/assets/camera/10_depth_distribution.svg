@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="875" viewBox="0 0 1100 875">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#0f172a">Depth distribution: perspective nonlinear, orthographic linear</text>
+<text x="40" y="76" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">FINAL RULE (Normal-Z): Clip [−1,1]/Depth Range [0,1]/Clear=1.0/Func=GL_LESS;</text>
+<text x="40" y="100" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">n=0.1, f_c=1000; x=eye distance (−<tspan fill="#bc4c00">z_v</tspan>, log); y <tspan fill="#bc4c00">z_ndc</tspan>=NDC depth (<tspan fill="#bc4c00">clip.z</tspan>/<tspan fill="#bc4c00">clip.w</tspan>, nonlinear, not depth buffer).</text>
+
+<rect x="40" y="110" width="640" height="420" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<!-- axes: y=470 -> z=-1, y=310 -> z=0, y=150 -> z=+1 ; x 100..660 -->
+<line x1="100" y1="470" x2="660" y2="470" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+<line x1="100" y1="470" x2="100" y2="140" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="620" y="495" font-family="Arial, sans-serif" font-size="15" fill="#0f172a"><tspan fill="#bc4c00">depth</tspan> (log scale)</text>
+<text x="35" y="155" font-family="Arial, sans-serif" font-size="14" fill="#0f172a">+1</text>
+<text x="50" y="315" font-family="Arial, sans-serif" font-size="14" fill="#64748b">0</text>
+<text x="50" y="475" font-family="Arial, sans-serif" font-size="14" fill="#0f172a">−1</text>
+<line x1="100" y1="310" x2="640" y2="310" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="100" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">0.1</text>
+<text x="175" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">1</text>
+<text x="335" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">10</text>
+<text x="455" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">100</text>
+<text x="545" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">500</text>
+<text x="615" y="492" font-family="Arial, sans-serif" font-size="13" fill="#64748b">1000</text>
+
+<!-- perspective curve exact-ish sampled points: d=0.1(-1), 0.2(0.0001), 0.5(0.6001), 1(0.80018), 2(0.90019), 10(0.98020), 100(0.99820), 500(0.99980), 1000(0.99990) -->
+<polyline points="120,470 135,310 160,214 190,182 250,166 350,153 470,150.3 560,150 620,150" fill="none" stroke="#0f172a" stroke-width="3"/>
+<circle cx="190" cy="182" r="5" fill="#0f172a"/>
+<circle cx="250" cy="166" r="5" fill="#0f172a"/>
+<circle cx="350" cy="153" r="5" fill="#0f172a"/>
+<circle cx="470" cy="150.3" r="5" fill="#0f172a"/>
+<circle cx="560" cy="150" r="5" fill="#0f172a"/>
+<!-- ortho linear: d=0.1 z=-1 (470) to d=1000 z=+1 (150) -->
+<line x1="100" y1="470" x2="660" y2="150" stroke="#475569" stroke-width="3" stroke-dasharray="8 4"/>
+<text x="305" y="330" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" font-weight="bold" fill="#475569">Ortho: <tspan fill="#bc4c00">z_ndc</tspan> linear in <tspan fill="#bc4c00">depth</tspan></text>
+
+<rect x="115" y="350" width="250" height="112" rx="6" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="127" y="372" font-family="Arial, sans-serif" font-size="13" fill="#0f172a">Perspective samples:</text>
+<text x="127" y="393" font-family="Arial, sans-serif" font-size="13" fill="#0f172a">d=1 → 0.80018  d=2 → 0.90019</text>
+<text x="127" y="414" font-family="Arial, sans-serif" font-size="13" fill="#0f172a">d=10 → 0.98020  d=100 → 0.99820</text>
+<text x="127" y="435" font-family="Arial, sans-serif" font-size="13" fill="#0f172a">d=500 → 0.99980 d=501 difference 7.985e−7</text>
+<text x="127" y="456" font-family="Arial, sans-serif" font-size="13" fill="#475569">d=0.1 → −1; d=0.2 → 0.0001</text>
+
+<text x="60" y="545" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Perspective: <tspan fill="#bc4c00">z_ndc</tspan> = (f_c+n)/(f_c−n) − 2f_c n / ((f_c−n)·<tspan fill="#bc4c00">depth</tspan>)</text>
+<text x="60" y="575" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Ortho: <tspan fill="#bc4c00">z_ndc</tspan> = 2(<tspan fill="#bc4c00">depth</tspan>−n)/(f_c−n) − 1; <tspan fill="#bc4c00">z_buf</tspan> = (<tspan fill="#bc4c00">depth</tspan>−n)/(f_c−n)</text>
+<text x="60" y="605" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Near 1 m: <tspan fill="#bc4c00">Δz_ndc</tspan> ≈ 0.1000; d=500→501 m: <tspan fill="#bc4c00">Δz_ndc</tspan> ≈ 7.985e−7 (about 8.0e−7), a ratio of about 1.2e5.</text>
+<text x="60" y="635" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">24-bit depth step 2⁻²⁴ ≈ 5.96e−8; <tspan fill="#bc4c00">Δd_buf</tspan> = <tspan fill="#bc4c00">Δz_ndc</tspan>/2 ≈ 3.99e−7 → about 6.7 codes (rounded to about 7).</text>
+<text x="60" y="663" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Definition note: the 7 codes use <tspan fill="#bc4c00">d_buf</tspan>=(<tspan fill="#bc4c00">z_ndc</tspan>+1)/2 ∈ [0,1]; the 24-bit LSB of <tspan fill="#bc4c00">z_ndc</tspan> ∈ [−1,1] is 2⁻²³, also 6.7 codes.</text>
+<text x="60" y="693" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Naming: x <tspan fill="#bc4c00">view_depth</tspan> = −<tspan fill="#bc4c00">z_v</tspan> (linear eye distance); y <tspan fill="#bc4c00">ndc_z</tspan> = <tspan fill="#bc4c00">clip.z</tspan>/<tspan fill="#bc4c00">clip.w</tspan> (NDC, nonlinear); <tspan fill="#bc4c00">depth_buffer</tspan> = window storage.</text>
+<text x="60" y="719" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">GL <tspan fill="#bc4c00">z_ndc</tspan>∈[−1,1]; zcsr_gl_depth_baseline_apply resets GL_LESS/Range[0,1]/Clear1.0; GL3.3+GLES3.2 verified (GLES3.0 floor);</text>
+<text x="60" y="743" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">D3D12/Vulkan/Metal reference convention [0,1] (TARGET_UNIMPLEMENTED, not implemented).</text>
+<text x="60" y="767" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Then mapped to <tspan fill="#bc4c00">depth_buffer</tspan> via depth range; consistent with projection Z row, CPU unproject/pick, depth test.</text>
+<text x="60" y="791" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Desktop GL 3.3 Core five-stage readings: GL_DEPTH_RANGE=[0,1], GL_DEPTH_CLEAR_VALUE=1.0, GL_DEPTH_FUNC=0x0201 GL_LESS;</text>
+<text x="60" y="815" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">GL_DEPTH_WRITEMASK=1, GL_DEPTH_TEST on/off; GL_CLIP_ORIGIN=0x8CA1, GL_CLIP_DEPTH_MODE=0x935E;</text>
+
+<rect x="700" y="110" width="360" height="420" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="720" y="150" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Causes of Z-fighting</text>
+<text x="720" y="188" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· near too small / far too large (f_c/n high)</text>
+<text x="720" y="218" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· coarse depth-format bit quantization</text>
+<text x="720" y="248" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· surfaces coplanar or geometrically close</text>
+<text x="720" y="278" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· world/model scale vs float precision</text>
+<text x="720" y="308" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· transparent depth write; bad compare</text>
+<text x="720" y="352" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Mitigations</text>
+<text x="720" y="388" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· Push near back, tighten far, lower f_c/n</text>
+<text x="720" y="418" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· avoid coplanarity; explicit offset</text>
+<text x="720" y="448" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· transparent: sort + depth-write policy</text>
+<text x="720" y="478" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">· reverse-Z / float depth needs full profile</text>
+</svg>

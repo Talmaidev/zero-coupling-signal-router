@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="910" viewBox="0 0 1100 910">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#0f172a">TRS transform chain and left/right multiplication convention</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">Engine formulas use column vectors, left-multiply: p' = M · p; rightmost matrix acts first.</text>
+
+<rect x="40" y="120" width="1020" height="150" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="60" y="158" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#0f172a">p_local ──<tspan fill="#8250df">M_local</tspan>──▶ p_world ──<tspan fill="#8250df">V</tspan>──▶ p_view ──<tspan fill="#8250df">P_proj</tspan>──▶ p_clip = <tspan fill="#8250df">P_proj</tspan> · <tspan fill="#8250df">V</tspan> · <tspan fill="#8250df">M</tspan> · p_local</text>
+<text x="60" y="198" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="17" fill="#0f172a">Model matrix <tspan fill="#8250df">M</tspan> = T · R · S (scale S first, then rotate R, then translate T)</text>
+<text x="60" y="230" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#334155">TR ≠ RT; TS ≠ ST. Matrix multiplication is generally non-commutative; order is part of the transform semantics.</text>
+<text x="60" y="254" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Normals do not use <tspan fill="#8250df">M</tspan> itself but the inverse-transpose of <tspan fill="#8250df">mat3(M)</tspan>, <tspan fill="#8250df">(M⁻¹)ᵀ</tspan> (see 11_normal_matrix.svg).</text>
+
+<rect x="40" y="295" width="500" height="170" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="60" y="330" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Mathematical multiplication convention (math layer)</text>
+<text x="60" y="362" font-family="Arial, sans-serif" font-size="17" fill="#0f172a">Column vector: p' = <tspan fill="#8250df">M</tspan> · p (left-multiplied matrix)</text>
+<text x="60" y="392" font-family="Arial, sans-serif" font-size="17" fill="#0f172a">Row vector: p'ᵀ = pᵀ · <tspan fill="#8250df">M</tspan>, equivalent to left-multiplying by <tspan fill="#8250df">Mᵀ</tspan></text>
+<text x="60" y="425" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">The same transform appears as transposed matrices under the two writings;</text>
+<text x="60" y="449" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Doc formulas must explicitly declare which one is used.</text>
+
+<rect x="560" y="295" width="500" height="170" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="580" y="330" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Memory layout / API interpretation (carrier layer)</text>
+<text x="580" y="362" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Column-major: m[col*4+row]; row-major: m[row*4+col]</text>
+<text x="580" y="392" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">GLSL: <tspan fill="#8250df">M</tspan> * v (col); HLSL: mul(<tspan fill="#8250df">M</tspan>, v) differs</text>
+<text x="580" y="425" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Storage order and math multiplication are separate;</text>
+<text x="580" y="449" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Matrix layout is backend profile; formula algebra unchanged.</text>
+
+<rect x="40" y="490" width="1020" height="405" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="60" y="525" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Basic 4×4 matrices (column-vector convention)</text>
+<text x="60" y="558" font-family="Arial, sans-serif" font-size="17" fill="#0f172a">T(t): fourth column = (t_x, t_y, t_z, 1)ᵀ; S(s): diagonal = (s_x, s_y, s_z, 1)</text>
+<text x="60" y="588" font-family="Arial, sans-serif" font-size="16" fill="#0f172a">R_z(α): [ [cosα, −sinα, 0], [sinα, cosα, 0], [0, 0, 1] ] (about Z, right-handed)</text>
+<text x="60" y="618" font-family="Arial, sans-serif" font-size="16" fill="#0f172a">R_x(α): [ [1, 0, 0], [0, cosα, −sinα], [0, sinα, cosα] ] (about X, right-handed)</text>
+<text x="60" y="648" font-family="Arial, sans-serif" font-size="16" fill="#0f172a">R_y(α): [ [cosα, 0, sinα], [0, 1, 0], [−sinα, 0, cosα] ] (about Y, right-handed)</text>
+<text x="60" y="678" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Winding/cull (math rule): det(<tspan fill="#8250df">mat3(M)</tspan>) &lt; 0 (negative scale or reflection) flips winding;</text>
+<text x="60" y="702" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Policy: A switch front/cull face by det; B flip index winding; C forbid negative scale; never cancel both.</text>
+<text x="60" y="726" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Normal matrix independent of winding; normals <tspan fill="#8250df">(M⁻¹)ᵀ</tspan> (see 11_normal_matrix.svg); five items checked as a set.</text>
+<text x="60" y="750" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Math rule (CONFIRMED_MATH): det(<tspan fill="#8250df">mat3(M)</tspan>) &lt; 0 flips winding; strategies A/B/C above.</text>
+<text x="60" y="774" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">FINAL RULE: 3D GL only <tspan fill="#8250df">M_3x3</tspan>=sR (s>0: rotation + positive uniform scale); non-uniform/negative/zero scale unsupported;</text>
+<text x="60" y="798" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Assets may store broader transforms, but boundary before 3D GL must reject/diagnose; wrong normals must not be silent;</text>
+<text x="60" y="822" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">Future general matrices need normal inverse-transpose + det&lt;0 winding, tested separately.</text>
+<text x="60" y="846" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Status: no det, no glFrontFace, no index flip; boundary checks sR, rejects (entry zcsr_glrender_3d_scale_test).</text>
+<text x="60" y="870" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">2D/2.5D do not inherit 3D limits; tangents.w only on real tangent-space paths; no shared rule four envs.</text>
+</svg>

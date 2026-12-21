@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+ <marker id="red" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#dc2626"/></marker>
+ <marker id="green" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#15803d"/></marker>
+ <marker id="blue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="22" font-weight="bold" fill="#0f172a">View: project world displacement onto camera basis (CAM_3D_ORTHO / CAM_3D_PERSP)</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">Precondition: R, U, F orthonormal, forward = −Z; P world point, eye eye point; schematic 2D, axes not coplanar.</text>
+
+<circle cx="180" cy="300" r="10" fill="#0f172a"/>
+<text x="110" y="340" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" fill="#0f172a"><tspan fill="#bf3989">eye</tspan> (camera position)</text>
+<circle cx="600" cy="180" r="10" fill="#0f172a"/>
+<text x="615" y="180" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" fill="#0f172a"><tspan fill="#bf3989">P</tspan> (world point)</text>
+<line x1="190" y1="295" x2="590" y2="185" stroke="#64748b" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="340" y="220" font-family="Arial, sans-serif" font-size="20" fill="#0f172a"><tspan fill="#bf3989">P</tspan> − <tspan fill="#bf3989">eye</tspan></text>
+<line x1="180" y1="300" x2="460" y2="300" stroke="#dc2626" stroke-width="3" marker-end="url(#red)"/>
+<text x="465" y="308" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#dc2626">R</text>
+<line x1="180" y1="300" x2="180" y2="90" stroke="#15803d" stroke-width="3" marker-end="url(#green)"/>
+<text x="195" y="100" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#15803d">U</text>
+<line x1="180" y1="300" x2="60" y2="500" stroke="#2563eb" stroke-width="3" marker-end="url(#blue)"/>
+<text x="40" y="530" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#2563eb">F (−Z direction)</text>
+
+<rect x="680" y="150" width="390" height="330" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="700" y="192" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#0f172a"><tspan fill="#bc4c00">x_view</tspan> = <tspan fill="#dc2626">R</tspan> · (<tspan fill="#bf3989">P</tspan> − <tspan fill="#bf3989">eye</tspan>)</text>
+<text x="700" y="236" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#0f172a"><tspan fill="#bc4c00">y_view</tspan> = <tspan fill="#15803d">U</tspan> · (<tspan fill="#bf3989">P</tspan> − <tspan fill="#bf3989">eye</tspan>)</text>
+<text x="700" y="280" font-family="Arial, sans-serif" font-size="21" font-weight="bold" fill="#0f172a"><tspan fill="#bc4c00">z_view</tspan> = −<tspan fill="#2563eb">F</tspan>·(<tspan fill="#bf3989">P</tspan>−<tspan fill="#bf3989">eye</tspan>) &lt; 0 (front)</text>
+<text x="700" y="330" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a"><tspan fill="#8250df">CameraToWorld</tspan> = [ <tspan fill="#dc2626">R</tspan> <tspan fill="#15803d">U</tspan> −<tspan fill="#2563eb">F</tspan> <tspan fill="#bf3989">eye</tspan> ](homogeneous)</text>
+<text x="700" y="362" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">View = <tspan fill="#8250df">C⁻¹</tspan> = [ <tspan fill="#dc2626">Rᵀ</tspan> <tspan fill="#15803d">Uᵀ</tspan> −<tspan fill="#2563eb">Fᵀ</tspan> ; translation terms ]</text>
+<text x="700" y="410" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#334155">Third View row: −<tspan fill="#2563eb">F_x</tspan> −<tspan fill="#2563eb">F_y</tspan> −<tspan fill="#2563eb">F_z</tspan>  <tspan fill="#2563eb">F</tspan>·<tspan fill="#bf3989">eye</tspan></text>
+<text x="700" y="440" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#334155">Translation terms: −<tspan fill="#dc2626">R</tspan>·<tspan fill="#bf3989">eye</tspan>, −<tspan fill="#15803d">U</tspan>·<tspan fill="#bf3989">eye</tspan>, <tspan fill="#2563eb">F</tspan>·<tspan fill="#bf3989">eye</tspan></text>
+<text x="700" y="468" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="14" fill="#475569">Under an orthonormal basis <tspan fill="#8250df">C⁻¹</tspan> = <tspan fill="#8250df">Cᵀ</tspan>; View = <tspan fill="#8250df">C⁻¹</tspan>.</text>
+</svg>
