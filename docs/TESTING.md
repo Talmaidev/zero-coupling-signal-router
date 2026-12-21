@@ -44,7 +44,10 @@ ctest -L gate --output-on-failure
 
 ## Build commands
 
-### Windows (MSVC, Visual Studio 18 2026, x64, Release)
+### Windows (MSVC, x64, Release)
+
+The `-G` generator below is an example for a local Visual Studio 18 2026
+install; CI uses the runner default generator and does not pin `-G`.
 
 ```sh
 cmake -S <repo> -B <build-root>/<repo>/main -G "Visual Studio 18 2026" -A x64

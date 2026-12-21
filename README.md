@@ -9,9 +9,10 @@ size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻�
 
 - 提供：2D 正交、2.5D height-shear、3D 正交、透视四类强类型相机的投影数学；2D/2.5D
   有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D 线性管线。
-- 不在当前 API：glTF import、asset cache、skinned mesh、完整 PBR/IBL、后处理、asset
-  streaming。空间分类、bundle 字段与 fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准；
-  API 状态与函数入口见 `docs/API_REFERENCE.md`。
+- `OUT_OF_CONTRACT`（当前契约不承诺公开表面，不视为已交付）：glTF import、asset
+  cache、skinned mesh、完整 PBR/IBL、后处理、asset streaming。空间分类、bundle 字段与
+  fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准；API 状态、边界与函数入口见
+  `docs/API_REFERENCE.md`。
 
 ## 最小快速开始
 
@@ -71,9 +72,12 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
 ## 编译期轴
 
 四个独立编译期选择，不组成 profile bundle，不在 draw path 上引入 runtime bool、
-threshold 或 enum dispatch。合法值表、未知值拒绝规则与守卫见
-`docs/TIER_OPTION_CONTRACT.md`；record stride 与 entry set 见 `zcsr/render_tier.h`
-与 `docs/RENDER2D_CONTRACT.md`。
+threshold 或 enum dispatch。`ZCSR_INSTANCE_LAYOUT` / `ZCSR_SORT_TIER` /
+`ZCSR_INST_PERSISTENT_RING` 的合法值表、未知值拒绝规则与守卫见
+`docs/TIER_OPTION_CONTRACT.md`；`ZCSR_COLOR_TIER` 的装配档与域边界见
+`docs/RENDER2D_CONTRACT.md`；record stride 与 entry set 见 `zcsr/render_tier.h`。
+
+编译期轴：
 
 | option | values | default | effect |
 |---|---|---|---|
@@ -81,8 +85,21 @@ threshold 或 enum dispatch。合法值表、未知值拒绝规则与守卫见
 | `ZCSR_COLOR_TIER` | `linear` / `direct` | `linear` | present 是否执行一次 LUT encode |
 | `ZCSR_SORT_TIER` | `key` / `none` / `full` | `key` | CPU index sort stage 是否编入 |
 | `ZCSR_INST_PERSISTENT_RING` | `ON` / `OFF` | `OFF` | 准入条件满足时使用持久映射 3-slot 环；否则降级为 8-slot 动态环 |
-| `ZCSR_BUILD_TESTS` | `ON` / `OFF` | `ON` | repository contract tests |
-| `ZCSR_ENABLE_FORMAT_GATE` | `ON` / `OFF` | `ON` | printf format-gate CTest |
+
+构建选项（下表是常用子集；完整 option 与默认值以根 `CMakeLists.txt` 为准）：
+
+| option | default | effect |
+|---|---|---|
+| `ZCSR_BUILD_TESTS` | 跟随 `BUILD_TESTING`（默认 ON） | repository contract tests |
+| `ZCSR_ENABLE_FORMAT_GATE` | `ON` | printf format-gate CTest |
+| `ZCSR_ENABLE_BOX2D` | `OFF` | ON 时 FetchContent 获取 Box2D v3.1.1；默认构建不引入物理依赖 |
+| `ZCSR_BUILD_BENCHMARKS` | `OFF` | 产出 `zcsr_benchmark` 目标（仅 CPU 阶段基准，不在 CTest 内） |
+| `ZCSR_BUILD_FUZZERS` | `OFF` | libFuzzer 目标，要求 Clang |
+| `ZCSR_ENABLE_SANITIZERS` | `OFF` | ASan+UBSan，仅 GCC/Clang；与 `ZCSR_ENABLE_TSAN` 互斥 |
+| `ZCSR_ENABLE_TSAN` | `OFF` | ThreadSanitizer，仅 GCC/Clang；与 `ZCSR_ENABLE_SANITIZERS` 互斥 |
+
+`ZCSR_ENABLE_WERROR` 在 GCC/Clang Linux 构建默认 ON，`ZCSR_ENABLE_WCONVERSION` 在
+GCC/Clang 默认 ON；sanitizer 与 TSAN 属于 opt-in 调试构建选项，默认构建不开启。
 
 Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symbol 产生 link error，
 不产生 runtime return-0 stub。
@@ -101,10 +118,13 @@ Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symb
 ## 构建
 
 构建树必须位于源码树之外，固定布局 `<build-root>/<repo>/<preset>`，默认 preset 为
-`main`；`repo_hygiene` 与根 CMake guard 阻止 in-tree build。复现命令、测试分层与
-守卫判据见 `docs/TESTING.md`。
+`main`；`repo_hygiene` 与根 CMake guard 阻止 in-tree build。guard 的便携默认
+`<build-root>` 是相对于 checkout 的 `../../build/zcsr`，所以默认根下的同一布局表现为
+`build/zcsr/<repo>/<preset>`；也可用 `-B` 显式指定任意 out-of-tree 根，或经
+`ZCSR_BUILD_ROOT` 由自己的 wrapper 覆盖。复现命令、测试分层与守卫判据见
+`docs/TESTING.md`。
 
-Windows：
+Windows（`-G` 为示例 generator；CI 使用 runner 默认 generator，不要照搬）：
 
 ```
 cmake -S <repo> -B <build-root>/<repo>/main -G "Visual Studio 18 2026" -A x64
@@ -134,7 +154,8 @@ cmake --build <build-root>/<repo>/macos -j
 ./tools/verify_macos_linear.sh
 ```
 
-macOS 构建与运行需要真实 GUI session，不能使用 headless CI。
+GL-backed 测试需要真实 GUI session。macOS CI 以 headless 方式运行 ctest，GL 用例在
+那里 SKIP，CPU 用例照常执行；本机复现 GL 用例仍需真实 GUI session。
 
 Android（NDK r27c，ABI `arm64-v8a`，Android 13+ / API 33+）：
 
@@ -155,18 +176,17 @@ FFmpeg 与 libwebp 不随仓库分发；`third_party/prebuilt/` 被 `.gitignore`
 build 仍成功，对应 backend fail-closed：WebP 与 FFmpeg 格式报告 `caps=false`，decode
 返回 `UNSUPPORTED`。License 基线：本项目 AGPL-3.0；FFmpeg 必须为 LGPL variant 且
 dynamic link，GPL variant 不可用。安装命令、root override 与版本矩阵见
-`third_party/DEPENDENCIES.md`；格式能力见 `docs/MEDIA_SUPPORT.md`。
+`third_party/DEPENDENCIES.md`；格式能力、探测规则与 legacy 边界见 `docs/MEDIA_T0_SPEC.md`。
 
 ## 约束
 
 - C17 only；不使用 C++、exception、RTTI。日志 API 与四档语义见
   `docs/LOGGING_CONTRACT.md`。
-- Zero-heap 是 policy target：engine-owned 代码不得新增 `malloc/free`；公共 API 的库内
-  分配与调用方释放规则见 `docs/MEMORY_OWNERSHIP.md`，逐条违约见 `docs/DEVIATIONS.md`；
-  这些是 known violations，不是 exceptions。
+- 模块包含规则、句柄透明度、内存归属/zero-heap policy 与 CMake target 命名的单源见
+  `docs/API_REFERENCE.md` Rules；公共 API 的库内分配与调用方释放规则见
+  `docs/MEMORY_OWNERSHIP.md`，逐条违约见 `docs/DEVIATIONS.md`（known violations，不是
+  exceptions）。
 - 一个 process 一个 window；window、surface、input pump 属于 runtime host。
-- Module 只 include `<zcsr/...>` contract header；不 include 其他 module source 或
-  relative path。
 - 单一渲染后端：OpenGL 3.3 Core / GLES 3.x。GPU 不可用时 create 失败，不退回 software。
 - `linear` 为独立 present 轴；`RGBA16F` color attachment 不可用时 renderer 创建失败，
   不静默降级。
