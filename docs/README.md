@@ -9,7 +9,7 @@ material lives in `archive/` and does not describe the current implementation.
 
 - [ARCHITECTURE](ARCHITECTURE.md) — zero-heap policy target, zero-coupling, platform/audio/input backend and thread model.
 - [DECISIONS](DECISIONS.md) — definitions of the `Ruling N` tags referenced in glrender comments.
-- [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership.
+- [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership. Status: `TARGET(CONTRACT)`; the registry header/table and the admission runner are `UNIMPLEMENTED` in this tree.
 - [DEVIATIONS](DEVIATIONS.md) — known syntax and ABI deviations.
 - [RELEASE_POLICY](RELEASE_POLICY.md) — internal test-tree version pin contract.
 - [PREPROCESSOR_GUARD](PREPROCESSOR_GUARD.md) — compile-time `#if` baseline guard and debt classification.
@@ -34,13 +34,21 @@ material lives in `archive/` and does not describe the current implementation.
 
 - [MEMORY_OWNERSHIP](MEMORY_OWNERSHIP.md) — normative allocation/release table for public APIs; known violations.
 - [LOGGING_CONTRACT](LOGGING_CONTRACT.md) — logging API revision, worker/queue and shutdown contract.
-- [MEDIA_SUPPORT](MEDIA_SUPPORT.md) — media format capability matrix.
-- [MEDIA_T0_SPEC](MEDIA_T0_SPEC.md) — media T0 support tiers, frozen format enums and assertion criteria.
+- [MEDIA_T0_SPEC](MEDIA_T0_SPEC.md) — frozen media T0 contract: format tiers, enums, assertion criteria, dependency probing, decoder/seek boundaries, and retained legacy scope.
 
 ## API and tests
 
 - [API_REFERENCE](API_REFERENCE.md) — public header index, status legend, rules and function-level entry index.
-- [TESTING](TESTING.md) — test layering, build layout, reproduction commands and gate criteria.
+- [TESTING](TESTING.md) — test layering, build layout, reproduction commands, sanitizer/fuzz opt-in presets and gate criteria.
+
+## Repository files and tools
+
+- [`../CHANGES.txt`](../CHANGES.txt) — internal revision history.
+- [`../third_party/README.md`](../third_party/README.md) — third-party and optional dependency ownership, provenance and license notes.
+- [`../tools/heap_audit.ps1`](../tools/heap_audit.ps1) / [`../tools/heap_audit.sh`](../tools/heap_audit.sh) — heap-policy audit scripts.
+- [`../tools/gen_camera_projection.py`](../tools/gen_camera_projection.py) — projection-table generator source product.
+- [`../tools/collect_macos_logs.sh`](../tools/collect_macos_logs.sh) / [`../tools/test_all_macos.sh`](../tools/test_all_macos.sh) — macOS log collection and full test script.
+- Build-option navigation: Box2D, the `zcsr_benchmark` benchmark target, fuzzers, sanitizer/TSAN and format-gate options are listed in the README build-option table; opt-in preset commands are in [TESTING](TESTING.md).
 
 ## Archive
 
