@@ -62,7 +62,8 @@ to the five API states is:
 ## Function index
 
 Each public free function (and the header's exported data symbol, where
-present) is listed once. `inline` marks a header-defined inline accessor;
+present) is listed once per header that declares it; a function declared by
+two headers appears under both. `inline` marks a header-defined inline accessor;
 `data` marks an exported data symbol. The status is the header-level status
 from the group table above unless the function's own header comment marks it
 otherwise. Signatures, ownership and error return conventions are in the
