@@ -67,7 +67,7 @@ const zcsr_image_caps_info* zcsr_image_caps(void) {
             [ZCSR_IMAGE_FMT_WEBP]      = false,
 #endif
             /* HDR / ICO / CUR are legacy retained decode paths (not T0); see
-             * docs/MEDIA_SUPPORT.md §2 and docs/MEDIA_T0_SPEC.md §3.1. The
+             * docs/MEDIA_T0_SPEC.md §3.1. The
              * decode flag means "this build can decode", not "this format is a
              * T0 promise". */
             [ZCSR_IMAGE_FMT_HDR]      = true,
