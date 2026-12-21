@@ -52,12 +52,31 @@ to the five API states is:
 | Game / runtime data | `CURRENT` | `collision.h`, `save.h`, `culling.h`, `mesh_presets.h` |
 | UI | `CURRENT` | `ui.h`, `ui_event.h`, `ui_types.h`, `ui_button.h`, `ui_toggle.h`, `ui_slider.h`, `ui_dropdown.h`, `ui_label.h`, `ui_separator.h`, `ui_image.h`, `ui_text_input.h`, `ui_text_edit.h`, `ui_scroll_view.h`, `ui_input.h`, `ui_draw_v2.h`, `ui_gl_backend.h`, `ui_gl_render_v2.h`, `ui_i18n.h` |
 
+## Out-of-contract scope
+
+The following are `OUT_OF_CONTRACT`: explicitly outside the current contract
+scope. No public API, ABI surface, or feature commitment is made for them, and
+they must not be cited as shipped.
+
+| Area | Boundary |
+|---|---|
+| glTF import | Asset import beyond the own scene serialization in `scene_io.h`. |
+| Asset cache | Runtime asset/source cache beyond the retain/reload surface in `resource.h`. |
+| Skinned mesh | Skeletal animation and skinned vertex deformation. |
+| Full PBR / IBL | Image-based lighting and a full PBR material pipeline; the current lighting boundary is the linear-space environment surface. |
+| Post-processing | Screen-space post passes after present. |
+| Asset streaming | Background or async asset streaming with loading progression. |
+
 ## Rules
 
 - A module may include only `include/zcsr/*.h`; it must not include another module's source or a relative header.
 - Public handles are opaque. Callers use create/destroy and the functions declared in the matching header.
 - Memory ownership is normative per `docs/MEMORY_OWNERSHIP.md`. Zero-heap is a policy target; public APIs with internal allocation and their release functions are listed there. Those allocations are known violations, not exceptions.
 - CMake target names match the module directories under `modules/`.
+- Result-enum APIs return `ZCSR_Result` (`ZCSR_OK` is 0) or the module result enum declared with the matching header: `zcsr_file_result_t`, `zcsr_resource_result_t`, `zcsr_scene_io_result`. The code list and shared `ZCSR_ERR_*` values are defined in `ui_types.h`; module-specific codes live in the module header.
+- Failure returns are per-header, not global errno state: opaque create functions return NULL on failure; bool out-arg getters return false and leave the out-arg untouched; a module that exposes a failed/last-error accessor keeps the reason there; capacity and encoded-length `size_t` functions state their failure return in the header comment.
+- Naming: free functions use lowercase `zcsr_<area>_*`; opaque types, enums, result codes, node/resource IDs and flags use uppercase `ZCSR_`; UI component accessors are `zcsr_node_*` and `zcsr_<component>_*`. The casing convention is a documentation statement; shipped API symbols are not renamed here.
+- Perspective is not a scene raster: `zcsr_camera_3d_persp_billboard` and the inverse perspective pick are CPU utilities. Perspective world points and billboards reach Path A screen quads through CPU input; 3D scene rendering goes through the independent `gl_render3d` / `gl_render3d_scene` linear pipeline. The boundary is defined in `docs/SPACE_CONTRACT.md`.
 
 ## Function index
 
@@ -540,36 +559,36 @@ header; this index does not reproduce prototypes.
 | `zcsr_mix_stream_consumed_frames` | `include/zcsr/audio_mix.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_mix_stream_flush` | `include/zcsr/audio_mix.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_mix_stream_detach` | `include/zcsr/audio_mix.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_music_format_supported` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_get_spec` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_detect_format` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_buffer_bytes_required` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_load` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_destroy` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_attach_mixer` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_play` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_stop` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_pause` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_resume` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_set_volume` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_set_loop` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_get_state` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_position_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_duration_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_seek_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_get_error` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_get_info` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_cover_bytes_required` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_get_cover` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_set_threaded` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_music_pump` | `include/zcsr/music.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_set_base_dir` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_set_android_asset_manager` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_read` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_resolve` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_texture_with_buffers` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_font` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_assets_sound` | `include/zcsr/assets.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
+| `zcsr_music_format_supported` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_get_spec` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_detect_format` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_buffer_bytes_required` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_load` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_destroy` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_attach_mixer` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_play` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_stop` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_pause` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_resume` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_set_volume` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_set_loop` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_get_state` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_position_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_duration_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_seek_ms` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_get_error` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_get_info` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_cover_bytes_required` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_get_cover` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_set_threaded` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_music_pump` | `include/zcsr/music.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_set_base_dir` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_set_android_asset_manager` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_read` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_resolve` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_texture_with_buffers` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_font` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_assets_sound` | `include/zcsr/assets.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
 | `zcsr_resource_result_t` | `include/zcsr/resource.h` | CURRENT | [MEMORY_OWNERSHIP.md](MEMORY_OWNERSHIP.md) |
 | `zcsr_resource_init` | `include/zcsr/resource.h` | CURRENT | [MEMORY_OWNERSHIP.md](MEMORY_OWNERSHIP.md) |
 | `zcsr_resource_shutdown` | `include/zcsr/resource.h` | CURRENT | [MEMORY_OWNERSHIP.md](MEMORY_OWNERSHIP.md) |
@@ -603,19 +622,19 @@ header; this index does not reproduce prototypes.
 | `zcsr_dir_delete` | `include/zcsr/file_service.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_file_rename` | `include/zcsr/file_service.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_file_copy` | `include/zcsr/file_service.h` | CURRENT | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_image_detect_format` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_caps` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_format_name` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_decode` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_chroma_key` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_make_variant` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_palette_remap` | `include/zcsr/image.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_info_of` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_buffer_bytes` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_open` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_frame` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_delay_ms` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_image_anim_close` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
+| `zcsr_image_detect_format` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_caps` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_format_name` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_decode` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_chroma_key` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_make_variant` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_palette_remap` | `include/zcsr/image.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_info_of` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_buffer_bytes` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_open` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_frame` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_delay_ms` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_image_anim_close` | `include/zcsr/image_animation.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
 | `zcsr_font_buffer_bytes_required` | `include/zcsr/font.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_font_glyph_buffer_bytes` | `include/zcsr/font.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_font_load` | `include/zcsr/font.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
@@ -630,16 +649,16 @@ header; this index does not reproduce prototypes.
 | `zcsr_font_atlas_begin_frame` | `include/zcsr/font_atlas.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_font_atlas_get_metrics` | `include/zcsr/font_atlas.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_font_draw_text` | `include/zcsr/font_atlas.h` | CURRENT | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
-| `zcsr_video_platform_caps` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_open` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_get_info` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_frame_bytes` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_read_frame` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_seek_ms` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_seek_frame` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_close` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_last_error` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
-| `zcsr_video_error_string` | `include/zcsr/video.h` | CURRENT | [MEDIA_SUPPORT.md](MEDIA_SUPPORT.md) |
+| `zcsr_video_platform_caps` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_open` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_get_info` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_frame_bytes` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_read_frame` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_seek_ms` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_seek_frame` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_close` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_last_error` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
+| `zcsr_video_error_string` | `include/zcsr/video.h` | CURRENT | [MEDIA_T0_SPEC.md](MEDIA_T0_SPEC.md) |
 | `zcsr_scene_init` | `include/zcsr/scene.h` | CURRENT | [SPACE_CONTRACT.md](SPACE_CONTRACT.md) |
 | `zcsr_scene_add` | `include/zcsr/scene.h` | CURRENT | [SPACE_CONTRACT.md](SPACE_CONTRACT.md) |
 | `zcsr_scene_remove` | `include/zcsr/scene.h` | CURRENT | [SPACE_CONTRACT.md](SPACE_CONTRACT.md) |
