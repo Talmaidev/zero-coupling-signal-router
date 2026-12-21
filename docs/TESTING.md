@@ -85,12 +85,12 @@ ctest --test-dir <build-root>/<repo>/fuzz -R log_libfuzzer --output-on-failure
 The normal build does not require Clang; `ZCSR_BUILD_FUZZERS=ON` is rejected on
 non-Clang compilers instead of silently skipping the harness.
 
-### Android (NDK r27c, arm64-v8a, API 24)
+### Android (NDK r27c, arm64-v8a, Android 13+ / API 33+)
 
 ```sh
 cmake -S <repo>/android -B <build-root>/<repo>/android-arm64 -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-33 \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build <build-root>/<repo>/android-arm64 --parallel
 ```

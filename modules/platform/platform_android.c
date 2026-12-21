@@ -171,10 +171,10 @@ bool zcsr_surface_set_cursor_bitmap(zcsr_surface* s, const unsigned char* rgba, 
                                     int hot_x, int hot_y) { (void)s; (void)rgba; (void)w; (void)h; (void)hot_x; (void)hot_y; return false; }
 bool zcsr_surface_reset_cursor(zcsr_surface* s) { (void)s; return false; }
 
-/* Android 13+ has ANativeWindow_setFrameRate (API 30+) in libandroid.so.
- * The project still builds its shared library with min API 24, so resolve the
- * entry point dynamically: on API < 30 it is an honest false, on the target
- * Android 13+ device the platform really receives the preferred frame rate. */
+/* ANativeWindow_setFrameRate (API 30+) lives in libandroid.so. The Android
+ * maintenance baseline is Android 13+ (API 33+), but the entry point is still
+ * resolved dynamically as a retained capability fallback: an unresolved
+ * symbol returns an honest false instead of failing link. */
 typedef int32_t (*zcsr_set_frame_rate_fn)(ANativeWindow*, float, int8_t);
 bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
     static zcsr_set_frame_rate_fn fn;

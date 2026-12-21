@@ -47,7 +47,7 @@ int zcsr_light2d_light_get_color(const zcsr_light2d_light* light,
 int zcsr_light2d_light_get_intensity(const zcsr_light2d_light* light, float* intensity);
 
 /* 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
- * 默认 POINT 类型；需要 SPOT/PARALLEL 时调用者在 out 上直接改 type 和方向角。 */
+ * 默认 POINT 类型；需要 PARALLEL 时调用者在 out 上直接改 type 和 dir_* 方向。 */
 #include "zcsr/light2d.h"
 void zcsr_light2d_light_to_zcsr_light(const zcsr_light2d_light* light, zcsr_light* out);
 
