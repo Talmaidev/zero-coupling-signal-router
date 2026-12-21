@@ -112,7 +112,7 @@ outside this API.
 | Windows 10+ | D3D12 | GL | DEFERRED: diagram/adapter slot only; GL is the implemented path |
 | macOS 15+ | Metal | GL (deprecated by Apple) | DEFERRED: diagram/adapter slot only; no native Metal and no MoltenVK performance claim |
 | Linux / SteamOS | VK | GL | DEFERRED: diagram/adapter slot only; SteamOS stable remains the curated Linux target |
-| Android (API 24+) | VK | GLES | DEFERRED: diagram/adapter slot only; GLES is the implemented path |
+| Android 13+ (API 33+) | VK | GLES | DEFERRED: diagram/adapter slot only; GLES is the implemented path |
 | PS5 / Xbox / Switch | GNM/GNMX, D3D12, NVN | none | DEFERRED until platform access |
 | Web | WebGL2/WebGPU | none | DEFERRED; separate maintenance track |
 
@@ -177,21 +177,12 @@ the GL 3D slice.
 
 ## Contract documents and ownership
 
-Each contract document owns one axis and does not restate the others.
+Each contract document owns one axis and does not restate the others. The
+document-to-axis ownership map and the current status of each document live in
+the [documentation directory](README.md); this file does not keep a second
+local index.
 
-| document | axis it owns | state |
-|---|---|---|
-| `docs/SPACE_CONTRACT.md` | projection-space classification, bundle semantics, fail-closed rules | CURRENT; the C type is `include/zcsr/space.h`, the predicate is `modules/space/` |
-| `docs/CAMERA_ARCHITECTURE.md` | camera type contracts (four independent camera types: 2D / 2.5D / 3D ortho / 3D persp), closed env bundles, environment × backend tech stack, 2.5D bridge, capacity vs projection, Joy comparison, external handout intake | CURRENT; the four strong-typed cameras are the only camera implementations in the tree |
-| `docs/LINEAR_SPACE_ARCHITECTURE.md` | four closed render environments (2D, 2.5D, 3D ortho, 3D perspective); each owns projection + shadow/palette/light; stable env factories, shared D/Q/composition only | DEFINITION; 2D/2.5D bind to the Light2D minimal-input contract through the coordinator; the GL 3D carrier consumes the neutral 3D runtime binding (view/proj/S/P/L/palette/lights); the Coordinator resolves each env × backend cell, with GL implemented and Vulkan/D3D12/Metal reserved slots |
-| `docs/PROJECTION_SOURCE_CONTRACT.md` | where the 2D/2.5D projection formula lives: per-camera independent generation source (`projection/camera_2d.proj.json` / `projection/camera_2_5d.proj.json`), rendered at configure time by `tools/gen_camera_projection.py` into four in-tree generated products (CPU forward inline + GLSL macro per camera), owned and called by the `zcsr_camera_2d` / `zcsr_camera_2_5d` typed cameras and the 6 geo programs; CPU/GL consistency guarded by the real GL readback test and the generated-projection sync test | CURRENT; each camera has its own source/type/product — this separation is an architecture requirement, not a duplicated wheel |
-| `docs/RENDER2D_CONTRACT.md` | default 2.5D render path: coordinates, color space, G-buffer, frozen entries | CURRENT / FROZEN for the shipped path |
-| `docs/DETERMINISM.md` | time ownership, frame-hash domains (linear vs encoded, scene-only vs UI), headless corpus scope, cross-platform comparison tiers; it also supplies the L3 comparison domain | input determinism is TARGET; `ZCSR_FIXED_STEP_MS`, `--replay`, frame hash and corpus are UNIMPLEMENTED |
-| `docs/LOGGING_CONTRACT.md` | logging API revision, compile-time tiers, frozen limits, status/filter semantics, ordering and flush, sink lifetime and reentrancy, crash path, fork rule | CURRENT; C type is `include/zcsr/log.h`, implementation is `modules/core/log/` |
-| `docs/ADMISSION_CONTRACT.md` | `func_id` ABI, registry shape (compile-time table, no dynamic loading), how external implementations are compiled in, their zero-heap boundary, L1/L2/L3 criteria, tool ownership | TARGET; `impl_registry.h`, id table and admission runner are UNIMPLEMENTED |
-| `docs/ARCHITECTURE.md` (this file) | zero-heap, zero-coupling, 2D/3D render control, backend matrix, thread model, and this index | CURRENT |
-
-Three rules follow from that table:
+Three rules follow from that ownership:
 
 - **Parameter authority is not formula authority.** The strong-typed camera
   (`zcsr_camera_2d` / `zcsr_camera_2_5d` / `zcsr_camera_3d_ortho` /
