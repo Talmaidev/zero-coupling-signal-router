@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="700" viewBox="0 0 1100 700">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#0f172a">Screen picking rays: CAM_3D_PERSP and CAM_3D_ORTHO</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">The ray comes from unprojecting the near/far depth endpoints; origin and direction differ by camera type.</text>
+
+<rect x="30" y="110" width="510" height="390" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="60" y="150" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="22" font-weight="bold" fill="#0f172a">CAM_3D_PERSP</text>
+<circle cx="150" cy="300" r="10" fill="#0f172a"/>
+<text x="100" y="340" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a"><tspan fill="#bf3989">O</tspan> = <tspan fill="#bf3989">eye</tspan></text>
+<line x1="150" y1="300" x2="480" y2="190" stroke="#0f172a" stroke-width="3" marker-end="url(#arrow)"/>
+<line x1="150" y1="300" x2="480" y2="300" stroke="#0f172a" stroke-width="3" marker-end="url(#arrow)"/>
+<line x1="150" y1="300" x2="480" y2="410" stroke="#0f172a" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="60" y="435" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Same origin (<tspan fill="#bf3989">O</tspan> = <tspan fill="#bf3989">e</tspan>), different direction;</text>
+<text x="60" y="460" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a"><tspan fill="#bf3989">D</tspan> = normalize(<tspan fill="#bf3989">P_far</tspan> − <tspan fill="#bf3989">e</tspan>).</text>
+<text x="60" y="485" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569"><tspan fill="#bf3989">P_far</tspan>: pixel → NDC(z=+1) → clip → <tspan fill="#8250df">P⁻¹</tspan> → ÷<tspan fill="#bc4c00">w</tspan> → <tspan fill="#8250df">V⁻¹</tspan>.</text>
+
+<rect x="560" y="110" width="510" height="390" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="590" y="150" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="22" font-weight="bold" fill="#0f172a">CAM_3D_ORTHO</text>
+<line x1="620" y1="190" x2="1000" y2="190" stroke="#475569" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#arrow)"/>
+<line x1="620" y1="300" x2="1000" y2="300" stroke="#475569" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#arrow)"/>
+<line x1="620" y1="410" x2="1000" y2="410" stroke="#475569" stroke-width="3" stroke-dasharray="8 5" marker-end="url(#arrow)"/>
+<circle cx="620" cy="190" r="6" fill="#0f172a"/><circle cx="620" cy="300" r="6" fill="#0f172a"/><circle cx="620" cy="410" r="6" fill="#0f172a"/>
+<text x="590" y="435" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Same direction (<tspan fill="#bf3989">D</tspan> = f), different origin:</text>
+<text x="590" y="460" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a"><tspan fill="#bf3989">O</tspan> = <tspan fill="#bf3989">P_near</tspan> (translates with the pixel).</text>
+<text x="590" y="485" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#475569">Ortho unprojection <tspan fill="#bc4c00">w</tspan>=1; <tspan fill="#bf3989">P_near</tspan> from <tspan fill="#bc4c00">z_ndc</tspan>=−1 endpoint.</text>
+
+<rect x="30" y="525" width="1040" height="145" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="55" y="558" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="17" font-weight="bold" fill="#0f172a">Ray-plane intersection: λ = <tspan fill="#bf3989">N</tspan> · (<tspan fill="#bf3989">P₀</tspan> − <tspan fill="#bf3989">O</tspan>) / (<tspan fill="#bf3989">N</tspan> · <tspan fill="#bf3989">D</tspan>), X = <tspan fill="#bf3989">O</tspan> + λ<tspan fill="#bf3989">D</tspan></text>
+<text x="55" y="588" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Reject: |<tspan fill="#bf3989">N</tspan> · <tspan fill="#bf3989">D</tspan>| near zero (parallel), λ &lt; 0 (opposite direction), result non-finite.</text>
+<text x="55" y="616" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">2.5D null space: screen point → ray (0,k,1); unique world point needs height z or plane.</text>
+<text x="55" y="644" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Layers: mouse/window/logical/framebuffer differ; Y flip once; high DPI matches NDC layer size.</text>
+</svg>

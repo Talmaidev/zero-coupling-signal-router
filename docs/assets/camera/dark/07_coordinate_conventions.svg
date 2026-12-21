@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="985" viewBox="0 0 1100 985">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#c9d1d9"/></marker>
+ <marker id="red" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#f85149"/></marker>
+ <marker id="green" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#3fb950"/></marker>
+ <marker id="blue" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#58a6ff"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#0d1117"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#e6edf3">Two world coordinate conventions in this engine</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#b1bac4">Each system: <tspan fill="#f85149">X</tspan> × <tspan fill="#3fb950">Y</tspan> = <tspan fill="#58a6ff">Z</tspan> (right-handed); relabeling handedness stated separately; axis 2D schematic, geometry §2.1/§2.2.</text>
+
+<rect x="30" y="110" width="510" height="360" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="60" y="150" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="23" font-weight="bold" fill="#e6edf3">Z-up: CAM_2D / CAM_2_5D</text>
+<line x1="160" y1="300" x2="430" y2="300" stroke="#f85149" stroke-width="4" marker-end="url(#red)"/>
+<text x="440" y="308" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#f85149">X: East (screen right)</text>
+<line x1="160" y1="300" x2="160" y2="180" stroke="#58a6ff" stroke-width="4" marker-end="url(#blue)"/>
+<text x="50" y="175" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#58a6ff">Z: Up (height)</text>
+<line x1="160" y1="300" x2="60" y2="390" stroke="#3fb950" stroke-width="4" marker-end="url(#green)"/>
+<text x="30" y="425" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#3fb950">Y: South (screen down)</text>
+<text x="60" y="445" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Ground: <tspan fill="#58a6ff">z</tspan> = 0, plane normal <tspan fill="#58a6ff">+Z</tspan>; a 2D point = (<tspan fill="#f85149">x</tspan>, <tspan fill="#3fb950">y</tspan>); height <tspan fill="#58a6ff">z</tspan> does not enter 2D.</text>
+<text x="260" y="365" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Screen <tspan fill="#f0883e">s_x</tspan> = W/2 + p(x−c_x)</text>
+<text x="260" y="390" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Screen <tspan fill="#f0883e">s_y</tspan> = H/2 + p(y−c_y)</text>
+<text x="260" y="415" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">2.5D: <tspan fill="#f0883e">s_y</tspan> = H/2 + p(y−c_y−kz), k = cotθ</text>
+
+<rect x="560" y="110" width="510" height="360" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="590" y="150" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="23" font-weight="bold" fill="#e6edf3">Y-up: CAM_3D_ORTHO / CAM_3D_PERSP</text>
+<line x1="680" y1="300" x2="930" y2="300" stroke="#f85149" stroke-width="4" marker-end="url(#red)"/>
+<text x="940" y="308" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#f85149">X: lateral</text>
+<line x1="680" y1="300" x2="680" y2="180" stroke="#3fb950" stroke-width="4" marker-end="url(#green)"/>
+<text x="600" y="175" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#3fb950">Y: Up (height)</text>
+<line x1="680" y1="300" x2="580" y2="390" stroke="#58a6ff" stroke-width="4" marker-end="url(#blue)"/>
+<text x="570" y="425" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#58a6ff">Z: ground depth</text>
+<text x="590" y="445" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Ground: <tspan fill="#3fb950">y</tspan> = 0, normal <tspan fill="#3fb950">+Y</tspan>; yaw = 0 looks toward −<tspan fill="#58a6ff">Z</tspan>.</text>
+<text x="770" y="365" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Screen <tspan fill="#f0883e">s_x</tspan> = W/2 + <tspan fill="#f0883e">x_v</tspan>·s</text>
+<text x="770" y="390" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Screen <tspan fill="#f0883e">s_y</tspan> = H/2 − <tspan fill="#f0883e">y_v</tspan>·s</text>
+<text x="770" y="415" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">Screen y down; vertical axis negated</text>
+
+<rect x="30" y="500" width="1040" height="315" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="55" y="532" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#e6edf3">Axis mapping: restricted comparison bridge (cross-convention; determinant noted per case)</text>
+<text x="55" y="560" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Current bridge (<tspan fill="#f85149">x</tspan>, <tspan fill="#3fb950">y</tspan>, <tspan fill="#58a6ff">z</tspan>)_2.5 ↔ (<tspan fill="#f85149">x</tspan>, <tspan fill="#58a6ff">z</tspan>, <tspan fill="#3fb950">y</tspan>)_3D: det = −1 (reflection), only for matching screen metrics;</text>
+<text x="55" y="584" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">2.5D depth y_2.5 ↔ 3D z_3D; height z_2.5 ↔ 3D y_3D.</text>
+<text x="55" y="612" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Not a general world transform: cross products, normals, winding not preserved; no basis/front-face use.</text>
+<text x="55" y="640" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Anisotropic bridge (TARGET_UNIMPLEMENTED): s_y = H/2 + p_y·[(y_2.5 − c_y) − k·z_2.5]; p_y = s·sinθ, k = cotθ</text>
+<text x="55" y="664" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">c_y = t_z − cotθ·t_y; p_x = s. The current isotropic implementation has only a single scalar p, no independent p_y.</text>
+<text x="55" y="692" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Numeric self-check: s = 108, θ = 45°, t2 = (0,2,3), P2 = (0,5,7); c_y = −1: [(5+1) − 1·7] = −1 → Δy_s ≈ −76.37 px.</text>
+<text x="55" y="720" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Handedness-preserving alt (<tspan fill="#f85149">x</tspan>,<tspan fill="#3fb950">y</tspan>,<tspan fill="#58a6ff">z</tspan>)_2.5↔(<tspan fill="#f85149">x</tspan>,<tspan fill="#58a6ff">z</tspan>,−<tspan fill="#3fb950">y</tspan>)_3D: det=+1; t3=(0,3,−2),P3=(0,7,−5),y_v=4.94974747→Δy_s≈−534.57 px.</text>
+<text x="55" y="748" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Alt mapping: §6 c_y/k signs not direct; re-derive; mappings must not mix.</text>
+<text x="55" y="776" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Bridge restricted: yaw=0, roll=0, pitch ∈ (0°, 90°]; nonzero yaw/roll must be rejected, not silent.</text>
+<text x="55" y="796" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">ortho_size definition sets aspect formula; vertical-half-height: horizontal uses H only (CONTRACT_REQUIRED).</text>
+
+<rect x="30" y="815" width="1040" height="140" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="55" y="845" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#e6edf3">General yaw formula (yaw→pitch rotation about eye; CAM_3D_PERSP, §3.4)</text>
+<text x="55" y="873" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Δ = <tspan fill="#f778ba">P</tspan> − <tspan fill="#f778ba">e</tspan>; x_1 = Δx·cosψ − Δz·sinψ; z_1 = Δx·sinψ + Δz·cosψ</text>
+<text x="55" y="899" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3"><tspan fill="#f0883e">x_v</tspan> = x_1; <tspan fill="#f0883e">y_v</tspan> = Δy·cosθ − z_1·sinθ; <tspan fill="#f0883e">z_v</tspan> = Δy·sinθ + z_1·cosθ; <tspan fill="#f0883e">depth</tspan> = −<tspan fill="#f0883e">z_v</tspan> &gt; 0</text>
+<text x="55" y="925" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">CAM_3D_ORTHO basis: r = (cosψ, 0, −sinψ), f = (−sinψ·cosθ, −sinθ, −cosψ·cosθ), u = r × f</text>
+<text x="55" y="951" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">High DPI: logical / window / framebuffer pixel layers; NDC conversion may use only the corresponding layer.</text>
+</svg>

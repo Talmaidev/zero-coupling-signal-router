@@ -1,0 +1,317 @@
+ZCSR change notes
+
+Version pin contract
+--------------------
+- Product version is `1.0.0` (`include/zcsr/version.h`) and is not bumped in this
+  tree; it is an internal version, not a published release.
+- The logging contract revision 1 is an internal-only revision: it is not part
+  of the 1.0.0 product version pin and must not be described as released.
+- No release tag or GitHub release is currently created; `main` is the
+  canonical source and the release repository records current `main` snapshots.
+
+Cameras: strong-typed projection modules
+-----------------------------------------
+- The only camera implementations are four independent strong-typed cameras:
+  `zcsr_camera_2d`, `zcsr_camera_2_5d`, `zcsr_camera_3d_ortho`,
+  `zcsr_camera_3d_persp`. They share no base class, parameter block, or shared
+  formula. The legacy `zcsr_camera` / `zcsr_scene_camera` / `zcsr_camera3d`
+  modules, headers, APIs and camera tests are absent from this tree.
+- 3D camera `view_make` guards (ortho and persp):
+  - input/eye must be finite;
+  - basis3_valid: R/U/F finite, `|length² − 1| ≤ 0.002`, pairwise dot `≤ 1e-3`;
+  - explicit basis cross non-collapse: `|F×R|² ≥ 1e-12`.
+  All guards pass before `out_view` is written; failure leaves `out_view`
+  untouched. The `F×U_ref` near-zero rejection applies to the LookAt-style
+  `R = normalize(F×U_ref)` build; the closed-form Euler basis rebuilds
+  R/U/F from stored yaw/pitch(/roll), where vertical pitch `±90°` stays legal
+  (R from the retained yaw, `U = R×F` still orthonormal and finite).
+- Near-90° scene submit: the explicit 90° branch sets shear = 0; a negative cos
+  residual under the same `(-1e-6, 0)` threshold as the 2.5D camera (constant
+  `ZCSR_SCENE_SUBMIT_COS_EPS`) is pressed to 0.
+- 2.5D ↔ 3D ortho bridge (Scheme B): `p = s·sin(theta)`, `k = cot(theta)`.
+  Ground depth and height match the 3D ortho projection; the horizontal (x)
+  axis is compressed by `sin(theta)` (1/sin(theta) relative to 3D ortho).
+  Pitch domain is `(0°, 90°]`; 90° is a legal endpoint with `k = 0` (pure
+  top-down), consistent with `zcsr_camera_2_5d_set_pitch_deg`, which rejects
+  finite out-of-domain and non-finite values without a convenience clamp.
+  `zcsr_scene_submit_camera_2_5d` takes `k` and `sin(theta)` through the
+  single camera-side conversion, not a local copy.
+- Anisotropic independent `p_x / p_y` is a mathematical extension
+  (`TARGET_UNIMPLEMENTED`). The current `zcsr_camera_2_5d` carries only the
+  single scalar `px_per_unit` isotropic implementation; no `p_y` public API or
+  field is added. The anisotropic 2.5D ≡ 3D ortho equality is a math-extension
+  conclusion, not a conclusion of the current isotropic implementation.
+
+Projection source and generated products
+----------------------------------------
+- Per-camera independent generation sources: `projection/camera_2d.proj.json`
+  and `projection/camera_2_5d.proj.json` (no merged shared parameter block, no
+  shared `u_k` branch). `tools/gen_camera_projection.py` (stdlib only) renders
+  four in-tree products under `include/zcsr/generated/`:
+  - `camera_2d_forward.h` + `camera_2d_projection.h`
+    (macro `ZCSR_GLSL_CAMERA_2D_PROJECTION`; no shear / `u_k`);
+  - `camera_2_5d_forward.h` + `camera_2_5d_projection.h`
+    (`ZCSR_GLSL_CAMERA_2_5D_PROJECTION`; only the z term carries `u_k`).
+  The 2D/2.5D independent type/source/product split is an architecture
+  requirement, not a duplicated wheel.
+- Consumers: the 2D and 2.5D camera modules call the generated forward inline;
+  the matching env modules call the matching generated forward. The 2.5D sort
+  key comes from `zcsr_camera_2_5d_sort_key`, the sole CPU owner.
+  `linear_env_2d_common` keeps only ramp / tint / radial sampling and view
+  validation/clamp; the old `zcsr_linear_project_height_shear` helper and its
+  declaration are removed.
+- Geo carrier holds six programs (2D/2.5D × flat / texture / normal-map) in a
+  static registry `g_geo[GEO_CAM_COUNT][GEO_VAR_COUNT]`; each VS embeds its
+  camera's generated GLSL macro (the 2D three sets do not declare `u_k`, the
+  2.5D three sets declare `u_k`). `geo_begin_2d` binds only 2D programs;
+  `geo_begin_2_5d` binds only 2.5D programs. The old hand-written
+  `GEO_SHEAR_PROJECTION` macro is deleted.
+- Android CMake consumes the in-tree generated headers directly; no configure
+  codegen runs on the Android shell.
+- Removed: `projection/height_shear.proj`, the old height-shear Python
+  generator, the configure-time codegen, its generated header, and the
+  `integration/` directory.
+
+Linear space runtime binding
+---------------------------
+- Headers: `include/zcsr/linear_space/{env,coordinator,runtime_binding,
+  light2d_bridge}.h`; implementation: `modules/linear_space/{linear_space,
+  linear_binding}.c`. `zcsr_linear_space_select` is the only public
+  environment selector. All four GL environments are `IMPLEMENTED`;
+  Vulkan / D3D12 / Metal are `TARGET_UNIMPLEMENTED` architecture slots only.
+- The runtime-binding builders (`bind_3d_ortho` / `bind_3d_persp` /
+  `bind_light_ortho`) go through coordinator select plus `env->config_valid`
+  validation and write nothing to `out` on failure.
+- The binding layer is the single assembly point for OpenGL column-major
+  view/projection matrices: NDC-Y, Clip `[-1, 1]`, DepthRange `[0, 1]`,
+  Normal-Z / `GL_LESS` / ClearDepth = 1.
+- The binding ships neutral defaults (shadow disabled, bias 0, map_size 0;
+  palette exposure 1, clear_alpha 1, rest 0; `light_count = 0`); S/P/L are
+  filled back by the caller before begin and validated by
+  `zcsr_linear_binding_3d_is_valid`. The builder does not carry the env
+  oracle's S/P/L; the CPU oracle is test truth only.
+
+Light2D
+-------
+- `zcsr_light2d_environment` is renamed `zcsr_light2d_scene_lighting`
+  (module `light2d_scene_lighting`; host scene lighting parameters only). The
+  minimal input is `zcsr_light2d_env_input` (kind plus capability/constraint
+  bits). Light2D does not select an environment, does not call an env factory,
+  and does not include linear_space headers. Camera binding is through
+  `zcsr_light2d_set_camera_2d` / `set_camera_2_5d`; the GL geometry entry
+  points are `zcsr_gl_l2d_geo_begin_2d` / `begin_2_5d`.
+- The shader's old decay default branch is removed: attenuation starts at 0 and
+  an unknown kind does not fall back.
+- CPU ground footprint / occluder edges / light placement consume the bound
+  strong-typed camera `world_to_px` through internal `zcsr_l2d_ground_project`:
+  2D `zcsr_camera_2d_world_to_px`; 2.5D
+  `zcsr_camera_2_5d_world_to_px(..., wz = 0)`. No matching camera or a
+  non-finite result fails closed; `out` is not written. The old local
+  `(x - cx)·ppu + half_w` affine and `half_w/half_h` are removed; only
+  `zcsr_l2d_camera_ppu` remains, for world-unit → px shadow-length scaling.
+- `zcsr_l2d_ground_project` copies the bound camera to a local and overrides
+  `view_w/view_h` with `ctx->width/height` before the camera forward runs
+  (2D/2.5D alike); the camera's own viewport fields never override the render
+  target. Invalid context dimensions fail closed.
+
+GL 3D carrier and scene submit
+-----------------------------
+- `zcsr_gl_3d_begin(renderer, const zcsr_linear_space_3d_binding*)`; the old
+  `zcsr_gl_3d_frame` / `make_ortho` / `make_perspective` entries do not exist.
+  `scene_submit` production entries
+  `zcsr_scene_submit_3d_begin_ortho` / `_persp` bind the 3D binding first,
+  then call `zcsr_gl_3d_begin`.
+
+Texture color-space contract
+----------------------------
+- `texture.h` drops the dead `zcsr_texture` type; it keeps only the
+  `zcsr_texture_color_space` enum (`ZCSR_COLOR_SPACE_DISPLAY` /
+  `ZCSR_COLOR_SPACE_SRGB` / `ZCSR_COLOR_SPACE_LINEAR`).
+
+Logging subsystem: revision 1, four compile-time tiers
+------------------------------------------------------
+- The seven pre-contract names are removed with no compatibility shim; the
+  public contract is `include/zcsr/log.h` revision 1. The old
+  `zcsr_log_set_handler` / `set_file` / `clear_file` / `set_crash_file` /
+  `clear_crash_file` / `now_ms` names are gone, not aliased.
+- Implementation layout: one public header, one platform leaf, one API TU, one
+  sink/format/file/crash TU, and one backend TU per tier.
+- `zcsr_log_status` returns `ACCEPTED / FILTERED / DROPPED / DISABLED /
+  INVALID`. Config/sink structs carry `struct_size`; message/tag limits are
+  511 / 31 bytes; levels are frozen `0..5`; the sink registry is capped at 8
+  and tag overrides at 32. Runtime default level is INFO in every build
+  configuration; compile-time stripping is a separate mechanism.
+- Tiers: 0 inert (no backend); 1 sync; 2 mutex + bounded ring + worker;
+  3 Vyukov MPSC + worker. CMake `auto` resolves to tier 1 sync when C17
+  atomics exist and to tier 0 otherwise; tiers 1/2/3 require atomics, tiers
+  2/3 additionally require threads, and both are opt-in.
+  `ZCSR_LOG_FORCE_MINIMAL` forces tier 0 and defines
+  `ZCSR_LOG_COMPILE_LEVEL = 6` for the whole build; at level 6 all public
+  logging call macros (including `ZCSR_LOG_ONCE / FIRST_N / EVERY_N /
+  EVERY_MS`) expand to no-op.
+- Lifecycle: init is idempotent until shutdown; a failed init restores the
+  previous active configuration, or leaves logging disabled when there was
+  none; shutdown closes file/crash handles and disables the lazy path.
+  Init/shutdown and lazy init are serialized by a lifecycle lock, so a lazy
+  init cannot resurrect logging after shutdown. Shutdown may run while
+  producers are active: it stops new submissions, waits for in-flight
+  producers, drains the queue, then tears down sinks. `BLOCK` is rejected by
+  tier 1. Forking after init is not supported: shutdown before fork, init in
+  the child.
+- Crash path: 64 slots × 255 bytes, per-slot busy + seq and a ticket check so
+  flush emits the current ring in order; the raw write uses no heap/stdio/
+  locks. The crash file pre-open enables the ring; shutdown closes it.
+- File sink: append + rotation with 1 MiB / 5 backups defaults, 4096-byte
+  minimum, 1..16 backups, max 511-byte path. Formatting is fixed-buffer; an
+  event JSON keeps a root-level `"truncated": true` and stays closed when
+  fields are omitted.
+- Platform isolation: only `log_platform.c` may include Windows/POSIX/
+  Android/Apple OS headers; the CMake scan enforces it. C17 is the baseline
+  (CMake 3.21), with a C++17 include smoke test and a C17 atomics probe.
+- Known limits: tier 3 is non-blocking with respect to queue capacity but not
+  hard-real-time (formatting and a short wake-up lock are on the caller);
+  direct `zcsr_log_write` calls remain inert stubs in tier 0, only macro call
+  sites are stripped; no fork support after init; no drop-oldest policy in
+  revision 1.
+
+Space bundles: type and fail-closed predicate
+---------------------------------------------
+- `include/zcsr/space.h`, `modules/space/space.c`: four space bundles, a
+  read-only table, and `zcsr_space_can_attach` with a fixed refusal order
+  (status, depth, depth sort, clip, carrier). `DECLARED` is refused with a
+  reason; every `cpu_map` slot stays NULL. The `ZCSR_SPACE_ENABLE_<id>` gate is
+  intended, not present.
+- The predicate answers host preconditions, not render-path adoption.
+
+Tier link boundary
+------------------
+- The layout tier is a compile-time choice: the library must not define the
+  entry the active tier did not compile. A control symbol proves the scan is
+  not vacuous. The absent/present pair follows the resolved layout; an
+  unresolved or unknown layout refuses to register a direction-ambiguous
+  check at configure time.
+
+Media T0 capability contract
+---------------------------
+- Formats:
+  - Image: PNG, JPEG, GIF (static + animated), WebP (static + animated), BMP;
+  - Music: MP3, AAC, M4A, WAV, FLAC, Ogg Vorbis, Ogg Opus;
+  - Video: MP4/H.264, WebM/VP9;
+  - Font: TTF, OTF/CFF.
+- Backends wired into the shared build: libwebp (static + animated WebP),
+  FFmpeg (music AAC ADTS / AAC-in-MP4 / Ogg Opus; video fallback and
+  WebM/VP9), Media Foundation primary H.264 on Windows; retained: stb_image,
+  dr_flac, minimp3, stb_vorbis, stb_truetype.
+- Public enum contraction: removed image TIFF/HEIF/HEIC/AVIF/JXL/EXR/TGA/PSD/
+  PIC/PNM; music AIFF/ALAC/WMA/AC3/DTS/AU and compressed WAV (ADPCM/A-law/
+  mu-law); video MKV/MPEG-TS/MPEG-PS/H.265/AV1/ProRes/MPEG-1/2/MJPEG/AVI;
+  font WOFF/WOFF2. Internal stb paths for the removed formats are closed.
+- Optional prebuilt probing for FFmpeg/libwebp (cache overrides
+  `ZCSR_DEPS_ROOT` / `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT`); a missing
+  dependency degrades to a fail-closed backend instead of a configure fatal
+  error. Windows POST_BUILD copies FFmpeg runtime DLLs next to FFmpeg-linked
+  tests; Linux resolves `libav*.so` through the build rpath.
+
+Media decode contract
+--------------------
+- Image: Radiance HDR (`.hdr`/`.rgbe`) decode through the stb float path plus
+  an in-module Reinhard tonemap to RGBA; ICO/CUR container decoding
+  (directory parse, largest entry, inner PNG or bare DIB wrapped as a BMP
+  header for stb). Public API: `zcsr_image_format` enum (9 values,
+  append-only), `zcsr_image_caps_info`, `zcsr_image_detect_format()`,
+  `zcsr_image_caps()`, `zcsr_image_format_name()`. `STBI_NO_LINEAR` is left
+  undefined so the 16-bit linear reader and the `stbi_loadf_*` float interface
+  are compiled in.
+- Music: MP3 (minimp3), Ogg Vorbis (stb_vorbis), WAV PCM and native FLAC
+  (dr_flac 0.13.4 vendored, MIT-0); AAC ADTS, AAC-in-MP4 (M4A) and Ogg Opus
+  go through the FFmpeg backend. Public API:
+  `zcsr_music_format_supported()`, `zcsr_music_get_spec()`,
+  `zcsr_music_detect_format()`. AIFF/AIFC/ALAC/WMA/AC-3/DTS/AU and compressed
+  WAV (ADPCM/A-law/mu-law) are absent from the public enum; no placeholder or
+  `load = NULL` entry remains.
+- Video: `zcsr_video` module behind the `include/zcsr/video.h` contract.
+  Windows Media Foundation backend (SourceReader, RGB32→YUY2→NV12
+  negotiation, BT.601 to RGBA8, caps from a real MFTEnumEx query) is the
+  primary MP4/H.264 path on Windows; the FFmpeg backend covers H.264/VP9 on
+  Linux and serves as the Windows fallback plus WebM/VP9. On non-Windows the
+  FFmpeg backend is the only candidate; a backend with no reachable decoder
+  reports `UNSUPPORTED` honestly. Reverse-platform video TUs are hidden with
+  `HEADER_FILE_ONLY`; the video fixture dir is passed via
+  `ZCSR_VIDEO_DATA_DIR`.
+
+Portability fixes
+-----------------
+- dr_flac: the extracted `defined(1)` preprocessor probes are replaced with
+  `defined(DR_FLAC_64BIT)`, guarded by x86_64/AArch64 macros.
+- The FLAC codec failure diagnostic casts `uint64_t` to `unsigned long long`
+  so `%llu` is portable across LP64 and LLP64.
+
+UI and input state machine
+--------------------------
+- `include/zcsr/ui_text_edit.h`: header-only text editing state machine
+  (UTF-8 boundaries, caret, selection, maxLength); no link dependency.
+- `ui.c` text input edits through that view: DELETE and selection delete,
+  validates UTF-8, refuses over-long inserts instead of truncating; the node
+  gains `text_anchor` and `read_only`. `ui_text_input.c`:
+  `set_max_bytes` / `set_read_only` / `set_selection` are real;
+  `set_placeholder` returns `ZCSR_ERR_UNSUPPORTED` instead of a fake OK.
+- Win32 platform: per-monitor DPI awareness V2 is enabled before the first
+  window (dynamic user32 lookup, system-DPI fallback), so
+  `zcsr_surface_get_dpi_scale` reports the real ratio instead of always 1.0.
+- `ui_text_edit.h`: `zcsr_text_utf8_codepoint` returns the decoded code point
+  (and the sequence length); `zcsr_text_utf8_decode` is a thin wrapper, so
+  text layout can classify glyphs (CJK/breaks) without a second UTF-8
+  decoder.
+
+Android shell target
+--------------------
+- NDK r27c, ABI `arm64-v8a`, `ANDROID_PLATFORM=android-24`, C17 build of the
+  `zcsr_phase0` shared library. The Android shell compiles the engine plus the
+  explicit tier 1 log source list; it is a build/link verification target.
+
+Repository hygiene contract
+---------------------------
+- Configure-time guard: an in-repo/in-tree build tree is refused at configure
+  time; all build trees live outside the source tree under a shared build root.
+- `repo_hygiene` CTest gate (`LABELS "gate;hygiene"`, registered under
+  `ZCSR_BUILD_TESTS`) is a pure CMake `cmake -P` script
+  (`cmake/repo_hygiene_check.cmake`), cross-platform, writing nothing inside
+  the source tree. It scans this repository only: any `build*/`, `out*/`,
+  `CMakeCache.txt`, `CMakeFiles/`, `Testing/`, `_dl/`, `_src/`, or stray
+  `*.obj/*.pdb/*.ilk/*.exe` outside the allowlist fails the gate. Allowlist:
+  `tests/data/**`, `tests/video_data/**`, `third_party/prebuilt/**`,
+  `third_party/**`, `.git/**`.
+
+Cross-repo / tooling / CI alignment (internal)
+---------------------------------------------
+- GL/display-dependent entries `glrender`, `compact_pixel`, and `glrender3d`
+  in the engine aggregate CTest registration carry `SKIP_RETURN_CODE 77`
+  alongside their `RESOURCE_LOCK`; the source skip branches exit 77, so a
+  missing GL context/display is recorded Skipped, never counted as a pass or a
+  backend FAIL. A skip is not a pass.
+- The public-header probe now takes the address of every extern entry point a
+  header declares (not merely `#include`s it), and a new `header_symbol_probe`
+  CTest links those references against every engine module target; the
+  `header_link_smoke` entry links the full public-header target set instead of
+  the camera/core trio. A header that declares an entry with no definition now
+  fails here at link time.
+- The retired `ui_hit_test` target/registration is removed (its source was
+  deleted). `test_resource.c` and `test_scene_io.c` are registered through an
+  append-only contract-test table in `tests/CMakeLists.txt`; a row whose source
+  is absent at configure time is skipped with a status message.
+- `tools/check_doc_refs.cmake` now scans every normative `docs/*.md` plus the
+  README and verifies each `zcsr_*` symbol resolves in the engine headers,
+  module sources, or CMake targets; non-source symbols (retired legacy names,
+  cross-repo runtime symbols, build artifact names) are recorded with reasons
+  in `tools/doc_refs_allowlist.txt`.
+- `zcsr_sprite` declares its `zcsr_glrender` dependency explicitly (batch queue,
+  atlas rotation, Light2D geo face); the README distinguishes the CPU-side
+  resource reference table from the GL 256-slot texture pool and records that
+  glTF/asset cache/skinning are reserved Tier 0 slots.
+- Docs: Ruling 12/13/14 wording matches the landed scene layer; ECS/Render
+  Graph/asset/glTF sharing are reserved slots; RENDER2D contract symbol and
+  section references are aligned; the API reference has a five-state status
+  legend mapped to the camera math-model nine states; the Android baseline is
+  NDK r27c / API 24; `mesh_presets` is listed in the README module table.
+- CI: the macOS job now runs CTest; Android CI stays on NDK r27c and
+  `ANDROID_PLATFORM=android-24`.

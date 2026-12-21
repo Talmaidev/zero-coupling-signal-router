@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="915" viewBox="0 0 1100 915">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#0f172a">Clip → Perspective Divide → NDC: clip first, then divide by w</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#475569">2D schematic only; the real clipping test runs in homogeneous coordinates and includes the sign of w.</text>
+
+<rect x="80" y="140" width="400" height="310" fill="#f8fafc" stroke="#cbd5e1" stroke-width="3"/>
+<text x="95" y="175" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#0f172a">Homogeneous clipping volume (Clip space)</text>
+<circle cx="250" cy="300" r="10" fill="#0f172a"/>
+<text x="270" y="307" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="17" fill="#0f172a">Inside point: −<tspan fill="#bc4c00">w</tspan> ≤ <tspan fill="#bc4c00">x_c</tspan> ≤ <tspan fill="#bc4c00">w</tspan></text>
+<circle cx="530" cy="220" r="10" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+<text x="550" y="225" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="17" fill="#0f172a">Outside point: |<tspan fill="#bc4c00">x_c</tspan>| &gt; <tspan fill="#bc4c00">w</tspan></text>
+<text x="95" y="405" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Per-axis test: −<tspan fill="#bc4c00">w_c</tspan> ≤ <tspan fill="#bc4c00">x_c</tspan> ≤ <tspan fill="#bc4c00">w_c</tspan>, −<tspan fill="#bc4c00">w_c</tspan> ≤ <tspan fill="#bc4c00">y_c</tspan> ≤ <tspan fill="#bc4c00">w_c</tspan>, −<tspan fill="#bc4c00">w_c</tspan> ≤ <tspan fill="#bc4c00">z_c</tspan> ≤ <tspan fill="#bc4c00">w_c</tspan></text>
+<text x="95" y="432" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a"><tspan fill="#bc4c00">w_c</tspan> &lt; 0 (behind eye) must be rejected in clip space; do not divide first</text>
+
+<line x1="480" y1="290" x2="560" y2="290" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+<text x="486" y="275" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="14" font-weight="bold" fill="#334155">Keep <tspan fill="#bc4c00">w_c</tspan></text>
+
+<rect x="565" y="230" width="170" height="110" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+<text x="582" y="272" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="19" font-weight="bold" fill="#0f172a">Perspective divide</text>
+<text x="582" y="304" font-family="Arial, sans-serif" font-size="17" fill="#0f172a">x / <tspan fill="#bc4c00">w</tspan>, y / <tspan fill="#bc4c00">w</tspan>, z / <tspan fill="#bc4c00">w</tspan></text>
+
+<line x1="735" y1="285" x2="800" y2="285" stroke="#334155" stroke-width="3" marker-end="url(#arrow)"/>
+
+<rect x="805" y="230" width="220" height="130" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+<text x="825" y="272" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#0f172a">NDC</text>
+<text x="822" y="300" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#0f172a">x,y ∈ [−1,1]; z per profile</text>
+<text x="822" y="326" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="14" fill="#0f172a"><tspan fill="#bc4c00">ndc_z</tspan> = z/<tspan fill="#bc4c00">w</tspan> (not <tspan fill="#bc4c00">depth_buffer</tspan>)</text>
+
+<rect x="80" y="490" width="945" height="425" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+<text x="100" y="523" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="17" font-weight="bold" fill="#0f172a">Depth naming and ranges (backend profile):</text>
+<text x="100" y="553" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Three concepts: <tspan fill="#bc4c00">view_depth</tspan> = −<tspan fill="#bc4c00">z_v</tspan> (linear eye-space distance); <tspan fill="#bc4c00">ndc_z</tspan> = <tspan fill="#bc4c00">clip.z</tspan>/<tspan fill="#bc4c00">clip.w</tspan> (NDC depth, nonlinear);</text>
+<text x="100" y="577" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a"><tspan fill="#bc4c00">depth_buffer</tspan>: window depth via viewport depth range; <tspan fill="#bc4c00">ndc_z</tspan> is neither depth-buffer storage nor linear distance.</text>
+<text x="100" y="607" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">FINAL RULE (Normal-Z): Clip Depth [−1,1], Depth Range [0,1], Clear Depth=1.0;</text>
+<text x="100" y="631" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Depth Func=GL_LESS, Depth Write=GL_TRUE, Depth Test enabled; Reverse-Z is not supported.</text>
+<text x="100" y="655" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">glClipControl: GL_LOWER_LEFT + GL_NEGATIVE_ONE_TO_ONE if supported; else legacy, do not call absent;</text>
+<text x="100" y="679" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Explicitly reset at initialization and Render Pass entry.</text>
+<text x="100" y="703" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Status: zcsr_gl_depth_baseline_apply resets init/main/shadow; GL3.3 Core+GLES3.2 verified (GLES3.0 floor);</text>
+<text x="100" y="727" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Main/shadow GL_LESS; GL_LOWER_LEFT=0x8CA1, GL_UPPER_LEFT=0x8CA2 (GL_CLIP_ORIGIN), GL_CLIP_DEPTH_MODE=0x935E;</text>
+<text x="100" y="751" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">GL 3.3 Core five-stage: GL_DEPTH_RANGE=[0,1], GL_DEPTH_CLEAR_VALUE=1.0, GL_DEPTH_FUNC=0x0201 GL_LESS;</text>
+<text x="100" y="775" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">GL_DEPTH_WRITEMASK=1, GL_DEPTH_TEST entry on/exit off; GL_CLIP_ORIGIN=0x8CA1, GL_CLIP_DEPTH_MODE=0x935E;</text>
+<text x="100" y="799" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Context may be changed by other modules/host; checked across the five stages.</text>
+<text x="100" y="823" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">D3D12/Vulkan/Metal reference [0,1] (TARGET_UNIMPLEMENTED, not implemented).</text>
+<text x="100" y="847" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">viewport depth range: NDC z mapped to window depth buffer via glDepthRange near/far;</text>
+<text x="100" y="871" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#0f172a">Switching range: projection Z row, CPU unproject/pick, depth test/clear/compare must agree in all three.</text>
+<text x="100" y="897" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" font-weight="bold" fill="#0f172a">Sign lost after division: never divide by w first to recover clipping info.</text>
+</svg>

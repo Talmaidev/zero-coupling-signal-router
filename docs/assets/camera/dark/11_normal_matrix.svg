@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="890" viewBox="0 0 1100 890">
+<defs>
+ <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#c9d1d9"/></marker>
+ <marker id="green" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#e6edf3"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#0d1117"/>
+<text x="40" y="48" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="28" font-weight="bold" fill="#e6edf3">Normal matrix: non-uniform scale requires the inverse-transpose</text>
+<text x="40" y="80" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#b1bac4">Positions transform by <tspan fill="#bc8cff">M</tspan>, directions by <tspan fill="#bc8cff">mat3(M)</tspan>, normals by <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan>; the three rules differ.</text>
+
+<rect x="40" y="110" width="500" height="300" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="60" y="146" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#e6edf3">Original geometry: x + y = 0, normal n = (1, 1, 0)/√2</text>
+<line x1="100" y1="360" x2="480" y2="360" stroke="#7d8590" stroke-width="2"/>
+<line x1="140" y1="380" x2="140" y2="160" stroke="#7d8590" stroke-width="2"/>
+<line x1="200" y1="180" x2="420" y2="340" stroke="#c9d1d9" stroke-width="3"/>
+<line x1="320" y1="240" x2="395" y2="188" stroke="#e6edf3" stroke-width="3" marker-end="url(#green)"/>
+<text x="332" y="178" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" font-weight="bold" fill="#e6edf3">n is perpendicular to the plane</text>
+
+<rect x="560" y="110" width="500" height="300" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="580" y="146" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#e6edf3">After <tspan fill="#bc8cff">M</tspan> = diag(2, 1, 1): x'/2 + y' = 0</text>
+<line x1="610" y1="360" x2="1000" y2="360" stroke="#7d8590" stroke-width="2"/>
+<line x1="650" y1="380" x2="650" y2="160" stroke="#7d8590" stroke-width="2"/>
+<line x1="690" y1="185" x2="980" y2="340" stroke="#c9d1d9" stroke-width="3"/>
+<line x1="830" y1="255" x2="878" y2="186" stroke="#e6edf3" stroke-width="3" marker-end="url(#green)"/>
+<text x="870" y="176" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" font-weight="bold" fill="#e6edf3">Correct normal is steeper</text>
+
+<rect x="40" y="435" width="1020" height="435" rx="10" fill="#161b22" stroke="#30363d"/>
+<text x="60" y="472" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="18" font-weight="bold" fill="#e6edf3">Derivation and conditions</text>
+<text x="60" y="505" font-family="Arial, sans-serif" font-size="17" fill="#e6edf3">n' = <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan> n; proof: n' · (<tspan fill="#bc8cff">M</tspan> t) = (<tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan> n)ᵀ (<tspan fill="#bc8cff">M</tspan> t) = nᵀ <tspan fill="#bc8cff">M⁻¹</tspan> <tspan fill="#bc8cff">M</tspan> t = nᵀ t = 0.</text>
+<text x="60" y="535" font-family="Arial, sans-serif" font-size="16" fill="#e6edf3">Numerical: <tspan fill="#bc8cff">M</tspan> = diag(2,1,1) → <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan> = diag(0.5,1,1); n' = (0.3536, 0.7071, 0) → normalized (0.4472, 0.8944, 0).</text>
+<text x="60" y="563" font-family="Arial, sans-serif" font-size="16" fill="#e6edf3">Wrong: <tspan fill="#bc8cff">mat3(M)</tspan>·n directly → (0.8944, 0.4472, 0), the normal tilts off.</text>
+<text x="60" y="589" font-family="Arial, sans-serif" font-size="15" fill="#e6edf3">Another numeric example: <tspan fill="#bc8cff">M</tspan>=diag(2,1,1), T=(1,1,0), N=(1,−1,0) → N'=(0.5,−1,0) stays perpendicular;</text>
+<text x="60" y="613" font-family="Arial, sans-serif" font-size="15" fill="#e6edf3">Direct <tspan fill="#bc8cff">mat3(M)</tspan> gives MN=(2,−1,0), N·MN=3 ≠ 0 (no longer perpendicular).</text>
+<text x="60" y="640" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Simplify: <tspan fill="#bc8cff">M</tspan>=sR (rotation + uniform scale) → <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan>=(1/s)R, n'=R n; non-uniform scale/shear need inverse-transpose.</text>
+<text x="60" y="666" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="16" fill="#e6edf3">Scope: (M⁻¹)ᵀ acts only on mat3(M) (linear part, no translation); normalize before lighting.</text>
+<text x="60" y="692" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">Validity: linear part of M invertible (det(mat3(M)) ≠ 0); reject if singular or result non-finite.</text>
+<text x="60" y="718" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">GLSL: normalize(transpose(inverse(<tspan fill="#bc8cff">mat3(uModel)</tspan>)) * n).</text>
+<text x="60" y="744" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Winding/cull vs normal: det(<tspan fill="#bc8cff">mat3(M)</tspan>)&lt;0 flips winding (08_transform_chain.svg); normal <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan>, normalize before lighting.</text>
+<text x="60" y="770" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">(CONFIRMED_NORMAL_TRANSFORM_LIMITATION): GL 3D normals <tspan fill="#bc8cff">mat3(u_model)</tspan>·a_normal; no <tspan fill="#bc8cff">u_normal_matrix</tspan>/inverse-transpose/det;</text>
+<text x="60" y="794" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">Supported: rotation, positive uniform scale → correct; non-uniform, negative, singular, zero scale → unsupported.</text>
+<text x="60" y="818" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#e6edf3">FINAL RULE: boundary before 3D GL must reject non-sR matrices with diagnostic;</text>
+<text x="60" y="842" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">The submission boundary validates sR and rejects non-sR matrices (entry zcsr_glrender_3d_scale_test);</text>
+<text x="60" y="866" font-family="Arial,'Noto Sans CJK SC',sans-serif" font-size="15" fill="#b1bac4">Future matrices: inverse-transpose + det&lt;0 winding, tested separately; CONFIRMED_MATH: normals <tspan fill="#bc8cff">(M⁻¹)ᵀ</tspan>; examples above.</text>
+</svg>

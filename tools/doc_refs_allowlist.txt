@@ -1,0 +1,38 @@
+# doc_refs symbol allowlist
+#
+# check_doc_refs.cmake extracts every `zcsr_*` token from the normative docs
+# and requires it to resolve in the engine source corpus (public headers,
+# module sources, root/test CMakeLists). Symbols that are NOT engine source
+# symbols are listed here, grouped by reason. A token must not be added here
+# just because it is missing from the tree: a missing real API symbol is a
+# documentation defect and must be fixed in the doc (or the implementation).
+#
+# Lines starting with `#` are comments; blank lines are ignored.
+
+# --- Legacy names absent from the tree (historical / archived reference) ----
+# These tokens appear only in historical or archived documentation references
+# and are exempt from the source-resolution check; they are not shipped APIs.
+zcsr_camera3d
+zcsr_scene_camera
+zcsr_projection_height_shear
+zcsr_linear_project_height_shear
+zcsr_texture_cache
+zcsr_texture_load
+zcsr_gl_load_proc
+zcsr_font_atlas_draw_text
+
+# --- Cross-repo runtime-side symbols owned by zcsr_runtime ------------------
+# Declared in zcsr_runtime headers; the engine tree cannot verify them here.
+zcsr_frame_loop
+zcsr_frame_loop_set_fixed_step
+zcsr_frame_loop_tick
+zcsr_frame_tick_fn
+
+# --- Repository names, not code symbols -------------------------------------
+zcsr_runtime
+zcsr_tools
+zcsr_editor
+
+# --- Build artifact names (shared library / APK base names) -----------------
+zcsr_phase0
+zcsr_phase0_1
