@@ -7,7 +7,9 @@ Version pin contract
 - The logging contract revision 1 is an internal-only revision: it is not part
   of the 1.0.0 product version pin and must not be described as released.
 - No release tag or GitHub release is currently created; `main` is the
-  canonical source and the release repository records current `main` snapshots.
+  canonical source. The release repository keeps source snapshots taken from
+  per-repo `main` cut points (currently the 2026-12-19 cut), not a live mirror
+  of the current HEAD.
 
 Cameras: strong-typed projection modules
 -----------------------------------------
