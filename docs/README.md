@@ -1,0 +1,57 @@
+# Documentation
+
+This page is the single documentation directory for the engine. Each contract
+document owns one axis and does not restate the others; the public headers and
+this tree are authoritative. This index lists the current tree only; archived
+material lives in `archive/` and does not describe the current implementation.
+
+## Architecture and ownership
+
+- [ARCHITECTURE](ARCHITECTURE.md) — zero-heap policy target, zero-coupling, platform/audio/input backend and thread model.
+- [DECISIONS](DECISIONS.md) — definitions of the `Ruling N` tags referenced in glrender comments.
+- [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership.
+- [DEVIATIONS](DEVIATIONS.md) — known syntax and ABI deviations.
+- [RELEASE_POLICY](RELEASE_POLICY.md) — internal test-tree version pin contract.
+- [PREPROCESSOR_GUARD](PREPROCESSOR_GUARD.md) — compile-time `#if` baseline guard and debt classification.
+
+## Rendering, spaces and cameras
+
+- [SPACE_CONTRACT](SPACE_CONTRACT.md) — projection-space classification, bundle fields, implementation state and fail-closed rules.
+- [RENDER2D_CONTRACT](RENDER2D_CONTRACT.md) — default 2.5D render path: coordinates, color space, G-buffer and frozen entries.
+- [GL_BACKEND_CONTRACT](GL_BACKEND_CONTRACT.md) — glrender backend: entry layering, ABI, platform address resolution, persistent instance ring, six-domain state cache and deployment baseline.
+- [LINEAR_SPACE_ARCHITECTURE](LINEAR_SPACE_ARCHITECTURE.md) — linear space and the four closed render environments: identities, shadow/palette/light and formula boundaries.
+- [CAMERA_ARCHITECTURE](CAMERA_ARCHITECTURE.md) — four strong-typed cameras ownership map, projection identities, 2.5D bridge, capacity vs projection and environment × backend stack.
+- [CAMERA_MATH_MODEL](CAMERA_MATH_MODEL.md) — coordinate conventions, projection identities, restricted bridging, clipping/depth, unprojection/picking and acceptance values.
+- [PROJECTION_SOURCE_CONTRACT](PROJECTION_SOURCE_CONTRACT.md) — where the 2D/2.5D projection formulas live: per-camera source JSON, generated products and their guards.
+- [COLOR_LIGHT_SHADOW_CONTRACT](COLOR_LIGHT_SHADOW_CONTRACT.md) — cross-module color / light / shadow contract.
+- [LIGHT2D_MATH_MODEL](LIGHT2D_MATH_MODEL.md) — Light2D math and design baseline.
+- [LIGHT2D_INTEGRATION](LIGHT2D_INTEGRATION.md) — Light2D integration layer and implementation contract.
+- [LIGHT2D_PIPELINE_MAP](LIGHT2D_PIPELINE_MAP.md) — Light2D pipeline structure, file responsibilities and boundaries.
+- [TIER_OPTION_CONTRACT](TIER_OPTION_CONTRACT.md) — layout / sort / persistent-ring compile-time axis legal value tables and guards.
+- [DETERMINISM](DETERMINISM.md) — time ownership, frame-hash domains, headless corpus scope and cross-platform comparison tiers; replay, hash and corpus status.
+
+## Memory, logging and media
+
+- [MEMORY_OWNERSHIP](MEMORY_OWNERSHIP.md) — normative allocation/release table for public APIs; known violations.
+- [LOGGING_CONTRACT](LOGGING_CONTRACT.md) — logging API revision, worker/queue and shutdown contract.
+- [MEDIA_SUPPORT](MEDIA_SUPPORT.md) — media format capability matrix.
+- [MEDIA_T0_SPEC](MEDIA_T0_SPEC.md) — media T0 support tiers, frozen format enums and assertion criteria.
+
+## API and tests
+
+- [API_REFERENCE](API_REFERENCE.md) — public header index, status legend, rules and function-level entry index.
+- [TESTING](TESTING.md) — test layering, build layout, reproduction commands and gate criteria.
+
+## Archive
+
+`archive/` keeps historical architecture and API notes. It is retained for
+context only; an archived statement is not a current implementation contract.
+
+- [API_REFERENCE_2026-10-19](archive/API_REFERENCE_2026-10-19.md) — archived API reference snapshot.
+- [BOX2D_INTEGRATION](archive/BOX2D_INTEGRATION.md) — archived optional Box2D v3.1.1 integration note.
+- [ENGINE_EXTENSION](archive/ENGINE_EXTENSION.md) — archived engine extension / game-usable core boundary note.
+- [GAME_CORE](archive/GAME_CORE.md) — archived classic 2D game-core Phase 0 contract note.
+- [MACOS](archive/MACOS.md) — archived macOS Cocoa support note.
+- [UI_RUNTIME_ARCHITECTURE_retired](archive/UI_RUNTIME_ARCHITECTURE_retired.md) — retired UI runtime four-layer architecture.
+- [ZCSR_PRIMITIVE_API_MAP_retired](archive/ZCSR_PRIMITIVE_API_MAP_retired.md) — retired primitive API map.
+- [ZCSR_RECEIVER_EMITTER_MAP_retired](archive/ZCSR_RECEIVER_EMITTER_MAP_retired.md) — retired receiver/emitter map.

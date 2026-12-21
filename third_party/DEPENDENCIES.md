@@ -2,7 +2,9 @@
 
 本目录是可选媒体后端（FFmpeg / libwebp）的**本地预编译落位**。二进制不入库（`third_party/prebuilt/` 由 `.gitignore` 排除），所以新 clone 默认没有它们，对应后端 fail-closed。
 
-**路径与安装命令**：README 的「可选媒体依赖」段给出 apt / dnf / pacman / vcpkg / MacPorts 的安装命令；本文件记录许可要求与目录布局。
+平台维护基线（只对未来主流系统负责维护）：Windows 10+、macOS 15+、Android 13+（API 33+）、Linux 2026 / SteamOS 当前 PC 基线；口径以 `docs/GL_BACKEND_CONTRACT.md` §10.1 为准。下表是第三方依赖在这些基线之上的覆盖登记，不是对旧系统的支持承诺。
+
+**路径与安装命令**：§4 给出各平台安装命令，§2 记录 root override 前缀探测；本文件记录许可要求与目录布局。
 
 ## 1. 许可要求（硬约束）
 
@@ -45,7 +47,7 @@ CMake 探测必须**头文件与库同时命中**才算启用，不能只用 `fi
 
 | 平台 | FFmpeg | libwebp | 覆盖状态 |
 |---|---|---|---|
-| Windows 10/11（VS 18 2026, MSVC 19.51, x64） | BtbN n8.1 LGPL shared（`third_party/prebuilt/win64/ffmpeg`，n8.1.3） | 1.4.0（`third_party/prebuilt/win64/libwebp`） | 仓库 prebuilt |
+| Windows 10+（VS 18 2026, MSVC 19.51, x64） | BtbN n8.1 LGPL shared（`third_party/prebuilt/win64/ffmpeg`，n8.1.3） | 1.4.0（`third_party/prebuilt/win64/libwebp`） | 仓库 prebuilt |
 | Kali 2026（GCC / Clang / ASan） | 系统 apt LGPL 共享库（`libavcodec-dev` 等），以 `/usr` 前缀探测 | 系统 `libwebp-dev libsharpyuv-dev` | 系统 apt 包；按 `tools/check_media_deps.sh` 复核（NOT_VERIFIED） |
 
 > 版本：随仓库落位的 prebuilt 按上表 pin；使用发行版包管理器时版本随发行版走，许可证基线（LGPL shared、禁 GPL/nonfree）不变。
@@ -60,7 +62,7 @@ CMake 探测必须**头文件与库同时命中**才算启用，不能只用 `fi
 | Arch | `sudo pacman -S --needed ffmpeg libwebp` |
 | macOS | `sudo port install ffmpeg -gpl2 webp` |
 
-完整块（含对应的 `-DZCSR_*_ROOT` 取值）见仓库根 `README.md` 的「可选媒体依赖」。
+`-DZCSR_FFMPEG_ROOT` / `-DZCSR_LIBWEBP_ROOT` 前缀取值见 §2；安装命令见 §4。
 
 ## 5. fixture 生成器
 
