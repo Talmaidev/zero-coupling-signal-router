@@ -439,11 +439,3 @@ set_tests_properties(audio_devices PROPERTIES
     TIMEOUT 8
     LABELS "module;audio;hardware"
     RESOURCE_LOCK zcsr_audio_device)
-
-# Hardware-dependent endpoint switch: needs >=2 output endpoints and an active
-# playback session, starts the mixer and switches the live output for ~4.4s.
-# Registered as an explicit skip (hardware label); not run in headless/CI or on
-# single-endpoint sessions. Source retained behind this gate.
-zcsr_add_skip_test(audio_switch
-    "hardware-dependent: needs >=2 audio output endpoints and an active playback session; skipped in headless/CI"
-    "audio;hardware")

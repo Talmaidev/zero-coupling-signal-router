@@ -10,7 +10,7 @@
 |---|---|
 | NDK | r27c |
 | ABI | `arm64-v8a`（唯一受支持 ABI） |
-| API 基线 | API 24（`ANDROID_PLATFORM=android-24`） |
+| API 基线 | Android 13+（API 33+，`ANDROID_PLATFORM=android-33`） |
 | 语言标准 | C17 |
 | GL 特性声明 | `uses-gl-es: 0x00030000`（GLES 3.0）；运行上下文为 ES 3.x，ES 3.2 上下文满足 GLES 3.0 下限 |
 
@@ -41,7 +41,7 @@ PRESET_DIR="$BUILD_ROOT/<repo>/android-arm64"
 
 cmake -S android -B "$PRESET_DIR" -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-33 \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build "$PRESET_DIR" --parallel
 
