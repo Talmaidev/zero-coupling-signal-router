@@ -192,7 +192,7 @@
 - **判定对象**：渲染路径最终像素输出的闸门比较。
 - **归属声明**：L3 的比较域（通道范围、alpha / 覆盖率、分辨率、帧序号）与平台分层（路径 A / 路径 B、后端、GPU 厂商 / 驱动层级）由 `docs/DETERMINISM.md` 负责定义；本文只引用它，**不代为定义域、容差表或分层规则**。
 - **L3 不是无条件精确哈希**：像素比较只在 `docs/DETERMINISM.md` 为该域划定的闸门内进行，带其自身的分层、缺后端跳过规则与域内容差；不得把 L3 表述为跨平台、跨后端、无条件逐像素精确哈希，也不得在本文冻结一个通用精确像素哈希口径。
-- 媒体有损格式既有的像素 ±8 通道容差（`docs/MEDIA_SUPPORT.md §"1.1 Image"`；`docs/MEDIA_T0_SPEC.md §"2. T0 矩阵（唯一权威）"`）是既有媒体解码契约，不等同于 L3 闸门口径；L3 口径以 `docs/DETERMINISM.md` 为准。
+- 媒体有损格式既有的像素 ±8 通道容差（`docs/MEDIA_T0_SPEC.md §"6. fixture 规范"`）是既有媒体解码契约，不等同于 L3 闸门口径；L3 口径以 `docs/DETERMINISM.md` 为准。
 
 ### 5.4 「准入通过」以哪一级为准 【TARGET(CONTRACT)】
 
@@ -269,6 +269,6 @@
 - `include/zcsr/space.h` — bundle C shape (single declaration); `docs/SPACE_CONTRACT.md` — semantics; `invariant_set_id` is the test-side registry key, and shipping products do not link test code.
 - `docs/RENDER2D_CONTRACT.md` §"0. 两条渲染路径并存" — status-label definitions.
 - `docs/TESTING.md` §"Test inventory" — CTest 条目清单；本契约不写死条目数。
-- 媒体像素容差：`docs/MEDIA_SUPPORT.md` §"1.1 Image" 和 `docs/MEDIA_T0_SPEC.md` §"2. T0 矩阵（唯一权威）"（有损 ±8，属媒体解码契约，不是 L3 闸门）。
+- 媒体像素容差：`docs/MEDIA_T0_SPEC.md` §"6. fixture 规范"（有损 ±8，属媒体解码契约，不是 L3 闸门）。
 - `zcsr_tools/README.md` scope/module list；`zcsr_tools/CMakeLists.txt` 通过 CMake target 消费引擎，不把引擎 `.c` 文件编译进工具可执行文件。
 - L3 比较域与平台分层：`docs/DETERMINISM.md`（并行契约，本文引用不定义）；投影空间 bundle：`docs/SPACE_CONTRACT.md`；默认 2.5D 渲染空间：`docs/RENDER2D_CONTRACT.md`。

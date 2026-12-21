@@ -41,7 +41,7 @@
 ### 3.1 `include/zcsr/image.h`
 
 未列入 public enum：`TGA`、`PSD`、`PIC`、`PNM`、`TIFF`、`HEIF`、`AVIF`、`JPEGXL`、`EXR`。
-保留（legacy extension，非 T0，已有测试，不再扩展）：`HDR`、`ICO`、`CUR`。
+保留（legacy extension，非 T0，已有测试，不再扩展）：`HDR`、`ICO`、`CUR`。这些路径只由既有回归测试覆盖，不新增 fixture、断言或公开表面；`CUR` 只在枚举中保留，无专用测试或专用表面。
 T0：`WEBP`。
 
 冻结顺序（`ZCSR_IMAGE_FMT_UNKNOWN = 0`）：
@@ -126,9 +126,20 @@ third_party/prebuilt/linux64/ffmpeg/{lib,include}     # BtbN n8.1 linux64 LGPL s
 third_party/prebuilt/linux64/libwebp/                 # 同上，静态
 ```
 
-- 强制 `--disable-gpl --disable-nonfree`：BtbN 的 `*-lgpl-shared` 产物即 LGPL 变体；`third_party/DEPENDENCIES.md` 记录版本、来源 URL、许可证、校验和。
-- CMake 变量：`ZCSR_FFMPEG_ROOT`、`ZCSR_LIBWEBP_ROOT`，默认指向上面路径；缺失时构建**不失败**，对应后端的 `caps` 置 false（fail-closed）。
+- 强制 LGPL shared（无 `--enable-gpl`、无 `--enable-nonfree`）：BtbN 的 `*-lgpl-shared` 产物即 LGPL 变体；`third_party/DEPENDENCIES.md` 记录版本、来源 URL、许可证、校验和。
+- CMake 变量：`ZCSR_DEPS_ROOT`（未显式指定时的共同根）、`ZCSR_FFMPEG_ROOT`、`ZCSR_LIBWEBP_ROOT`，默认指向上面路径。
+- 探测规则：后端仅在**头文件与全部必需链接库同时命中**时启用——FFmpeg 需要 `libavcodec libavformat libavutil libswscale libswresample`，libwebp 需要 `libwebp libwebpdemux libsharpyuv`；只命中头文件不构成支持，缺项在 configure 输出中逐项列出，失败不会延后为链接期未定义符号。缺失预构建时构建**不失败**，对应后端 fail-closed：`supported` / `caps` 为 false，解码返回 `UNSUPPORTED`。
+- 条件注册：后端缺席时，对应测试目标在 CTest 中作为显式 Skipped entry（label `skip`，输出标明缺失依赖）出现，不针对缺失后端构建，也不跑到失败。门控真实后端的宏：音乐 FFmpeg 路由 `ZCSR_HAVE_FFMPEG`，视频 FFmpeg 回退另由 `ZCSR_VIDEO_HAVE_FFMPEG` 门控，WebP 为 `ZCSR_HAVE_LIBWEBP`。
+- 许可证门：检出的 `ffmpeg -buildconf` / `-version` 报告 `--enable-gpl` 或 `--enable-nonfree` 时，configure 期禁用 FFmpeg 后端并给出不合规警告；只读探测器为 `tools/check_media_deps.ps1` / `tools/check_media_deps.sh`（不安装、不改状态）。
 - 第三方头用 `#pragma warning(push/disable:...)` + `#include` + `pop` 局部抑制；不得全局 `-wd`。FFmpeg 头要求 `#define __STDC_CONSTANT_MACROS` 之外的 C 兼容处理按实际编译需要来。
+
+## 5.1 解码器与 seek 边界（T0 内的有意边界，不是故障或 TODO）
+
+- MP3 seek：minimp3 无 seek 索引，seek 从首帧重解码到目标帧，代价是 O(n) 解码工作而非 seek 错误；OGG 走 stb_vorbis 采样索引，FFmpeg 后端走 `av_seek_frame`。
+- 帧计数：music/mixer 的已消费帧计数为 64-bit、单调、在现实会话长度内不回绕；后端不报告帧计数时按 0 处理（minimp3 即如此），不用 -1。
+- 视频音轨：T0 只解码所选视频流；MP4/WebM 内嵌音轨不解复用、不回放，音频回放属未来范围。
+- 视频 seek：`zcsr_video_seek_frame` 重置到起点后按 O(n) 走到目标帧；`zcsr_video_seek_ms` 按最近关键帧向后定位，不是逐帧/逐采样精确；超出时长钳制，越界拒绝。
+- 已知解码偏差（断言口径的一部分）：AAC 编码预填充使时长略长于采样时长；Opus pre-skip 使开头保留跳过样本；WebM 容器不声明 `nb_frames`；H.264 YUV→RGB 存在通道偏差，断言余量大于该偏差；动画 WebP 的 disposal/blend 由 libwebp 处理；压缩 WAV（ADPCM / A-law / μ-law）被解析器拒绝；CFF2 可变字体不受支持。各 fixture 的精确数值以测试断言为准。
 
 ## 6. fixture 规范
 
