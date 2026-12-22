@@ -182,7 +182,7 @@ static const char* zcsr_gl_3d_main_fs =
     "      }\n"
     "    }\n"
     "    float ndl = max(dot(n, lvec), 0.0);\n"
-    "    float shadow = (u_shadows != 0 && kind == 0) ? shadow_factor(v_world) : 1.0;\n"
+    "    float shadow = (u_shadows != 0) ? shadow_factor(v_world) : 1.0;\n"
     "    light_sum += lcol * (ndl * atten * spot * shadow);\n"
     "    if (u_pbr != 0 && ndl > 0.0) {\n"
     "      vec3 H = normalize(lvec + V);\n"
