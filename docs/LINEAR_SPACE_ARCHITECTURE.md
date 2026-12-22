@@ -8,7 +8,7 @@
   `3D perspective`。每个环境自带 projection identity 和 shadow/palette/lighting 三套公式；环境之间不交叉
   选择子系统。
 - **render environment internals 的实现可替换性**：外部只调用环境暴露的稳定函数槽；公式内部从
-  `a+b` 改成 `a*b`，external compositing expression不变。
+  `a+b` 改成 `a*b`，external compositing expression 不变。
 
 ## 0. Terminology: what “render environment” means
 
@@ -16,7 +16,7 @@
 **render environment (env)** 是一组**closed binding**的渲染公式：
 
 ```text
-env = projection identity + shadow S + palette P + lighting L + render environment internals的特效集合
+env = projection identity + shadow S + palette P + lighting L + render environment internals 的特效集合
 ```
 
 **closed binding** 指同一环境内的公式不可拆开与其他环境拼装；
@@ -59,16 +59,16 @@ env = projection identity + shadow S + palette P + lighting L + render environme
 
 ```mermaid
 flowchart TB
-    SRC["输入：texture / palette索引 / tint / 光颜色 / occluder"]
-    DEC["① 外部decode D(x)<br/>display → linear"]
-    ENV["② 锁定一个render environment<br/>2D / 2.5D / 3D ortho / 3D perspective<br/>四选一，帧内不可切换"]
-    PROJ["env.project<br/>该环境的projection identity"]
+    SRC["输入：texture / palette 索引 / tint / 光颜色 / occluder"]
+    DEC["① 外部 decode D(x)<br/>display → linear"]
+    ENV["② 锁定一个 render environment<br/>2D / 2.5D / 3D ortho / 3D perspective<br/>四选一，帧内不可切换"]
+    PROJ["env.project<br/>该环境的 projection identity"]
     SH["env.shadow<br/>S_env(p,i) → V_i"]
     PAL["env.palette<br/>P_env(...) → A_lin"]
     LGT["env.light<br/>L_env(...) → L_i"]
-    COMP["③ 外部linear compositing<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
-    TONE["④ 曝光缩放与 tonemap<br/>C_exp = C·e；tonemap 按各自contract：3D 前向单输出按最大通道归一，zcsr_light2d 逐通道 Reinhard"]
-    ENC["⑤ 外部最终encode Q(C_tm)<br/>一次 LUT / sRGB"]
+    COMP["③ 外部 linear compositing<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
+    TONE["④ 曝光缩放与 tonemap<br/>C_exp = C·e；tonemap 按各自 contract：3D 前向单输出按最大通道归一，zcsr_light2d 逐通道 Reinhard"]
+    ENC["⑤ 外部最终 encode Q(C_tm)<br/>一次 LUT / sRGB"]
 
     SRC --> DEC --> ENV
     ENV --> PROJ
@@ -190,7 +190,7 @@ s_y=\frac{H}{2}\left(1-\frac{y_c}{w_c}\right).
 \]
 
 - `w_c` 来自视空间 depth；perspective divide 是真实计算，不是拟合。
-- NDC depth `z_ndc = z_c / w_c` 不是视 depth `depth = −z_v`，也不是 depth 缓冲值；perspective shadow、拾取与 depth 映射使用 `z_ndc` 并在 backend profile 中声明裁剪 depth 区间与 viewportdepth 范围映射。
+- NDC depth `z_ndc = z_c / w_c` 不是视 depth `depth = −z_v`，也不是 depth 缓冲值；perspective shadow、拾取与 depth 映射使用 `z_ndc` 并在 backend profile 中声明裁剪 depth 区间与 viewport depth 范围映射。
 - 与 3D ortho 同属真实 depth，但 projection matrix、shadow map、lighting model 属于不同 env，
   不共享选择入口。
 
@@ -258,10 +258,10 @@ S_{3P}(p)=\operatorname{PCF}\bigl(M_{persp}(p),d(p)\bigr).
 \]
 
 可见性实现按环境 ownership，不得混用：`S_2D` 是对地面足迹 AABB 取 max 的二维判定
-（`linear_env_2d.c`），`S_2.5D` 是线段-棱柱 slab rayocclusion 判定
+（`linear_env_2d.c`），`S_2.5D` 是线段-棱柱 slab ray occlusion 判定
 （`linear_env_2_5d.c`），`S_3O` 与 `S_3P` 共用同一个 `zcsr_shadow_pcf`
 shadow map 核，仅各自传入 orthographic/perspective projection matrix。不得把 2D 的 painter-key depth 当成
-3D shadowdepth。
+3D shadow depth。
 
 ### 5.2 Palette `P`
 
@@ -377,7 +377,7 @@ L_{3P,i}(p)=C_i\,g_i\,
 
 ## 6. External compositing: formula replacement does not affect callers
 
-external compositing expression不接收“projection class”参数，也不接收三个子系统的独立选择。它接收一个
+external compositing expression 不接收“projection class”参数，也不接收三个子系统的独立选择。它接收一个
 已锁定的 env：
 
 \[
@@ -579,10 +579,10 @@ IBL/environment map、后处理链路；Vulkan/D3D12/Metal carrier 格全部 `TA
 | `hdr = mixed / (mixed + 1)` 无曝光 | Reinhard 会压高光，且没有曝光控制；不是唯一 tonemap | 可选默认；`e` 曝光显式；`Q` 是唯一 encode 点 |
 | G-buffer albedo 用 RGBA8 | 线性 albedo 只有 8 位，暗部/高光有量化带；与 16F 光缓冲不匹配 | 严格环境用 RGBA16F 线性 albedo；LDR 只能是显式降级 |
 | ShadowBuffer 的 painter key | 2D 前后关系，不是物理 depth；不能投 3D/2.5D shadow | 仅 `ENV_2D` 可保留；`S_2.5D`/`S_3O`/`S_3P` 各自实现 |
-| zcsr_light2d shadow mask：中心 + 4 对角采样取 MAX 膨胀（5 样本，非 PCF 平均） | 硬 encode 采样核，换分辨率/projection 会漂；与 3D 前向的 4 对角 tap PCF 是两个不同 algorithm | 只作为 2D 的default shadow mask；2.5D/3D 各自定义可见性核与 bias |
-| point light `1/(fgdistance+1)` + UV 径向 fade | 2D 艺术 decay，不是平方反比；不能当 3D 物理光 | 只进 `L_2D`；`L_2.5D` 用三维距离，`L_3P` 用平方反比 |
+| zcsr_light2d shadow mask：中心 + 4 对角采样取 MAX 膨胀（5 样本，非 PCF 平均） | 硬 encode 采样核，换分辨率/projection 会漂；与 3D 前向的 4 对角 tap PCF 是两个不同 algorithm | 只作为 2D 的 default shadow mask；2.5D/3D 各自定义可见性核与 bias |
+| point light `1/(distance+1)` + UV 径向 fade | 2D 艺术 decay，不是平方反比；不能当 3D 物理光 | 只进 `L_2D`；`L_2.5D` 用三维距离，`L_3P` 用平方反比 |
 | parallel light `normal_z_offset` 调 normal | 用常量压 Z 来伪造 2D normal，3D 会破坏 N·L | 只允许 `ENV_2D` 作为显式艺术参数；3D 用真实 normal |
-| `Forward2D` 用 `mat3(MV)` transformnormal | 非均匀缩放下 normal 矩阵错误，应使用逆转置 | 3D/2.5D 用逆转置 normal 矩阵；2D 显式记录该限制 |
+| `Forward2D` 用 `mat3(MV)` transform normal | 非均匀缩放下 normal 矩阵错误，应使用逆转置 | 3D/2.5D 用逆转置 normal 矩阵；2D 显式记录该限制 |
 | 每个 light source 一块 ShadowBuffer，按窗口尺寸、每个摄像机清空重画 | 多摄像机/大目标下分辨率与内容会互相干扰 | shadow 资源按环境/light source/摄像机显式拥有；不复用单缓冲假设 |
 | composite 最后乘摄像机 `JE_COLOR` | 这是摄像机调色，不是环境 lighting；会与环境 tint 混淆 | 作为独立 camera grade，放在环境 composite 之外，不参与 `S/P/L` |
 

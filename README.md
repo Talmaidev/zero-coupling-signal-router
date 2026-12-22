@@ -221,7 +221,7 @@ Engine 只承诺**input determinism**：固定输入序列、固定资产、host
   by capacity. The chunk count is an API-limit result, not a performance algorithm,
   and not a comparison metric.
 - cross-engine comparison 仅在 simple instanced pipeline 且双方口径一致时成立；linear HDR、complex
-  color stage、Light2D/shadow pipeline 没有对应 comparison implementation，其数据不能写成跨引擎胜负结论。
+  color stage、zcsr_light2d shadow pipeline 没有对应 comparison implementation，其数据不能写成跨引擎胜负结论。
 
 ## Documentation
 
