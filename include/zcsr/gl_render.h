@@ -321,7 +321,11 @@ bool zcsr_gl_font_default(zcsr_gl_renderer*, int pixel_height, void* buffer, siz
  * map to this and actually change filtering instead of only storing a number. */
 void zcsr_gl_set_texture_filter_default(zcsr_gl_renderer*, bool linear);
 bool zcsr_gl_get_texture_filter_default(const zcsr_gl_renderer*);
-/* 纹理质量预设：0=最近邻（最省，无 mip）；1=双线性；2=双线性+mipmap（三线性）。
+/* Texture quality preset: 0 = nearest neighbor (cheapest, no mip); 1 = bilinear;
+ * 2 = bilinear + mipmap (trilinear). It affects only textures created afterwards;
+ * existing textures keep the sampling mode chosen at creation.
+ *
+ * 纹理质量预设：0=最近邻（最省，无 mip）；1=双线性；2=双线性+mipmap（三线性）。
  * 只影响此后创建的纹理；已有纹理保留创建时的采样方式。 */
 bool zcsr_gl_set_texture_quality(zcsr_gl_renderer*, int level);
 int  zcsr_gl_get_texture_quality(const zcsr_gl_renderer*);
@@ -373,8 +377,10 @@ typedef struct {
                             * ground-sort contract. */
     bool has_alpha;        /* CPU-only: texture has non-opaque pixels; sort as translucent.
                             * Do not set this for fully opaque textures: it changes batching. */
-    /* 约束：z 值必须为非 NaN 的有限浮点数。若传入 NaN，排序行为未定义。 */
-} zcsr_gl_instance;        /* 39 float attrs + uint32 + float + bool = 168 bytes; tex/z/has_alpha are CPU-only */
+    /* Constraint: z must be a non-NaN finite floating-point number. Passing NaN
+     * leaves sorting behavior undefined.
+     * 约束：z 值必须为非 NaN 的有限浮点数。若传入 NaN，排序行为未定义。 */
+} zcsr_gl_instance;        /* 39 float attrs + uint32 + float + bool = 168 bytes; tex/z/has_alpha are CPU-only / 39 个 float 属性 + uint32 + float + bool = 168 字节；tex/z/has_alpha 仅 CPU 使用 */
 
 /* Canonical concept name for the same data. Use this when the point is the
  * rectangle shape, not a sprite; zcsr_gl_instance remains the legacy name. */

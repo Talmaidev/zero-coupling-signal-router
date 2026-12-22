@@ -128,23 +128,36 @@ bool        zcsr_mix_register_wav(zcsr_mixer*, const char* id, const char* wav_p
 /* Play a registered sound on a free channel. Returns channel 0..15, or -1 (no free channel /
  * unknown id). volume 0..1; loop repeats until stopped. Non-blocking (posts to the audio thread).
  * Main-loop thread. */
-/* 音量总线：每路通道属于一条总线，mix 时 clip volume × bus gain × master gain。
+/* Volume bus: each channel belongs to one bus; at mix time, clip volume × bus
+ * gain × master gain. There are three buses: SFX, Music, and Voice (see the
+ * enum below); bus gain and master gain are controlled separately.
+ *
+ * 音量总线：每路通道属于一条总线，mix 时 clip volume × bus gain × master gain。
  * 共三条总线：SFX、Music、Voice（见下枚举）；总线增益与主增益分别控制。 */
 typedef enum {
-    ZCSR_MIX_BUS_SFX = 0,     /* 音效、UI */
-    ZCSR_MIX_BUS_MUSIC = 1,   /* 流式音乐 */
-    ZCSR_MIX_BUS_VOICE = 2,   /* 对白 / 语音 */
+    ZCSR_MIX_BUS_SFX = 0,     /* sound effects, UI / 音效、UI */
+    ZCSR_MIX_BUS_MUSIC = 1,   /* streamed music / 流式音乐 */
+    ZCSR_MIX_BUS_VOICE = 2,   /* dialogue / voice / 对白 / 语音 */
     ZCSR_MIX_BUS_COUNT = 3
 } zcsr_mix_bus;
 
 int         zcsr_mix_play(zcsr_mixer*, const char* id, float volume, bool loop);
-/* 带总线归属的播放；zcsr_mix_play 等价于 bus=ZCSR_MIX_BUS_SFX。 */
+/* Play with bus assignment; zcsr_mix_play is equivalent to
+ * bus=ZCSR_MIX_BUS_SFX.
+ * 带总线归属的播放；zcsr_mix_play 等价于 bus=ZCSR_MIX_BUS_SFX。 */
 int         zcsr_mix_play_ex(zcsr_mixer*, const char* id, float volume, bool loop, int bus);
-/* 0..1；非法入参（含 NaN / Inf 等非有限值）返回 false，不改已有值。 */
+/* 0..1; invalid arguments (including non-finite values such as NaN / Inf)
+ * return false and do not change the existing value.
+ * 0..1；非法入参（含 NaN / Inf 等非有限值）返回 false，不改已有值。 */
 bool        zcsr_mix_set_master_gain(zcsr_mixer*, float gain);
 bool        zcsr_mix_set_bus_gain(zcsr_mixer*, int bus, float gain);
 
-/* 输出设备枚举（设置页 Output Device 的数据源）。
+/* Enumerate output devices (data source for the settings page Output Device).
+ * id is an opaque endpoint ID, name is the system-friendly name, and is_default
+ * marks the current default device. Returns the number written; backends without
+ * enumeration support return 0.
+ *
+ * 输出设备枚举（设置页 Output Device 的数据源）。
  * id 是不透明端点 ID，name 是系统友好名；is_default 标记当前默认设备。
  * 返回写入条数；不支持枚举的后端返回 0。 */
 #define ZCSR_MIX_DEVICE_ID_CAP   256
@@ -156,10 +169,16 @@ typedef struct {
 } zcsr_mix_device_info;
 
 int         zcsr_mix_list_output_devices(zcsr_mix_device_info* out, int max);
-/* 切换输出端点（id 来自 zcsr_mix_list_output_devices；NULL/"" 恢复系统默认）。
+/* Switch the output endpoint (id comes from zcsr_mix_list_output_devices;
+ * NULL/"" restores the system default). A running mixer closes and rebuilds its
+ * backend stream; on failure it retries on the next tick.
+ *
+ * 切换输出端点（id 来自 zcsr_mix_list_output_devices；NULL/"" 恢复系统默认）。
  * 已运行的 mixer 会关闭并重建后端流；失败下次 tick 会继续重试。 */
 bool        zcsr_mix_set_output_device(zcsr_mixer*, const char* endpoint_id);
-/* 当前请求的端点 id（空串=系统默认），用于设置页回显。 */
+/* Currently requested endpoint id (empty string = system default), used for
+ * settings-page echo.
+ * 当前请求的端点 id（空串=系统默认），用于设置页回显。 */
 const char* zcsr_mix_get_output_device(const zcsr_mixer*);
 /* Stop one channel by index: this only stops sounding (silences the channel
  * and parks its state in FREE). It does NOT release a stream reservation: for
