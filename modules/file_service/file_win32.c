@@ -1,5 +1,13 @@
 #include "zcsr/platform_predicates.h"
-/* file_win32.c — ZCSR File Service Win32 后端实现
+/* file_win32.c — ZCSR File Service Win32 backend implementation.
+ *
+ * Platform guard: this file compiles only on Win32. Other platforms
+ * (Linux/macOS/Android) need their own file_posix.c / file_cocoa.c /
+ * file_android.c to provide the same-named zcsr_file_backend_ops definition.
+ * CMake collects modules/file_service/*.c with GLOB, so each backend file must
+ * guard itself.
+ *
+ * file_win32.c — ZCSR File Service Win32 后端实现
  *
  * 平台守卫：本文件只在 Win32 编译。其他平台（Linux/macOS/Android）需要
  * 各自的 file_posix.c / file_cocoa.c / file_android.c 提供同名
@@ -13,20 +21,22 @@
 #include <windows.h>
 #include <string.h>
 
-/* MSVC 没有 swprintf，用 _snwprintf 代替 */
+/* MSVC has no swprintf; use _snwprintf instead.
+ * MSVC 没有 swprintf，用 _snwprintf 代替 */
 #define swprintf _snwprintf
 
-/* 把 UTF-8 路径转换成宽字符路径 */
+/* Convert a UTF-8 path to a wide-character path.
+ * 把 UTF-8 路径转换成宽字符路径 */
 static int utf8_to_wide(const char* utf8, wchar_t* wide, int wide_cap) {
     return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, wide, wide_cap);
 }
 
-/* 把宽字符路径转换成 UTF-8 */
+/* Convert a wide-character path to UTF-8. 把宽字符路径转换成 UTF-8 */
 static int wide_to_utf8(const wchar_t* wide, char* utf8, int utf8_cap) {
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, utf8_cap, NULL, NULL);
 }
 
-/* === stat === */
+/* === stat === / === 状态 === */
 static zcsr_file_result_t win32_stat(const char* native_path, zcsr_file_stat_t* out_stat) {
     wchar_t wpath[1024];
     if (utf8_to_wide(native_path, wpath, 1024) == 0) return ZCSR_FILE_ERR_ARGUMENT;
@@ -43,7 +53,8 @@ static zcsr_file_result_t win32_stat(const char* native_path, zcsr_file_stat_t* 
                      ? ZCSR_FILE_KIND_DIRECTORY : ZCSR_FILE_KIND_REGULAR;
     out_stat->size_bytes = ((uint64_t)data.nFileSizeHigh << 32) | data.nFileSizeLow;
 
-    /* FILETIME 转 Unix 时间戳（纳秒） */
+    /* Convert FILETIME to a Unix timestamp (nanoseconds).
+     * FILETIME 转 Unix 时间戳（纳秒） */
     ULARGE_INTEGER ull;
     ull.LowPart = data.ftLastWriteTime.dwLowDateTime;
     ull.HighPart = data.ftLastWriteTime.dwHighDateTime;
@@ -52,7 +63,7 @@ static zcsr_file_result_t win32_stat(const char* native_path, zcsr_file_stat_t* 
     return ZCSR_FILE_OK;
 }
 
-/* === directory iterator === */
+/* === directory iterator === / === 目录迭代器 === */
 typedef struct {
     HANDLE hFind;
     WIN32_FIND_DATAW find_data;
@@ -89,7 +100,7 @@ static zcsr_file_result_t win32_dir_open(const char* native_path, void** out_dir
     wchar_t wpath[1024];
     if (utf8_to_wide(native_path, wpath, 1024) == 0) return ZCSR_FILE_ERR_ARGUMENT;
 
-    /* 拼接 \* 表示通配符 */
+    /* Append \* to denote the wildcard. 拼接 \* 表示通配符 */
     wchar_t pattern[1100];
     wcscpy(pattern, wpath);
     wcscat(pattern, L"\\*");
@@ -117,7 +128,7 @@ static zcsr_file_result_t win32_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
         }
     }
 
-    /* 跳过 . 和 .. */
+    /* Skip . and .. 跳过 . 和 .. */
     if (wcscmp(dir->find_data.cFileName, L".") == 0 ||
         wcscmp(dir->find_data.cFileName, L"..") == 0) {
         return win32_dir_next(dir_ptr, out_entry);
@@ -321,7 +332,7 @@ static zcsr_file_result_t win32_copy(const char* from, const char* to) {
     return ZCSR_FILE_OK;
 }
 
-/* === 导出平台后端接口 === */
+/* === Export the platform backend interface === / === 导出平台后端接口 === */
 const zcsr_platform_file_ops_t zcsr_platform_file_ops = {
     .stat = win32_stat,
     .dir_open = win32_dir_open,

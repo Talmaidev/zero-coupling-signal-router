@@ -1,5 +1,18 @@
 #include "zcsr/platform_predicates.h"
-/* file_posix.c — ZCSR File Service POSIX 后端实现
+/* file_posix.c — ZCSR File Service POSIX backend implementation.
+ *
+ * Covers Linux (SteamOS / Ubuntu / Kali), Android 13, and macOS 15.
+ *
+ * Platform guard: this file compiles only on non-Win32; Windows provides the
+ * same-named zcsr_platform_file_ops definition in file_win32.c. CMake collects
+ * all .c files under modules/file_service with GLOB, so each backend file must
+ * guard itself.
+ *
+ * Large files: _FILE_OFFSET_BITS=64 must be defined before any system header;
+ * otherwise off_t is only 32-bit on 32-bit Android, and seeking files over
+ * 2 GiB breaks.
+ *
+ * file_posix.c — ZCSR File Service POSIX 后端实现
  *
  * 覆盖 Linux（SteamOS / Ubuntu / Kali）、Android 13、macOS 15。
  *
@@ -32,7 +45,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-/* === 错误码映射 === */
+/* === Error code mapping === / === 错误码映射 === */
 static zcsr_file_result_t posix_err(int err) {
     switch (err) {
         case 0:         return ZCSR_FILE_OK;
@@ -51,11 +64,15 @@ static zcsr_file_result_t posix_err(int err) {
     }
 }
 
-/* === 修改时间归一化 ===
+/* === Modification-time normalization ===
  * Portable POSIX form: st_mtime is expressed in whole seconds.  macOS SDKs
  * differ on whether the nanosecond member exists/visible, so the portable
  * field is used here; callers needing sub-second precision must not rely on
- * this helper. */
+ * this helper.
+ *
+ * === 修改时间归一化 ===
+ * Portable POSIX 形式：st_mtime 以整秒表示。macOS SDK 在纳秒成员是否存在/可见上
+ * 有差异，因此这里使用可移植字段；需要亚秒精度的调用方不得依赖此辅助函数。 */
 static int64_t posix_mtime_ns(const struct stat* st) {
     return (int64_t)st->st_mtime * 1000000000LL;
 }
@@ -147,7 +164,11 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
         return ZCSR_FILE_ERR_ARGUMENT;
     }
 
-    /* 跳过 . / ..；readdir 在结尾与错误时都返回 NULL，需 feof 语义区分，
+    /* Skip . / ..; readdir returns NULL both at end and on error, requiring
+     * feof-style distinction. Under POSIX, the errno reset method determines
+     * the real end.
+     *
+     * 跳过 . / ..；readdir 在结尾与错误时都返回 NULL，需 feof 语义区分，
      * POSIX 下用 errno 复位法判定真实结尾。 */
     for (;;) {
         errno = 0;
@@ -171,7 +192,9 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
          * caller stat the path when it needs a precise kind. */
         out_entry->kind = ZCSR_FILE_KIND_UNKNOWN;
 
-        /* 条目元数据统一走 stat（name 拼到目录路径后取）。 */
+        /* Entry metadata uniformly goes through stat (name is appended to the
+         * directory path before lookup).
+         * 条目元数据统一走 stat（name 拼到目录路径后取）。 */
         {
             char full[2048];
             size_t pl = strlen(dir->path);
@@ -191,7 +214,9 @@ static zcsr_file_result_t posix_dir_next(void* dir_ptr, zcsr_dir_entry_t* out_en
                     out_entry->modified_time_unix_ns = posix_mtime_ns(&st);
                     return ZCSR_FILE_OK;
                 }
-                /* stat 失败（典型：符号链接断裂）→ 条目仍返回，元数据清零。 */
+                /* If stat fails (typical: broken symbolic link), still return the
+                 * entry with zeroed metadata.
+                 * stat 失败（典型：符号链接断裂）→ 条目仍返回，元数据清零。 */
                 out_entry->size_bytes = 0;
                 out_entry->modified_time_unix_ns = 0;
                 return ZCSR_FILE_OK;
@@ -221,6 +246,9 @@ static zcsr_file_result_t posix_mkdir(const char* native_path) {
 }
 
 /* === file I/O ===
+ * Use fd instead of FILE*: seek semantics and error codes are more direct, and
+ * no stdio buffer is introduced.
+ *
  * 用 fd 而不是 FILE*：seek 语义与错误码都更直接，且不引入 stdio 缓冲。 */
 typedef struct {
     int fd;
@@ -328,7 +356,11 @@ static zcsr_file_result_t posix_seek(void* file_ptr, int64_t offset, int origin,
     posix_file_t* file = (posix_file_t*)file_ptr;
     if (!file) return ZCSR_FILE_ERR_ARGUMENT;
 
-    /* whence 必须是 int（lseek 第三参数类型），不能用 off_t：
+    /* whence must be int (the third lseek parameter type), not off_t: off_t is
+     * 64-bit wide, and mismatch with the int parameter triggers a -Wconversion
+     * warning.
+     *
+     * whence 必须是 int（lseek 第三参数类型），不能用 off_t：
      * off_t 是 64 位宽，与 int 形参不匹配会触发 -Wconversion 告警。 */
     int base;
     switch (origin) {
@@ -381,7 +413,8 @@ static zcsr_file_result_t posix_rename(const char* from, const char* to) {
     return ZCSR_FILE_OK;
 }
 
-/* POSIX 没有单次原子 copy，逐块读写。 */
+/* POSIX has no single atomic copy; read and write block by block.
+ * POSIX 没有单次原子 copy，逐块读写。 */
 static zcsr_file_result_t posix_copy(const char* from, const char* to) {
     if (!from || !to) return ZCSR_FILE_ERR_ARGUMENT;
 
@@ -416,12 +449,12 @@ static zcsr_file_result_t posix_copy(const char* from, const char* to) {
     (void)posix_close(src);
     (void)posix_close(dst);
     if (rc != ZCSR_FILE_OK) {
-        (void)unlink(to); /* 复制失败不留半成品 */
+        (void)unlink(to); /* copy failure leaves no half-finished product / 复制失败不留半成品 */
     }
     return rc;
 }
 
-/* === 导出平台后端接口 === */
+/* === Export the platform backend interface === / === 导出平台后端接口 === */
 const zcsr_platform_file_ops_t zcsr_platform_file_ops = {
     .stat = posix_stat,
     .dir_open = posix_dir_open,
@@ -443,7 +476,11 @@ const zcsr_platform_file_ops_t zcsr_platform_file_ops = {
 #endif /* !ZCSR_PLATFORM_IS_WINDOWS */
 
 #if ZCSR_PLATFORM_IS_WINDOWS
-/* Windows 构建时上面整段被排除，MSVC 会对空翻译单元报 C4206。
+/* When building for Windows, the whole preceding section is excluded; MSVC
+ * reports C4206 for an empty translation unit. Place an internal placeholder
+ * declaration to keep the TU non-empty and export no symbols.
+ *
+ * Windows 构建时上面整段被排除，MSVC 会对空翻译单元报 C4206。
  * 放一个内部占位声明，保持 TU 非空且不导出任何符号。 */
 typedef int zcsr_file_posix_unused_tu_;
 #endif
