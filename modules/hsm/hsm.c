@@ -1,5 +1,7 @@
 /* Hierarchical State Machine. No global state, no heap (fixed instance pool).
- * Transitions via signals only; persists current state into the Core state buffer. */
+ * Transitions via signals only; persists current state into the Core state buffer.
+ * 层次状态机。无全局状态、无堆（固定实例池）。仅通过信号迁移；将当前状态持久化到
+ * Core 状态缓冲区。 */
 #include "zcsr/hsm.h"
 
 #define ZCSR_HSM_NONE ((size_t)-1)
@@ -11,14 +13,19 @@ struct zcsr_hsm {
     size_t                     state_count;
     const zcsr_hsm_transition* trans;
     size_t                     trans_count;
-    size_t                     current; /* index into states */
+    size_t                     current; /* index into states / states 索引 */
 };
 
 /* No-heap instance allocator: a fixed static pool (same pattern as modules/platform surfaces
  * and modules/overlay). "No global state" is satisfied at the state-machine level — each HSM
  * instance owns its own `current`/config independently; the pool is only allocation storage,
  * not shared machine state. (If the team wants strictly zero static storage, switch to
- * caller-provided instance memory — see thread discussion.) */
+ * caller-provided instance memory — see thread discussion.)
+ *
+ * 无堆实例分配器：固定静态池（与 modules/platform surfaces 和 modules/overlay 同模式）。
+ * “无全局状态”在状态机层级满足——每个 HSM 实例独立持有自己的 `current`/配置；该池只是
+ * 分配存储，不是共享机器状态。（如果团队要求严格零静态存储，改为调用方提供实例内存——
+ * 见线程讨论。） */
 enum { ZCSR_HSM_POOL = 4 };
 static struct zcsr_hsm zcsr_hsm_pool[ZCSR_HSM_POOL];
 

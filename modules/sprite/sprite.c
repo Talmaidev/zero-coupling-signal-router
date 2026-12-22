@@ -1,6 +1,9 @@
 /* modules/sprite/sprite.c — camera-aware GL sprite component.
  * Draws zcsr_sprite_instance entities through the existing glrender public
- * API only (no glrender internals touched). Zero heap, no module state. */
+ * API only (no glrender internals touched). Zero heap, no module state.
+ *
+ * 相机感知的 GL 精灵组件。仅通过现有 glrender 公共 API 绘制 zcsr_sprite_instance
+ * 实体（不触碰 glrender 内部）。零堆、无模块状态。 */
 #include "zcsr/sprite.h"
 #include "zcsr/gl_render.h"
 #include "zcsr/gl_render_l2d_geo.h"
