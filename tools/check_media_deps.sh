@@ -14,8 +14,13 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-FFMPEG_ROOT="${ZCSR_FFMPEG_ROOT:-${REPO_ROOT}/third_party/prebuilt/linux64/ffmpeg}"
-WEBP_ROOT="${ZCSR_LIBWEBP_ROOT:-${REPO_ROOT}/third_party/prebuilt/linux64/libwebp}"
+if [ "$(uname -s)" = "Darwin" ]; then
+  PLATFORM_DIR="macos"
+else
+  PLATFORM_DIR="linux64"
+fi
+FFMPEG_ROOT="${ZCSR_FFMPEG_ROOT:-${REPO_ROOT}/third_party/prebuilt/${PLATFORM_DIR}/ffmpeg}"
+WEBP_ROOT="${ZCSR_LIBWEBP_ROOT:-${REPO_ROOT}/third_party/prebuilt/${PLATFORM_DIR}/libwebp}"
 
 find_header() {
     local rel="$1"; shift
@@ -34,7 +39,7 @@ find_lib() {
     local dir
     for dir in "$@"; do
         local f
-        for f in "${dir}/lib${name}.so" "${dir}/lib${name}.a" "${dir}/${name}.so" "${dir}/${name}.a"; do
+        for f in "${dir}/lib${name}.so" "${dir}/lib${name}.a" "${dir}/${name}.so" "${dir}/${name}.a" "${dir}/lib${name}.dylib" "${dir}/${name}.dylib"; do
             if [ -f "$f" ]; then
                 printf '%s\n' "$f"
                 return 0
@@ -44,10 +49,17 @@ find_lib() {
     return 1
 }
 
-FF_INCLUDE_DIRS=("${FFMPEG_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)" /usr/include/ffmpeg)
-FF_LIB_DIRS=("${FFMPEG_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
-WP_INCLUDE_DIRS=("${WEBP_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)")
-WP_LIB_DIRS=("${WEBP_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
+if [ "$PLATFORM_DIR" = "macos" ]; then
+  FF_INCLUDE_DIRS=("${FFMPEG_ROOT}/include" /opt/homebrew/opt/ffmpeg/include /opt/homebrew/include /usr/local/opt/ffmpeg/include /usr/local/include /opt/local/include)
+  FF_LIB_DIRS=("${FFMPEG_ROOT}/lib" /opt/homebrew/opt/ffmpeg/lib /opt/homebrew/lib /usr/local/opt/ffmpeg/lib /usr/local/lib /opt/local/lib)
+  WP_INCLUDE_DIRS=("${WEBP_ROOT}/include" /opt/homebrew/opt/webp/include /opt/homebrew/include /usr/local/opt/webp/include /usr/local/include /opt/local/include)
+  WP_LIB_DIRS=("${WEBP_ROOT}/lib" /opt/homebrew/opt/webp/lib /opt/homebrew/lib /usr/local/opt/webp/lib /usr/local/lib /opt/local/lib)
+else
+  FF_INCLUDE_DIRS=("${FFMPEG_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)" /usr/include/ffmpeg)
+  FF_LIB_DIRS=("${FFMPEG_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
+  WP_INCLUDE_DIRS=("${WEBP_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)")
+  WP_LIB_DIRS=("${WEBP_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
+fi
 
 echo '=== ZCSR media dependency check (read-only) ==='
 echo "repo root        : ${REPO_ROOT}"

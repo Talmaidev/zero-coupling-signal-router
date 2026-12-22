@@ -20,12 +20,13 @@
 | 来源 | 前缀（`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT`） | 链接 |
 |---|---|---|
 | 仓库 prebuilt（Windows） | `third_party/prebuilt/win64/{ffmpeg,libwebp}` | `lib/{avcodec,avformat,avutil,swscale,swresample}.lib`；`lib/{libwebp,libwebpdemux,libsharpyuv}.lib` |
-| 仓库 prebuilt（Linux/macOS 默认位） | `third_party/prebuilt/linux64/{ffmpeg,libwebp}` | 裸名 `avcodec avformat avutil swscale swresample`、`webp webpdemux sharpyuv` |
+| 仓库 prebuilt（Linux） | `third_party/prebuilt/linux64/{ffmpeg,libwebp}` | 裸名 `avcodec avformat avutil swscale swresample`、`webp webpdemux sharpyuv` |
+| 仓库 prebuilt（macOS，可选） | `third_party/prebuilt/macos/{ffmpeg,libwebp}` | dylib 或静态库；CMake 另探测 Homebrew、pkg-config 与系统前缀 |
 | vcpkg（Windows） | `C:\vcpkg\installed\x64-windows` | 同上 `.lib` |
 | Debian / Ubuntu / Kali | `/usr`（header 实际在 `include/<triplet>/`） | 裸名 |
 | Fedora / RHEL（RPM Fusion） | `/usr`（header 实际在 `include/ffmpeg/`） | 裸名 |
 | Arch | `/usr` | 裸名 |
-| macOS（MacPorts） | `/opt/local` | 裸名 |
+| macOS（MacPorts） | `/opt/local` | 裸名 / dylib |
 
 CMake 探测必须**头文件与库同时命中**才算启用，不能只用 `find_path` 判定：
 
@@ -49,6 +50,7 @@ CMake 探测必须**头文件与库同时命中**才算启用，不能只用 `fi
 |---|---|---|---|
 | Windows 10+（VS 18 2026, MSVC 19.51, x64） | BtbN n8.1 LGPL shared（`third_party/prebuilt/win64/ffmpeg`，n8.1.3） | 1.4.0（`third_party/prebuilt/win64/libwebp`） | 仓库 prebuilt |
 | Kali 2026（GCC / Clang / ASan） | 系统 apt LGPL 共享库（`libavcodec-dev` 等），以 `/usr` 前缀探测 | 系统 `libwebp-dev libsharpyuv-dev` | 系统 apt 包；按 `tools/check_media_deps.sh` 复核（NOT_VERIFIED） |
+| macOS 15+（Clang / Cocoa） | 可选 LGPL shared macOS prebuilt；或经 Homebrew/pkg-config/系统前缀探测，但 GPL/non-free FFmpeg 会被许可证门禁用 | 可选 macOS prebuilt 或系统/Homebrew/MacPorts libwebp | 源码、CMake 探测与 CI 路径已在仓内；真实 Mac 编译与运行见 `docs/MACOS_VERIFICATION.md`；缺依赖时后端 fail-closed 并注册 skip |
 
 > 版本：随仓库落位的 prebuilt 按上表 pin；使用发行版包管理器时版本随发行版走，许可证基线（LGPL shared、禁 GPL/nonfree）不变。
 
@@ -60,7 +62,7 @@ CMake 探测必须**头文件与库同时命中**才算启用，不能只用 `fi
 | Debian / Ubuntu / Kali | `sudo apt-get install -y libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libwebp-dev libsharpyuv-dev` |
 | Fedora / RHEL | `sudo dnf install -y ffmpeg-devel libwebp-devel`（需先启用 RPM Fusion free） |
 | Arch | `sudo pacman -S --needed ffmpeg libwebp` |
-| macOS | `sudo port install ffmpeg -gpl2 webp` |
+| macOS | FFmpeg 必须是 LGPL shared 合规构建；MacPorts 可使用 `sudo port install ffmpeg -gpl2 webp`。Homebrew FFmpeg 公式按本台账属 GPL，许可证探测会禁用后端；也可用 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 指向合规 prebuilt |
 
 `-DZCSR_FFMPEG_ROOT` / `-DZCSR_LIBWEBP_ROOT` 前缀取值见 §2；安装命令见 §4。
 

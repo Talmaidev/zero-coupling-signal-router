@@ -75,6 +75,19 @@ cmake --build <build-root>/<repo>/<preset> -j
 ctest --test-dir <build-root>/<repo>/<preset> --output-on-failure
 ```
 
+### macOS (Clang, Release; Cocoa backends)
+
+```sh
+cmake -S <repo> -B <build-root>/<repo>/macos -DCMAKE_BUILD_TYPE=Release
+cmake --build <build-root>/<repo>/macos -j
+ctest --test-dir <build-root>/<repo>/macos --output-on-failure
+```
+
+The CTest job covers the configured macOS build. The real NSOpenGL/linear-frame
+GUI acceptance is a separate macOS GUI-session script,
+`tools/verify_macos_linear.sh`; see `docs/MACOS_VERIFICATION.md`. Media
+backends follow the same FFmpeg/libwebp probe rules as other hosts.
+
 ### libFuzzer (Clang only, opt-in)
 
 ```sh
@@ -151,6 +164,10 @@ The remaining entries are not engine module tests:
 - `glrender_only_consumer` — pins the `zcsr_glrender` link closure; skips
   (exit 77) when no display or GL 3.3 context exists.
 - `log_tier0_symbols` — registered only under `ZCSR_LOG_FORCE_MINIMAL=ON`.
+- FFmpeg/libwebp-backed media entries (AAC/M4A/Opus music, WebP static/animated,
+  and both video T0 entries) are explicit skips when the configure probe did
+  not find the required headers and every required library; the skip reason
+  names the missing backend, and the entry is not linked against it.
 
 ### Guard criteria
 
@@ -274,6 +291,12 @@ rpath: `${ZCSR_FFMPEG_ROOT}/lib` is added to `CMAKE_BUILD_RPATH` for FFmpeg
 linked targets. No DLL copy step exists off Windows. If a local build drops
 the rpath (e.g. a packaged binary), export
 `LD_LIBRARY_PATH=${ZCSR_FFMPEG_ROOT}/lib` before running the tests.
+
+On macOS, the prebuilt root, Homebrew prefix and pkg-config library directories
+probed for FFmpeg/libwebp are added to the build rpath alongside
+`${ZCSR_FFMPEG_ROOT}/lib`. If a local build strips that rpath, set
+`DYLD_LIBRARY_PATH` to the probed FFmpeg or libwebp library directory before
+running the tests.
 
 ### Sanitizer noise allowance
 

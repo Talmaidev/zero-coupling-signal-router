@@ -384,6 +384,8 @@ message(STATUS
 # succeeds. Cache overrides: ZCSR_DEPS_ROOT, ZCSR_FFMPEG_ROOT, ZCSR_LIBWEBP_ROOT.
 if(WIN32)
   set(ZCSR_MEDIA_DEPS_PLATFORM "win64")
+elseif(APPLE)
+  set(ZCSR_MEDIA_DEPS_PLATFORM "macos")
 else()
   set(ZCSR_MEDIA_DEPS_PLATFORM "linux64")
 endif()
@@ -395,6 +397,47 @@ if(NOT DEFINED ZCSR_FFMPEG_ROOT OR ZCSR_FFMPEG_ROOT STREQUAL "")
 endif()
 if(NOT DEFINED ZCSR_LIBWEBP_ROOT OR ZCSR_LIBWEBP_ROOT STREQUAL "")
   set(ZCSR_LIBWEBP_ROOT "${ZCSR_DEPS_ROOT}/libwebp")
+endif()
+
+# macOS dependencies may come from an optional prebuilt root, a Homebrew
+# prefix, pkg-config, or the system include/library search. Windows and Linux
+# keep their existing prebuilt/distro search order.
+set(ZCSR_MEDIA_EXTRA_INCLUDE_PATHS "")
+set(ZCSR_MEDIA_EXTRA_LIBRARY_PATHS "")
+if(APPLE)
+  list(APPEND ZCSR_MEDIA_EXTRA_INCLUDE_PATHS
+    /opt/homebrew/opt/ffmpeg/include
+    /opt/homebrew/opt/webp/include
+    /opt/homebrew/include
+    /usr/local/opt/ffmpeg/include
+    /usr/local/opt/webp/include
+    /usr/local/include)
+  list(APPEND ZCSR_MEDIA_EXTRA_LIBRARY_PATHS
+    /opt/homebrew/opt/ffmpeg/lib
+    /opt/homebrew/opt/webp/lib
+    /opt/homebrew/lib
+    /usr/local/opt/ffmpeg/lib
+    /usr/local/opt/webp/lib
+    /usr/local/lib)
+  find_package(PkgConfig QUIET)
+  if(PKG_CONFIG_FOUND)
+    pkg_check_modules(ZCSR_FFMPEG_PC QUIET
+      libavcodec libavformat libavutil libswscale libswresample)
+    pkg_check_modules(ZCSR_WEBP_PC QUIET
+      libwebp libwebpdemux libsharpyuv)
+    if(ZCSR_FFMPEG_PC_INCLUDE_DIRS)
+      list(APPEND ZCSR_MEDIA_EXTRA_INCLUDE_PATHS ${ZCSR_FFMPEG_PC_INCLUDE_DIRS})
+    endif()
+    if(ZCSR_FFMPEG_PC_LIBRARY_DIRS)
+      list(APPEND ZCSR_MEDIA_EXTRA_LIBRARY_PATHS ${ZCSR_FFMPEG_PC_LIBRARY_DIRS})
+    endif()
+    if(ZCSR_WEBP_PC_INCLUDE_DIRS)
+      list(APPEND ZCSR_MEDIA_EXTRA_INCLUDE_PATHS ${ZCSR_WEBP_PC_INCLUDE_DIRS})
+    endif()
+    if(ZCSR_WEBP_PC_LIBRARY_DIRS)
+      list(APPEND ZCSR_MEDIA_EXTRA_LIBRARY_PATHS ${ZCSR_WEBP_PC_LIBRARY_DIRS})
+    endif()
+  endif()
 endif()
 
 # Header + library lookup: a prebuilt root keeps headers directly under
@@ -421,6 +464,7 @@ find_path(ZCSR_AVCODEC_INCLUDE_DIR
   PATHS "${ZCSR_FFMPEG_ROOT}/include"
         "${ZCSR_FFMPEG_ROOT}/include/${ZCSR_MEDIA_ARCH_SUFFIX}"
         "${ZCSR_FFMPEG_ROOT}/include/ffmpeg"
+        ${ZCSR_MEDIA_EXTRA_INCLUDE_PATHS}
   NO_DEFAULT_PATH)
 if(NOT ZCSR_AVCODEC_INCLUDE_DIR)
   # Distro package under /usr: fall back to the default system include search.
@@ -434,6 +478,7 @@ foreach(_ff_lib IN ITEMS avcodec avformat avutil swscale swresample)
   find_library(ZCSR_${_ff_up}_LIBRARY
     NAMES ${_ff_lib} ${_ff_lib}-62 ${_ff_lib}-60 ${_ff_lib}-59 ${_ff_lib}-58
     PATHS "${ZCSR_FFMPEG_ROOT}/lib"
+          ${ZCSR_MEDIA_EXTRA_LIBRARY_PATHS}
     NO_DEFAULT_PATH)
   if(NOT ZCSR_${_ff_up}_LIBRARY)
     find_library(ZCSR_${_ff_up}_LIBRARY NAMES ${_ff_lib})
@@ -506,6 +551,7 @@ find_path(ZCSR_WEBP_INCLUDE_DIR
   NAMES webp/decode.h
   PATHS "${ZCSR_LIBWEBP_ROOT}/include"
         "${ZCSR_LIBWEBP_ROOT}/include/${ZCSR_MEDIA_ARCH_SUFFIX}"
+        ${ZCSR_MEDIA_EXTRA_INCLUDE_PATHS}
   NO_DEFAULT_PATH)
 if(NOT ZCSR_WEBP_INCLUDE_DIR)
   find_path(ZCSR_WEBP_INCLUDE_DIR NAMES webp/decode.h)
@@ -518,6 +564,7 @@ foreach(_wp_lib IN ITEMS webp webpdemux sharpyuv)
   find_library(ZCSR_${_wp_up}_LIBRARY
     NAMES ${_wp_lib} lib${_wp_lib}
     PATHS "${ZCSR_LIBWEBP_ROOT}/lib"
+          ${ZCSR_MEDIA_EXTRA_LIBRARY_PATHS}
     NO_DEFAULT_PATH)
   if(NOT ZCSR_${_wp_up}_LIBRARY)
     find_library(ZCSR_${_wp_up}_LIBRARY NAMES ${_wp_lib} lib${_wp_lib})
@@ -574,6 +621,9 @@ else()
     foreach(_ff_missing IN LISTS ZCSR_FFMPEG_MISSING)
       message(STATUS "  missing: ${_ff_missing}")
     endforeach()
+    if(APPLE)
+      message(STATUS "  macOS: set ZCSR_FFMPEG_ROOT to an LGPL shared macOS prebuilt root; optional Homebrew/pkg-config/system paths are probed, and the GPL/non-free probe still disables non-compliant FFmpeg.")
+    endif()
     message(STATUS "  music AAC/M4A/Opus and the video FFmpeg fallback are disabled.")
   endif()
 endif()
@@ -596,6 +646,9 @@ else()
   foreach(_wp_missing IN LISTS ZCSR_WEBP_MISSING)
     message(STATUS "  missing: ${_wp_missing}")
   endforeach()
+  if(APPLE)
+    message(STATUS "  macOS: install libwebp through Homebrew, or set ZCSR_LIBWEBP_ROOT to a macOS prebuilt root.")
+  endif()
   message(STATUS "  WebP decode and animated WebP are disabled.")
 endif()
 
@@ -603,11 +656,17 @@ endif()
 # not complain that an installed module requires a non-exported target.
 set_property(GLOBAL APPEND PROPERTY ZCSR_INSTALL_TARGETS zcsr_ffmpeg zcsr_libwebp)
 
-# Linux test executables must resolve the shared libav*.so at run time; add the
-# prebuilt lib dir to the build rpath. Windows resolves DLLs via the POST_BUILD
-# copy below (zcsr_copy_ffmpeg_runtime).
+# Off Windows, test executables resolve the shared FFmpeg libraries through
+# the build rpath; Windows resolves DLLs via the POST_BUILD copy below
+# (zcsr_copy_ffmpeg_runtime).
 if(NOT WIN32 AND ZCSR_FFMPEG_FOUND)
   list(APPEND CMAKE_BUILD_RPATH "${ZCSR_FFMPEG_ROOT}/lib")
+  if(APPLE)
+    list(APPEND CMAKE_BUILD_RPATH ${ZCSR_MEDIA_EXTRA_LIBRARY_PATHS})
+  endif()
+endif()
+if(APPLE AND ZCSR_LIBWEBP_FOUND)
+  list(APPEND CMAKE_BUILD_RPATH ${ZCSR_MEDIA_EXTRA_LIBRARY_PATHS})
 endif()
 
 # FFmpeg ships as shared DLLs; every test executable that links the backend
