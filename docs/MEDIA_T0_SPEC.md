@@ -27,12 +27,14 @@
 | music | FLAC | dr_flac（既有） | `tests/data/t0.flac` | `music_flac` | 帧数/采样、非全零、metadata |
 | music | OGG Vorbis | stb_vorbis（既有） | `tests/data/t0.ogg` | `music_ogg` | 帧数、非全零 |
 | music | Opus (Ogg) | FFmpeg | `tests/data/t0.opus` | `music_opus` | 采样率 48k、非全零 |
-| video | MP4 / H.264 | Win: MF；Linux/macOS: FFmpeg | `tests/video_data/t0_h264.mp4` | `video_mp4_h264` | 宽高、≥3 帧、像素色块、seek |
-| video | WebM / VP9 | Win/Linux/macOS: FFmpeg | `tests/video_data/t0_vp9.webm` | `video_webm_vp9` | 宽高、≥3 帧、像素色块、seek |
+| video | MP4 / H.264 | Win: MF；Linux/macOS/Android: FFmpeg | `tests/video_data/t0_h264.mp4` | `video_mp4_h264` | 宽高、≥3 帧、像素色块、seek |
+| video | WebM / VP9 | Win/Linux/macOS/Android: FFmpeg | `tests/video_data/t0_vp9.webm` | `video_webm_vp9` | 宽高、≥3 帧、像素色块、seek |
 | font | TTF | stb_truetype | `tests/data/t0.ttf` | `font_ttf` | load/metrics/rasterize 非空、advance 合理 |
 | font | OTF (CFF) | stb_truetype | `tests/data/t0.otf` | `font_otf` | load/metrics/rasterize 非空 |
 
 `tests/data/test_ttf.h` 现有内嵌 TTF 可继续用于旧测试；T0 必须用**文件 fixture**，不用 header 内嵌字节。
+
+Android 13+ / API 33+ 共享上表 T0 格式清单。可移植的 stb_image、minimp3、dr_flac、stb_vorbis、手写 WAV 与字体路径随 Android 壳编译；FFmpeg-backed AAC/M4A/Opus、WebP 与 FFmpeg 视频路径遵循同一 required-backend 探测、fail-closed 与显式 skip 边界。当前 Android CI 壳不链接可选媒体依赖，真机媒体验收尚未记录为已验证。
 
 ## 3. public surface 冻结（enum 与 API）
 
@@ -101,7 +103,7 @@ codec:     UNKNOWN=0, H264=1, VP9=2
 
 - fixture 由 ffmpeg 生成 MP4/H.264 与 WebM/VP9；public surface 中不存在 AVI/MJPEG。
 - `zcsr_video_platform_caps()` 在 required real backend 存在的受支持宿主上，MP4/WebM 与 H264/VP9 必须全部 true；任一 false 即不满足 T0。required backend 缺席时，configure 禁用对应后端并把对应 CTest 条目注册为显式 skip；skip 不是 T0 通过，也不针对缺失后端构建测试。
-- 后端：Windows 优先 Media Foundation；FFmpeg 作为 fallback。Linux 与 macOS 只有 FFmpeg。`#if` 只选 backend，不用来替代解码实现。
+- 后端：Windows 优先 Media Foundation；FFmpeg 作为 fallback。Linux、macOS 与 Android 只有 FFmpeg。`#if` 只选 backend，不用来替代解码实现。
 
 ### 3.5 `include/zcsr/font.h`
 
@@ -126,15 +128,17 @@ third_party/prebuilt/linux64/ffmpeg/{lib,include}     # BtbN n8.1 linux64 LGPL s
 third_party/prebuilt/linux64/libwebp/                 # 同上，静态
 third_party/prebuilt/macos/ffmpeg/{lib,include}      # optional macOS LGPL shared FFmpeg root
 third_party/prebuilt/macos/libwebp/{include,lib}     # optional macOS libwebp root
+third_party/prebuilt/android-<abi>/ffmpeg/{lib,include} # optional Android NDK-compatible FFmpeg root
+third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libwebp root
 ```
 
-- macOS 未提供预置根时，CMake 依次探测 Homebrew 前缀（`/opt/homebrew`、`/usr/local`）、pkg-config 提供的 include/library 目录和系统搜索路径；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖全部探测路径。FFmpeg 仍必须通过 LGPL/GPL/non-free 许可证探测；非 LGPL 变体即使被探测到也不会启用后端。
+- 各宿主先使用其可选预置根；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖全部探测路径。Apple 未提供预置根时，CMake 依次探测 Homebrew 前缀（`/opt/homebrew`、`/usr/local`）、pkg-config 提供的 include/library 目录和系统搜索路径；Linux 走发行版/sysroot 探测；Android 走 ABI 专属预置根、NDK sysroot 与显式 root override。FFmpeg 仍必须通过 LGPL/GPL/non-free 许可证探测；非 LGPL 变体即使被探测到也不会启用后端。
 - 强制 LGPL shared（无 `--enable-gpl`、无 `--enable-nonfree`）：BtbN 的 `*-lgpl-shared` 产物即 LGPL 变体；`third_party/DEPENDENCIES.md` 记录版本、来源 URL、许可证、校验和。
 - CMake 变量：`ZCSR_DEPS_ROOT`（未显式指定时的共同根）、`ZCSR_FFMPEG_ROOT`、`ZCSR_LIBWEBP_ROOT`，默认指向上面路径。
 - 探测规则：后端仅在**头文件与全部必需链接库同时命中**时启用——FFmpeg 需要 `libavcodec libavformat libavutil libswscale libswresample`，libwebp 需要 `libwebp libwebpdemux libsharpyuv`；只命中头文件不构成支持，缺项在 configure 输出中逐项列出，失败不会延后为链接期未定义符号。缺失预构建时构建**不失败**，对应后端 fail-closed：`supported` / `caps` 为 false，解码返回 `UNSUPPORTED`。
 - 条件注册：后端缺席时，对应测试目标在 CTest 中作为显式 Skipped entry（label `skip`，输出标明缺失依赖）出现，不针对缺失后端构建，也不跑到失败。门控真实后端的宏：音乐 FFmpeg 路由 `ZCSR_HAVE_FFMPEG`，视频 FFmpeg 回退另由 `ZCSR_VIDEO_HAVE_FFMPEG` 门控，WebP 为 `ZCSR_HAVE_LIBWEBP`。
 - 许可证门：检出的 `ffmpeg -buildconf` / `-version` 报告 `--enable-gpl` 或 `--enable-nonfree` 时，configure 期禁用 FFmpeg 后端并给出不合规警告；只读探测器为 `tools/check_media_deps.ps1` / `tools/check_media_deps.sh`（不安装、不改状态）。
-- macOS 验证状态：Windows 本机核验只覆盖源码、CMake 配置与 CI 静态一致性；macOS 编译、Cocoa 运行和媒体后端验收以 macOS CI 作业与 `tools/verify_macos_linear.sh` 的真机 GUI 运行为准。缺少 FFmpeg/libwebp 的 macOS 构建把对应后端 fail-closed 并注册 skip，不代表该格式已在 macOS 验证通过。
+- 各宿主验证状态见 `docs/PLATFORM_VERIFICATION.md`。缺少 FFmpeg/libwebp 的构建把对应后端 fail-closed 并注册 skip；skip 不代表该格式已在该宿主验证通过。
 - 第三方头用 `#pragma warning(push/disable:...)` + `#include` + `pop` 局部抑制；不得全局 `-wd`。FFmpeg 头要求 `#define __STDC_CONSTANT_MACROS` 之外的 C 兼容处理按实际编译需要来。
 
 ## 5.1 解码器与 seek 边界（T0 内的有意边界，不是故障或 TODO）

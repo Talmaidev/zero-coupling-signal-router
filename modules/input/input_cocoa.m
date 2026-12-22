@@ -10,7 +10,7 @@
  *
  * Status: this file is compiled only by the Apple CMake branch; the macOS CI
  * job compiles it. Real macOS key-event acceptance follows the path recorded
- * in `docs/MACOS_VERIFICATION.md`; the Windows/Linux checkout does not compile it.
+ * in `docs/PLATFORM_VERIFICATION.md`; the Windows/Linux/Android checkout does not compile it.
  * Event-pump ownership: zcsr_surface_pump_events (platform) drains all NON-key events and LEAVES
  * key down/up in the queue, which this function consumes — so a typical "surface pump then input
  * pump" loop delivers keys correctly. */
