@@ -37,7 +37,7 @@ bool zcsr_assets_set_base_dir(const char* dir) {
 static bool is_absolute(const char* p) {
     if (!p || !p[0]) return false;
     if (p[0] == '/' || p[0] == '\\') return true;
-    if (p[1] == ':' && (p[2] == '/' || p[2] == '\\')) return true;   /* Windows drive */
+    if (p[1] == ':' && (p[2] == '/' || p[2] == '\\')) return true;   /* Windows drive / Windows 盘符 */
     return false;
 }
 
@@ -61,7 +61,10 @@ bool zcsr_assets_resolve(const char* relative, char* out, int cap) {
 #if ZCSR_PLATFORM_IS_ANDROID
 /* APK assets are not filesystem paths: read them through AAssetManager first.
  * The resolved path may start with "./" (default base), which is not an APK
- * asset name, so strip it before opening. */
+ * asset name, so strip it before opening.
+ *
+ * APK 资源不是文件系统路径：先通过 AAssetManager 读取。解析路径可能以 "./"
+ * （默认基路径）开头，这不是 APK 资源名，因此打开前先剥离。 */
 static bool read_android_asset_into(const char* path, unsigned char* data, size_t capacity,
                                     size_t* len) {
     AAsset* asset;

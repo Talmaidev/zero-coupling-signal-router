@@ -1,10 +1,13 @@
 /* Texture atlas implementation — shelf packing (NFDH), region table, and RGBA blit.
- * Pure logic, no GL. Includes only the texture_atlas contract. No runtime heap. */
+ * Pure logic, no GL. Includes only the texture_atlas contract. No runtime heap.
+ * 纹理图集实现——货架打包（NFDH）、区域表和 RGBA blit。纯逻辑，无 GL；仅包含
+ * texture_atlas 契约，无运行时堆分配。 */
 #include "zcsr/texture_atlas.h"
 
-enum { ZCSR_GUTTER = 1 }; /* 1px gap between images to prevent bilinear bleed */
+enum { ZCSR_GUTTER = 1 }; /* 1px gap between images to prevent bilinear bleed / 图像间 1px 间隙，防止双线性采样溢出 */
 
-/* In-place insertion sort by height descending (stable; item counts are small enough). */
+/* In-place insertion sort by height descending (stable; item counts are small enough).
+ * 原地按高度降序插入排序（稳定；条目数量足够小）。 */
 static void zcsr_sort_height_desc(zcsr_atlas_item* items, uint32_t count) {
     uint32_t i;
     for (i = 1; i < count; ++i) {
@@ -33,11 +36,11 @@ uint32_t zcsr_atlas_pack(zcsr_atlas_item* items, uint32_t count,
         int32_t px, py;
 
         if (shelf_x + w <= max_w) {
-            /* fits on the current shelf */
+            /* fits on the current shelf / 适合当前货架 */
             px = shelf_x;
             py = shelf_top;
         } else {
-            /* open a new shelf below */
+            /* open a new shelf below / 在下方开启新货架 */
             int32_t new_top = shelf_top + shelf_h + ZCSR_GUTTER;
             if (w > max_w || new_top + h > max_h) {
                 placements[i] = (zcsr_atlas_placement){ -1, 0, 0, 0 };
