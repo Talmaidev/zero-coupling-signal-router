@@ -1,5 +1,26 @@
 #include "zcsr/platform_predicates.h"
-/* platform_x11.c — Linux / X11 窗口后端。
+/* platform_x11.c — Linux / X11 window backend.
+ *
+ * Compile threshold: CMake defines ZCSR_LINUX_BACKEND_X11 when selecting the X11
+ * backend; this file is excluded entirely from Wayland builds. Similarly,
+ * platform_wayland.c is excluded by its own macro; the two do not duplicate
+ * zcsr_surface_* symbols on the same platform.
+ *
+ * Design points:
+ *   - Zero heap: surfaces come from the fixed pool in platform.c; events are
+ *     stored in fixed-length rings inside the struct, with no malloc.
+ *   - Event ownership: the platform pump handles XNextEvent and dispatches results
+ *     by type to the key ring / mouse state / size / close flag; input and inputext
+ *     take them through extern accessors (same convention as Wayland
+ *     zcsr_platform_wayland_*, with no new cross-module header).
+ *   - Keycodes: X11 keycode and engine zcsr_keycode share a domain (the engine
+ *     Linux convention keycode = evdev + 8, which is exactly the X11 keycode
+ *     definition), so pass through directly and do no XKB mapping.
+ *   - Fullscreen uses _NET_WM_STATE_FULLSCREEN (EWMH); borderless uses
+ *     _MOTIF_WM_HINTS; physical resolution is unchanged — consistent with the engine
+ *     contract that window mode does not change output mode.
+ *
+ * platform_x11.c — Linux / X11 窗口后端。
  *
  * 编译门槛：CMake 选 X11 后端时定义 ZCSR_LINUX_BACKEND_X11；Wayland 构建里
  * 本文件整文件被剔除。同理 platform_wayland.c 也按它自己的宏剔除，两者不会
@@ -39,7 +60,9 @@
 #define X_DISPLAY(s) ((Display*)(s)->x_display)
 #define X_WIN(s)     ((Window)(s)->x_window)
 
-/* _MOTIF_WM_HINTS：无边框窗口的通用做法（GNOME/KDE/XFCE 都识别）。 */
+/* _MOTIF_WM_HINTS: common approach for borderless windows (recognized by
+ * GNOME/KDE/XFCE).
+ * _MOTIF_WM_HINTS：无边框窗口的通用做法（GNOME/KDE/XFCE 都识别）。 */
 typedef struct {
     unsigned long flags, functions, decorations;
     long input_mode;
@@ -57,16 +80,18 @@ typedef struct {
 
 static int x_error_handler(Display* d, XErrorEvent* e) {
     (void)d;
-    /* 默认 handler 直接 abort；这里降级成日志，窗口操作失败不该终止进程。 */
+    /* Default handler aborts directly; this downgrades to logging. A window
+     * operation failure should not terminate the process.
+     * 默认 handler 直接 abort；这里降级成日志，窗口操作失败不该终止进程。 */
     fprintf(stderr, "[x11] X error: request=%d code=%d\n",
             (int)e->request_code, (int)e->error_code);
     return 0;
 }
 
-/* ---------------- 按键环 ---------------- */
+/* ---------------- Key ring ---------------- / ---------------- 按键环 ---------------- */
 static void x_push_key(zcsr_surface* s, unsigned int keycode, int down) {
     int next = (s->x_key_head + 1) % (int)ZCSR_X11_KEY_RING;
-    if (next == s->x_key_tail) return;         /* 环满：丢最旧，避免覆盖 */
+    if (next == s->x_key_tail) return;         /* Ring full: drop oldest to avoid overwrite / 环满：丢最旧，避免覆盖 */
     s->x_keys[s->x_key_head].keycode = keycode;
     s->x_keys[s->x_key_head].down = down;
     s->x_key_head = next;
@@ -192,8 +217,15 @@ static float x_query_dpi_scale(Display* dpy, int screen) {
     return scale;
 }
 
-/* ---------------- 鼠标状态（inputext 消费） ---------------- */
-/* buttons 返回"物理按住"与"上一帧以来按下过的边沿"的并集：这样一次快速
+/* ---------------- Mouse state (consumed by inputext) ---------------- /
+ * ---------------- 鼠标状态（inputext 消费） ---------------- */
+/* buttons returns the union of physically held and edges pressed since the last
+ * frame: a quick press+release completed between two pumps can still be seen once
+ * by the upper layer and is not lost for a whole frame. down_* returns the current
+ * left-button press start and X modifier mask; cleared on left-button release or
+ * focus loss.
+ *
+ * buttons 返回"物理按住"与"上一帧以来按下过的边沿"的并集：这样一次快速
  * 按下+抬起（两次 pump 之间完成）也能被上层看到一次，不会整帧丢失。
  * down_* 返回当前左键按下的起点和 X modifier mask；左键抬起或失焦时清。 */
 bool zcsr_platform_x11_mouse_state(zcsr_surface* s, int* x, int* y,
@@ -213,7 +245,9 @@ bool zcsr_platform_x11_mouse_state(zcsr_surface* s, int* x, int* y,
     return true;
 }
 
-/* 滚轮读取后清零：与 Win32 的 wheel_accum 语义一致，一次泵只累加一次。 */
+/* Wheel is cleared after read: same semantics as the Win32 wheel_accum; one pump
+ * accumulates once.
+ * 滚轮读取后清零：与 Win32 的 wheel_accum 语义一致，一次泵只累加一次。 */
 int zcsr_platform_x11_take_wheel(zcsr_surface* s) {
     int w;
     if (!s) return 0;
@@ -250,7 +284,7 @@ unsigned long zcsr_platform_x11_window(const zcsr_surface* s) {
     return s ? s->x_window : 0ul;
 }
 
-/* ---------------- 窗口模式 ---------------- */
+/* ---------------- Window mode ---------------- / ---------------- 窗口模式 ---------------- */
 static void x_set_fullscreen(zcsr_surface* s, bool on) {
     XEvent ev;
     Atom state = XInternAtom(X_DISPLAY(s), "_NET_WM_STATE", False);
@@ -308,7 +342,7 @@ zcsr_surface* zcsr_surface_create(const char* title, zcsr_rect bounds) {
     s->dpi_scale = 1.0f;
 
     dpy = XOpenDisplay(NULL);
-    if (!dpy) return NULL;          /* 没有 DISPLAY，调用方会看到 NULL 而不是崩溃 */
+    if (!dpy) return NULL;          /* No DISPLAY; caller sees NULL instead of crashing / 没有 DISPLAY，调用方会看到 NULL 而不是崩溃 */
     s->x_display = dpy;
     s->x_screen = DefaultScreen(dpy);
     s->dpi_scale = x_query_dpi_scale(dpy, s->x_screen);
@@ -436,7 +470,11 @@ void zcsr_surface_pump_events(zcsr_surface* s) {
             }
             break;
         case KeyRelease:
-            /* X11 auto-repeat 会成对发 Release/Press；当前按原始事件上报，
+            /* X11 auto-repeat sends Release/Press pairs; currently report raw
+             * events. The upper layer uses the key_down table as source of truth;
+             * repeat does not affect edge detection.
+             *
+             * X11 auto-repeat 会成对发 Release/Press；当前按原始事件上报，
              * 上层以 key_down 表为准，重复不影响边沿判定。 */
             x_push_key(s, (unsigned int)ev.xkey.keycode, 0);
             break;
@@ -528,7 +566,9 @@ void zcsr_surface_get_client_size(const zcsr_surface* s, int* w, int* h) {
 
 bool zcsr_surface_set_client_size(zcsr_surface* s, int w, int h) {
     if (!s || w <= 0 || h <= 0 || !s->x_display) return false;
-    /* 契约：fullscreen 期间不允许改 client size（与 Win32/Wayland 一致）。 */
+    /* Contract: client size may not change during fullscreen (consistent with
+     * Win32/Wayland).
+     * 契约：fullscreen 期间不允许改 client size（与 Win32/Wayland 一致）。 */
     if (s->mode == ZCSR_WINDOW_FULLSCREEN) return false;
     XResizeWindow(X_DISPLAY(s), X_WIN(s), (unsigned)w, (unsigned)h);
     XFlush(X_DISPLAY(s));
@@ -713,7 +753,7 @@ bool zcsr_surface_set_refresh_hz(zcsr_surface* s, int hz) {
 }
 #endif /* ZCSR_HAVE_XRANDR */
 
-/* ---------------- 光标 ---------------- */
+/* ---------------- Cursor ---------------- / ---------------- 光标 ---------------- */
 bool zcsr_surface_set_cursor_shape(zcsr_surface* s, zcsr_cursor_shape shape) {
     Display* dpy;
     unsigned int glyph;
@@ -745,7 +785,9 @@ bool zcsr_surface_set_cursor_visible(zcsr_surface* s, bool visible) {
     if (visible) {
         XUndefineCursor(dpy, X_WIN(s));
     } else {
-        /* 1×1 全透明 pixmap 作光标：X11 隐藏指针的标准做法，不依赖 XRender。 */
+        /* 1×1 fully transparent pixmap as cursor: standard X11 pointer hiding
+         * approach, does not depend on XRender.
+         * 1×1 全透明 pixmap 作光标：X11 隐藏指针的标准做法，不依赖 XRender。 */
         if (!s->x_cursor_blank) {
             Pixmap px = XCreatePixmap(dpy, X_WIN(s), 1, 1, 1);
             XColor dummy;
@@ -765,7 +807,7 @@ bool zcsr_surface_set_cursor_visible(zcsr_surface* s, bool visible) {
 bool zcsr_surface_set_cursor_bitmap(zcsr_surface* s, const unsigned char* rgba,
                                     int w, int h, int hot_x, int hot_y) {
     (void)s; (void)rgba; (void)w; (void)h; (void)hot_x; (void)hot_y;
-    return false;   /* 自定义 RGBA 光标（需要 XRender）留待后续 */
+    return false;   /* Custom RGBA cursor (needs XRender) deferred / 自定义 RGBA 光标（需要 XRender）留待后续 */
 }
 
 bool zcsr_surface_reset_cursor(zcsr_surface* s) {
@@ -776,7 +818,8 @@ bool zcsr_platform_supports_size_limits(void) {
     return true;
 }
 
-/* ---------------- 其余契约（X11 v1 最小实现） ---------------- */
+/* ---------------- Remaining contracts (X11 v1 minimal implementation) ---------------- /
+ * ---------------- 其余契约（X11 v1 最小实现） ---------------- */
 void zcsr_surface_apply_size_limits(zcsr_surface* s) {
     XSizeHints hints;
     if (!s || !s->x_display || !s->x_window) return;
@@ -805,7 +848,8 @@ bool zcsr_surface_move_to_display(zcsr_surface* s, int display_id) {
     return false;
 }
 
-/* Android 契约在桌面平台不支持。 */
+/* Android contract is unsupported on desktop platforms.
+ * Android 契约在桌面平台不支持。 */
 bool zcsr_surface_attach_native(zcsr_surface* s, void* native_window) {
     (void)s; (void)native_window; return false;
 }
