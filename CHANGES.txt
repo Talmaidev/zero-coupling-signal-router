@@ -317,6 +317,17 @@ Cross-repo / tooling / CI alignment (internal)
   NDK r27c / API 33 (Android 13+); `mesh_presets` is listed in the README module table.
 - CI: the macOS job now runs CTest; Android CI stays on NDK r27c and
   `ANDROID_PLATFORM=android-33`.
+- macOS media probe: the Apple prebuilt root is `third_party/prebuilt/macos`
+  and is no longer misrouted to the linux64 probe; CMake also probes Homebrew
+  prefixes, pkg-config directories and system paths for FFmpeg and libwebp,
+  overridable through `ZCSR_FFMPEG_ROOT` and `ZCSR_LIBWEBP_ROOT`.
+- A media backend enables only when its headers and every required library are
+  found; otherwise it reports `caps=false` / `UNSUPPORTED` fail-closed and its
+  CTest entry is an explicit skip.
+- Cocoa platform, GL, input, inputext and audio sources are selected only by
+  the Apple CMake branch and are compiled by the macOS CI job; real-Mac
+  NSOpenGL/linear-frame GUI acceptance runs through `tools/verify_macos_linear.sh`
+  and is recorded in `docs/MACOS_VERIFICATION.md`.
 - Linux GCC headless build fixes: the generated public-header probe marks its
   symbol-reference array `__attribute__((unused))` on GCC/Clang, the
   `public_header_guards` audit regex drops an invalid CMake escape, the
