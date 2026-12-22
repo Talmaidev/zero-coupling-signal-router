@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.21)
 # Hard guard: this standalone Android project must not write its build tree
 # into the repository. The root CMakeLists.txt guard does not cover `-S android`.
 # Run before project() so an in-tree configure fails before compiler probing.
+# 中文对照：硬门禁——独立 Android 工程不得把构建树写入仓库；根 CMakeLists.txt 的 guard
+# 不覆盖 `-S android`。在 project() 之前运行，使树内配置在编译器探测前失败。
 if(CMAKE_BINARY_DIR)
     get_filename_component(_zcsr_android_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
     file(TO_CMAKE_PATH "${_zcsr_android_repo_root}" _zcsr_android_repo_root)
@@ -30,6 +32,7 @@ if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
 endif()
 
 # zcsr repo root: android/ -> ..
+# zcsr 仓库根：android/ 的上一级目录。
 set(ZCSR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 if(DEFINED CMAKE_ANDROID_NDK AND NOT CMAKE_ANDROID_NDK STREQUAL "")

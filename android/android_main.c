@@ -1,4 +1,5 @@
-/* zcsr Android Phase 1B — EGL/GLES lifecycle + clear-frame proof. */
+/* zcsr Android Phase 1B — EGL/GLES lifecycle + clear-frame proof.
+ * 中文对照：zcsr Android Phase 1B——EGL/GLES 生命周期与清屏验证。 */
 #include <android_native_app_glue.h>
 #include <android/log.h>
 #include <jni.h>
@@ -33,7 +34,8 @@
 #define ZCSR_TEST_GRID_COUNT 200
 #define ZCSR_TEST_SPRITE_COUNT 202
 
-/* Aligned, fixed-size storage. No runtime heap allocation. */
+/* Aligned, fixed-size storage. No runtime heap allocation.
+ * 对齐的固定大小存储；无运行时堆分配。 */
 static union {
     max_align_t alignment;
     unsigned char bytes[ZCSR_GL_BUFFER_BYTES];
