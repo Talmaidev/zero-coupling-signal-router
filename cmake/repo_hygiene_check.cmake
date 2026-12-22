@@ -27,6 +27,11 @@
 #   third_party/             vendored third-party source
 #   tests/data/              versioned audio/image/font fixtures (t0.wav ...)
 #   tests/video_data/        versioned video fixtures
+#
+# 中文对照：repo_hygiene 只读源码树卫生门禁，跨 Windows/Linux/macOS，纯 CMake 脚本模式，
+# 不依赖 shell、PowerShell 或外部工具。只扫描 SOURCE_DIR；构建、配置或散落产物违反允许清单
+# 时以非零退出失败。脚本绝不创建、修改或删除源码树内容，只用 file(GLOB) 枚举路径，也不
+# 写入任何临时文件。违规规则 D1-D4/F1-F2 与允许清单见上方英文说明。
 
 if(NOT SOURCE_DIR)
     message(FATAL_ERROR "repo_hygiene_check: SOURCE_DIR is not set")

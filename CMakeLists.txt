@@ -10,6 +10,11 @@ cmake_minimum_required(VERSION 3.21)
 # located underneath CMAKE_SOURCE_DIR. Comparison is case-insensitive on
 # Windows (paths there are case-insensitive) and separator-aware, so a sibling
 # directory whose name merely starts with the source path is still allowed.
+# 中文对照：硬门禁——构建树必须位于源码树之外。ZCSR 仓库及其 Linux 检出不得包含构建输出：
+# 禁止 in-source 构建、仓库内 build/ 或 build-*/ 目录、临时 CMakeCache.txt。configure 时在此
+# 强制检查，防止陈旧命令行悄悄污染源码树。判断区间为 CMAKE_BINARY_DIR 等于 CMAKE_SOURCE_DIR
+# 或位于其下；Windows 路径大小写不敏感并感知分隔符，因此仅名称以源码路径开头的同级目录
+# 仍被允许。
 if(CMAKE_BINARY_DIR)
   # Normalise to forward slashes first (file(TO_CMAKE_PATH) exists since 3.16,
   # unlike cmake_path, which would raise the minimum CMake version).
@@ -76,6 +81,8 @@ project(zcsr VERSION 1.0.0 LANGUAGES C)
 # keeps its historical ZCSR_BUILD_TESTS cache variable as a compatibility
 # alias (default follows BUILD_TESTING); both must be enabled to register the
 # test tree.
+# 中文对照：CTest 是审计/验收测试的规范开关；仓库保留历史 ZCSR_BUILD_TESTS 缓存变量作为
+# 兼容别名（默认跟随 BUILD_TESTING），两者都启用才注册测试树。
 include(CTest)
 
 include(GNUInstallDirs)
@@ -132,6 +139,11 @@ endif()
 # configure with FATAL_ERROR instead of silently falling back to the default
 # tier (the header `#ifndef` defaults only cover TUs compiled outside this
 # build; they must not mask a bad CMake value).
+# 中文对照：三条独立 render axis 在编译期决定；没有 profile bundle，每条 axis 都是自己的
+# cache STRING，并映射到 tier 头期望的编号。一条 axis 不隐含另一条；全部通过编译期 `#if`
+# 解析，不存在运行时 tier 表。下列映射穷举所有合法值：无法识别的 cache 值以 FATAL_ERROR
+# 中止 configure，而不是静默回退默认 tier（头文件 `#ifndef` 默认值只覆盖在此构建之外编译
+# 的 TU，不能掩盖错误的 CMake 值）。
 set(ZCSR_INSTANCE_LAYOUT "full" CACHE STRING "Instance record layout: full | pos_uv | compact")
 set_property(CACHE ZCSR_INSTANCE_LAYOUT PROPERTY STRINGS full pos_uv compact)
 set(ZCSR_COLOR_TIER "linear" CACHE STRING "Color pipeline tier: linear | direct")
