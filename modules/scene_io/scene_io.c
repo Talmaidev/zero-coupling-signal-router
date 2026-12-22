@@ -420,7 +420,8 @@ static bool parse_quad(char *line, zcsr_scene *scene) {
     return zcsr_scene_set_quad(scene, (zcsr_entity_id)id, q);
 }
 
-/* Parse the whole text into a temporary scene; on success copy into out. */
+/* Parse the whole text into a temporary scene; on success copy into out.
+ * 将整段文本解析到临时场景；成功后复制到 out。 */
 static zcsr_scene_io_result parse_scene_text(const char *text, size_t size,
                                                     zcsr_scene *out) {
     zcsr_scene *tmp;

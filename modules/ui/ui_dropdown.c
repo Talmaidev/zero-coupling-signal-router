@@ -1,4 +1,5 @@
-/* modules/ui/ui_dropdown.c — Dropdown/Select component. */
+/* modules/ui/ui_dropdown.c — Dropdown/Select component.
+ * 下拉框/选择组件。 */
 #include "ui_internal.h"
 #include "zcsr/diagnostics.h"
 
@@ -24,7 +25,8 @@ ZCSR_Result zcsr_dropdown_add_item(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, u
                        ZCSR_DROPDOWN_MAX_ITEMS);
         return ZCSR_ERR_BUFFER_TOO_SMALL;
     }
-    /* No silent truncation: an over-long option is refused, like text_input. */
+    /* No silent truncation: an over-long option is refused, like text_input.
+     * 不静默截断：过长选项像 text_input 一样被拒绝。 */
     if (n >= ZCSR_DROPDOWN_MAX_TEXT) {
         ZCSR_LOG_ERROR("ui_dropdown", "add_item: text too long: %u >= %u",
                        n, ZCSR_DROPDOWN_MAX_TEXT);

@@ -65,7 +65,10 @@ static bool point_in_quad(const float px[4], const float py[4], float x, float y
 
 /* Path A depth: average eye distance of the canonical quad. A failed projection
  * sorts as farthest so it cannot cover a valid foreground entity; the renderer
- * will skip it later. */
+ * will skip it later.
+ *
+ * 路径 A 深度：规范 quad 的平均视线距离。投影失败时排序为最远，因此不会覆盖有效前景
+ * 实体；渲染器之后会跳过它。 */
 static float entity_camera_depth(const zcsr_scene* s, const zcsr_scene_entity* e) {
     zcsr_scene_point q[4];
     float sum = 0.0f;
@@ -89,7 +92,7 @@ static int entity_before_depth(const zcsr_scene* s, const float* depth,
     const zcsr_scene_entity* b = &s->entities[bi];
     if (a->layer != b->layer) return a->layer < b->layer;
     if (a->order != b->order) return a->order < b->order;
-    if (depth[ai] != depth[bi]) return depth[ai] > depth[bi]; /* farther first */
+    if (depth[ai] != depth[bi]) return depth[ai] > depth[bi]; /* farther first / 远者在前 */
     return ai < bi;
 }
 
