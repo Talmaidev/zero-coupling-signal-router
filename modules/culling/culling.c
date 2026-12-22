@@ -1,7 +1,9 @@
 #include "zcsr/culling.h"
 
 /* Bitmap size contract: 65,535 instances -> 1 bit each -> 8,192 bytes.
- * 65535 / 8 = 8191.875, rounded up to 8192; 8192 bytes cover 65,536 bits. */
+ * 65535 / 8 = 8191.875, rounded up to 8192; 8192 bytes cover 65,536 bits.
+ * 位图大小契约：65,535 实例 -> 每实例 1 bit -> 8,192 字节；65535 / 8 = 8191.875，
+ * 向上取整为 8192，8192 字节覆盖 65,536 bit。 */
 _Static_assert(ZCSR_CULL_BITMAP_CAPACITY == 65535u,
                "bitmap capacity must stay 65535");
 _Static_assert(ZCSR_CULL_BITMAP_BYTES == 8192u,
@@ -11,7 +13,11 @@ _Static_assert(ZCSR_CULL_BITMAP_BYTES == 8192u,
  * exceeds the fixed capacity. Every real bit count / written index count is
  * <= ZCSR_CULL_BITMAP_CAPACITY, so SIZE_MAX cannot collide with a valid
  * result. The public size_t return convention and signatures are unchanged;
- * this is an in-band failure signal, not a clamped silent truncation. */
+ * this is an in-band failure signal, not a clamped silent truncation.
+ *
+ * 位图读取器的越界判别值：`count` 超过固定容量时返回。每个真实 bit 计数/写入索引计数都
+ * <= ZCSR_CULL_BITMAP_CAPACITY，因此 SIZE_MAX 不会与有效结果冲突。公共 size_t 返回约定和
+ * 签名不变；这是带内失败信号，不是被钳制的静默截断。 */
 #define ZCSR_BITMAP_BAD_COUNT ((size_t)-1)
 
 int zcsr_aabb_in_view(const zcsr_aabb_t* b, const zcsr_view_t* v) {

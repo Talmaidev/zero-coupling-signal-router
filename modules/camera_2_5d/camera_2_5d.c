@@ -5,6 +5,11 @@
  * does not include the 2D camera header and does not reuse a shared formula;
  * the height-shear is its own type boundary. Zero heap, pure float math,
  * no GL / platform calls.
+ *
+ * CAM_2_5D 仿射高度剪切相机。
+ * 拥有完整计算过程：参数 -> 剪切 View -> forward -> 已知高度/地面逆变换 -> 定义域/失败条件。
+ * 此文件不包含 2D 相机头，也不复用共享公式；高度剪切是自身类型边界。零堆、纯浮点数学、
+ * 无 GL/平台调用。
  */
 #include "zcsr/camera_2_5d.h"
 #include "zcsr/generated/camera_2_5d_forward.h"
