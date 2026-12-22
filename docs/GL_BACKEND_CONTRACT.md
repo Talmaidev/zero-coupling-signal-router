@@ -1898,13 +1898,15 @@ The env×backend wiring status is owned solely by the Coordinator
 `zcsr_linear_space_env_backend_status` / `_status_name`. Per-cell state:
 
 - `GL` × {`2D`, `2.5D`, `3D_ORTHO`, `3D_PERSPECTIVE`} = `IMPLEMENTED`;
-- `Vulkan` / `D3D12` / `Metal` × every closed environment =
-  `TARGET_UNIMPLEMENTED` (reserved architecture slots only; never faked as
-  wired).
+- `Vulkan` / `D3D12` / `Metal` × every closed environment are `DEFERRED`
+  contract slots (no adapter code in this tree; never faked as wired). The
+  coordinator status enum retains `ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED`
+  as a code symbol; the API-level state words are defined in
+  `docs/API_REFERENCE.md`.
 
 A GL platform leaf absent from this section's deployment baseline does not mean
-its env×backend GL cell is unimplemented; conversely, a `TARGET_UNIMPLEMENTED`
-reserved backend has no platform leaf here. `zcsr_linear_space_select` writes
+its env×backend GL cell is unimplemented; conversely, a `DEFERRED` backend has
+no platform leaf here. `zcsr_linear_space_select` writes
 its selection only when that cell is `IMPLEMENTED`; otherwise it returns false
 and leaves `*out` untouched.
 

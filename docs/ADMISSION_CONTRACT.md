@@ -254,7 +254,7 @@
 | 准入 runner / harness | **UNIMPLEMENTED** | 不在本仓库，也不在 zcsr_tools 当前树；归属见 §6.2。 |
 | 准入语料 corpus | **UNIMPLEMENTED** | 同上；引擎 shipping 产物不得携带语料。 |
 | `zcsr_space_bundle` C 类型 | **IMPLEMENTED（类型 + 谓词）** | `include/zcsr/space.h` 是唯一声明；表与拒绝谓词在 `modules/space/space.c`，`tests/test_space_attach.c` 钉住拒绝顺序与 cpu_map 未接线。渲染路径未调用该谓词；`cpu_map` 三槽位为 NULL。 |
-| 旧相机模块 / 旧兼容路径 / 旧 `.proj` 公式工程与旧 codegen | **OUT_OF_CURRENT_CONTRACT** | 通用 `zcsr_camera`、`zcsr_scene_camera`、`zcsr_camera3d`，旧 `projection/height_shear.proj` 受限语法工程与旧 codegen 不属于当前契约；当前相机契约为四个强类型相机（`zcsr_camera_2d` / `zcsr_camera_2_5d` / `zcsr_camera_3d_ortho` / `zcsr_camera_3d_persp`）。按相机独立的生成源机制（`projection/*.proj.json` + `tools/gen_camera_projection.py` + 入树 `include/zcsr/generated/*`）见 `docs/PROJECTION_SOURCE_CONTRACT.md`。 |
+| 旧相机模块 / 旧兼容路径 / 旧 `.proj` 公式工程与旧 codegen | **OUT_OF_CONTRACT** | 通用 `zcsr_camera`、`zcsr_scene_camera`、`zcsr_camera3d`，旧 `projection/height_shear.proj` 受限语法工程与旧 codegen 不属于当前契约；当前相机契约为四个强类型相机（`zcsr_camera_2d` / `zcsr_camera_2_5d` / `zcsr_camera_3d_ortho` / `zcsr_camera_3d_persp`）。状态口径以 `docs/API_REFERENCE.md` 的 `OUT_OF_CONTRACT` 定义为准。按相机独立的生成源机制（`projection/*.proj.json` + `tools/gen_camera_projection.py` + 入树 `include/zcsr/generated/*`）见 `docs/PROJECTION_SOURCE_CONTRACT.md`。 |
 | 旧 `.proj` 工程文件 | **范围外 / UNIMPLEMENTED** | 旧 `.proj` 受限语法工程不属于本契约范围；本文不声明任何旧 `.proj` 文件已存在或已实现。现行 `.proj.json` 生成源归属见 `docs/PROJECTION_SOURCE_CONTRACT.md`。 |
 
 ---
