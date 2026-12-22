@@ -100,7 +100,9 @@ void zcsr_scene_init(zcsr_scene* s) {
     s->next_id = 1;
 }
 
-/* add 路径有限性校验：位置/尺寸/旋转/枢轴/ tint 任一非有限即拒绝。 */
+/* Add-path finite validation: reject if any position, size, rotation, pivot, or
+ * tint value is non-finite.
+ * add 路径有限性校验：位置/尺寸/旋转/枢轴/ tint 任一非有限即拒绝。 */
 static bool entity_finite(const zcsr_scene_entity* e) {
     return isfinite(e->x) && isfinite(e->y) && isfinite(e->z) &&
            isfinite(e->w) && isfinite(e->h) && isfinite(e->rotation_deg) &&
@@ -112,13 +114,17 @@ static bool entity_finite(const zcsr_scene_entity* e) {
 zcsr_entity_id zcsr_scene_add(zcsr_scene* s, const zcsr_scene_entity* entity) {
     zcsr_scene_entity copy;
     if (!s || !entity || s->count >= ZCSR_SCENE_MAX_ENTITIES) return 0;
-    /* 非有限字段与越界 layer 拒绝（fail-closed），不静默钳制。 */
+    /* Reject non-finite fields and out-of-range layers (fail closed); do not
+     * silently clamp.
+     * 非有限字段与越界 layer 拒绝（fail-closed），不静默钳制。 */
     if (!entity_finite(entity)) return 0;
     if (entity->layer < 0 || entity->layer >= (int)ZCSR_SCENE_MAX_LAYERS) return 0;
     copy = *entity;
     if (copy.id == 0) copy.id = s->next_id++;
     else if (copy.id >= s->next_id) s->next_id = copy.id + 1;
-    /* 归一化（显式契约，见 scene.h）：负尺寸归 0；零透明度补默认 1。 */
+    /* Normalization (explicit contract, see scene.h): negative sizes become 0;
+     * zero alpha defaults to 1.
+     * 归一化（显式契约，见 scene.h）：负尺寸归 0；零透明度补默认 1。 */
     if (copy.w < 0.0f) copy.w = 0.0f;
     if (copy.h < 0.0f) copy.h = 0.0f;
     if (copy.tint_a == 0.0f) copy.tint_a = 1.0f;

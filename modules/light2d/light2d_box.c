@@ -1,4 +1,10 @@
-/* light2d_box.c — Light2D 长方体模块
+/* light2d_box.c — zcsr_light2d box module.
+ *
+ * Reusable minimal box unit. Between an l2d_geo_begin/end block, it submits five
+ * faces (front/left/right/back/top) to the G-buffer in painter order. The
+ * caller owns begin/end.
+ *
+ * light2d_box.c — zcsr_light2d 长方体模块
  *
  * 可复用的长方体最小单位。在 l2d_geo_begin/end 块内向 G-buffer 提交五面
  * （前/左/右/后/顶），按 painter order 排列。调用者负责 begin/end。
@@ -98,7 +104,13 @@ int zcsr_light2d_box_get_geometry(const zcsr_light2d_box* box,
     return 0;
 }
 
-/* 提交 box 五面到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。
+/* Submit the five box faces to the G-buffer. Must be called between geo begin
+ * (2D/2.5D) and geo_end.
+ * The five faces follow painter order: front → left → right → back → top.
+ * Each face multiplies tint by a brightness coefficient to preserve visual
+ * layering (front dark, sides medium, back lighter, top brightest).
+ *
+ * 提交 box 五面到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。
  * 五面按 painter order：前面→左面→右面→后面→顶面。每面用 tint 乘以亮度系数
  * 保持视觉层次（前暗、侧中、后亮、顶最亮）。 */
 void zcsr_light2d_box_render(zcsr_light2d_box* box, zcsr_gl_renderer* r) {
@@ -108,35 +120,35 @@ void zcsr_light2d_box_render(zcsr_light2d_box* box, zcsr_gl_renderer* r) {
     const float my = box->min_y, My = box->max_y;
     const float h = box->h;
 
-    /* 前面 (y=min_y, normal -y) — 最暗 */
+    /* Front face (y=min_y, normal -y) — darkest / 前面 (y=min_y, normal -y) — 最暗 */
     {
         const float corners[12] = { mx,my,0,  Mx,my,0,  Mx,my,h,  mx,my,h };
         const float normal[3] = { 0,-1,0 };
         float albedo[4] = { box->tint[0]*0.6f, box->tint[1]*0.6f, box->tint[2]*0.6f, box->tint[3] };
         (void)zcsr_gl_l2d_geo_face(r, corners, albedo, normal, emissive);
     }
-    /* 左面 (x=min_x, normal -x) */
+    /* Left face (x=min_x, normal -x) / 左面 (x=min_x, normal -x) */
     {
         const float corners[12] = { mx,my,0,  mx,My,0,  mx,My,h,  mx,my,h };
         const float normal[3] = { -1,0,0 };
         float albedo[4] = { box->tint[0]*0.76f, box->tint[1]*0.76f, box->tint[2]*0.76f, box->tint[3] };
         (void)zcsr_gl_l2d_geo_face(r, corners, albedo, normal, emissive);
     }
-    /* 右面 (x=max_x, normal +x) */
+    /* Right face (x=max_x, normal +x) / 右面 (x=max_x, normal +x) */
     {
         const float corners[12] = { Mx,my,0,  Mx,My,0,  Mx,My,h,  Mx,my,h };
         const float normal[3] = { 1,0,0 };
         float albedo[4] = { box->tint[0]*0.76f, box->tint[1]*0.76f, box->tint[2]*0.76f, box->tint[3] };
         (void)zcsr_gl_l2d_geo_face(r, corners, albedo, normal, emissive);
     }
-    /* 后面 (y=max_y, normal +y) */
+    /* Back face (y=max_y, normal +y) / 后面 (y=max_y, normal +y) */
     {
         const float corners[12] = { mx,My,0,  Mx,My,0,  Mx,My,h,  mx,My,h };
         const float normal[3] = { 0,1,0 };
         float albedo[4] = { box->tint[0]*1.04f, box->tint[1]*1.04f, box->tint[2]*1.04f, box->tint[3] };
         (void)zcsr_gl_l2d_geo_face(r, corners, albedo, normal, emissive);
     }
-    /* 顶面 (z=h, normal +z) — 最亮 */
+    /* Top face (z=h, normal +z) — brightest / 顶面 (z=h, normal +z) — 最亮 */
     {
         const float corners[12] = { mx,my,h,  Mx,my,h,  Mx,My,h,  mx,My,h };
         const float normal[3] = { 0,0,1 };

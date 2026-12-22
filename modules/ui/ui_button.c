@@ -37,7 +37,14 @@ ZCSR_Result zcsr_button_set_text(ZCSR_UI* ui, ZCSR_NodeId id, const char* t, uin
     return ui_node_write_text(ui, id, t, n);
 }
 
-/* 注：原 zcsr_button_set_colors(normal/hover/pressed/disabled) 已废弃并删除。
+/* Note: the former zcsr_button_set_colors(normal/hover/pressed/disabled) has
+ * been deprecated and removed. Four-state coloring is component semantics
+ * (state machine + visual theme) and belongs to the UIM component property
+ * domain; an engine node has only one bg/text/border group plus override flags
+ * and no carrying model. Keeping an empty setter that ignores arguments and
+ * returns ZCSR_OK would be a fake API, so it was removed directly.
+ *
+ * 注：原 zcsr_button_set_colors(normal/hover/pressed/disabled) 已废弃并删除。
  * 四态配色是组件语义（状态机 + 视觉主题），属于 UIM 的组件属性域；
  * 引擎 node 只有单组 bg/text/border + override 标志，无实现载体。
  * 留一个 (void)arg; return ZCSR_OK 的空 setter 就是假 API，所以直接删。 */

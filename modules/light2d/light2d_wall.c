@@ -1,4 +1,9 @@
-/* light2d_wall.c — Light2D 墙模块
+/* light2d_wall.c — zcsr_light2d wall module.
+ *
+ * Reusable minimal vertical wall unit. Between an l2d_geo_begin/end block, it
+ * submits a vertical quad (normal toward +y, z from 0 to h) to the G-buffer.
+ *
+ * light2d_wall.c — zcsr_light2d 墙模块
  *
  * 可复用的垂直墙最小单位。在 l2d_geo_begin/end 块内向 G-buffer 提交一个
  * vertical quad（normal 朝 +y，z 从 0 到 h）。
@@ -12,8 +17,8 @@
 #include <string.h>
 
 struct zcsr_light2d_wall {
-    float y;       /* 墙的 y 坐标 */
-    float h;       /* 墙高 */
+    float y;       /* wall y coordinate / 墙的 y 坐标 */
+    float h;       /* wall height / 墙高 */
     float min_x, max_x;
     float tint[4];
 };
@@ -93,7 +98,9 @@ int zcsr_light2d_wall_get_geometry(const zcsr_light2d_wall* wall,
     return 0;
 }
 
-/* 提交墙 quad 到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。 */
+/* Submit the wall quad to the G-buffer. Must be called between geo begin
+ * (2D/2.5D) and geo_end.
+ * 提交墙 quad 到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。 */
 void zcsr_light2d_wall_render(zcsr_light2d_wall* wall, zcsr_gl_renderer* r) {
     if (!wall || !r) return;
     const float corners[12] = {
