@@ -1,6 +1,6 @@
 # LIGHT2D_MATH_MODEL.md — mathematical and design basis
 
-本文规定 Light2D 这条 2.5D 路径的coordinate、projection、material、lighting、shadow统一数学约定。
+本文规定 Light2D 这条 2.5D pipeline的coordinate、projection、material、lighting、shadow统一数学约定。
 这里的“统一”不覆盖 3D orthographic 或 perspective；各 projection space 的
 定义与实现状态见 `SPACE_CONTRACT.md`。接入文档=LIGHT2D_INTEGRATION.md，
 结构地图=LIGHT2D_PIPELINE_MAP.md。
@@ -39,7 +39,7 @@ s_y = H/2 + ((y − c_y) − k·z)·p
   调用时 GL_VIEWPORT；shader 内无剪切常量（公式中的 0.5 是视口居中，
   不是场景常量）。
 - 视口 W/H 取调用时 GL_VIEWPORT——render target为权威，camera view 字段仅咨询。
-- p（PPU）来自camera，任何module不硬编码。
+- p（PPU）来自camera，任何module不硬encode。
 
 ### 1.3 Inverse transform [CURRENT]
 
@@ -70,28 +70,28 @@ G-buffer 对 k 不变（世界数据不随projection改写）：Position/Normal 
 
 | 附件 | 格式 | 数学职责 | 写入 | 读取 |
 |---|---|---|---|---|
-| G0 Albedo | RGBA16F | 线性material色（提交boundary解码一次，见 §3.2） | geo FS | 合成 FS |
+| G0 Albedo | RGBA16F | 线性material色（提交boundarydecode一次，见 §3.2） | geo FS | composite FS |
 | G1 Position | RGBA16F | 世界 XYZ（清屏远哨兵=空气） | geo FS（varying 直传） | light FS |
-| G2 Normal | RGBA8 | 表面朝向（编码见 §2.3） | geo FS | light FS（仅 xy） |
-| G3 Emissive | RGBA16F | 线性自发光 | geo FS（uniform） | 合成 FS |
+| G2 Normal | RGBA8 | 表面朝向（encode见 §2.3） | geo FS | light FS（仅 xy） |
+| G3 Emissive | RGBA16F | 线性自发光 | geo FS（uniform） | composite FS |
 
 禁止 `gl_FragCoord` 反推 Position（会丢 z）。
 
 ### 2.3 Normal [CURRENT + UNSUPPORTED boundary]
 
-写入：`enc = n*0.5+0.5`（z 分量有值）。lighting解码（light FS）：
+写入：`enc = n*0.5+0.5`（z 分量有值）。lightingdecode（light FS）：
 `xy = enc.xy*2−1`；xy=(0,0)→**朝上 (0,0,1)**；否则 `normalize(nx,ny,0)`。
 **z 在lighting时被忽略**（D2）→ 支持：朝上面、平面内轴对齐立面；
-不支持：斜面/曲面（其 z 贡献丢失，diffuse按in-plane projection错误计算）。
-完整 3D 编码解码（`n = normalize(2·enc−1)` 全 RGB）= PROPOSED，
-触发条件=真实斜面需求；届时改 light FS 解码+geo contract，G2 格式不变
+不支持：slope/曲面（其 z 贡献丢失，diffuse按in-plane projection错误计算）。
+完整 3D encodedecode（`n = normalize(2·enc−1)` 全 RGB）= PROPOSED，
+触发条件=真实slope需求；届时改 light FS decode+geo contract，G2 格式不变
 （z 通道已在写）。
 
 ## 3. Texture, alpha, and color space
 
 ### 3.1 Sampling and cutout [CURRENT]
 
-`C = decode(texture(UV)) ⊙ decode(tint)`（按各自色彩空间，逐通道，解码一次）；
+`C = decode(texture(UV)) ⊙ decode(tint)`（按各自色彩空间，逐通道，decode一次）；
 **`C.a < 0.5 → discard`**（严格小于；geo FS 的 cutout 分支）。丢弃fragment不写任何
 attachment；通过者按表面写入。
 UV：(u0,v0)=子矩形图像左上，v 向图像底（与 sprite pipeline一致）。
@@ -100,14 +100,14 @@ UNSUPPORTED：任意半transparent blending/sorting；alpha→occluder。
 ### 3.2 Color space [CONTRACT: unified linear frame]
 
 默认源texture以 `GL_SRGB8_ALPHA8`（`ZCSR_COLOR_SPACE_DISPLAY`）上传，采样器
-自动解码到线性。需要线性数据时，调用方必须用
+自动decode到线性。需要线性数据时，调用方必须用
 `zcsr_gl_texture_create_ex(..., ZCSR_COLOR_SPACE_LINEAR, ...)` 上传为 `GL_RGBA8`；
 颜色图与数据图不能靠同一个默认入口猜。
 
 G0 固定为 `GL_RGBA16F` **线性 albedo**：DISPLAY 常量/tint 在 CPU 提交boundary
-通过 renderer 的 `color_pipeline` 解码，DISPLAY/SRGB texture由采样器解码，
-LINEAR 数据直通。`GL_FRAMEBUFFER_SRGB` 在 G-buffer/线性帧上关闭；合成 FS
-采样 G0 时没有隐式解码。输出：
+通过 renderer 的 `zcsr_color_pipeline` decode，DISPLAY/SRGB texture由采样器decode，
+LINEAR 数据passthrough。`GL_FRAMEBUFFER_SRGB` 在 G-buffer/线性帧上关闭；composite FS
+采样 G0 时没有隐式decode。输出：
 
 ```
 C_lin = albedo_lin ⊙ (E_lin + Σ light_lin + ambient_lin * ambient_scale)
@@ -116,16 +116,16 @@ C_mapped = C_exp/(C_exp+1)
 ```
 
 `C_mapped` 作为线性值写入统一 `frame_tex`（RGBA16F），最后由
-`zcsr_gl_present/read_rgba` 通过 `zcsr_color_pipeline` 的 LUT 编码一次。
-tonemap 在合成 FS，显示编码不在 shader 内写死公式。该 LUT **作用于整个
-线性帧（Path A + Path B）**，不是只作用于路径 B。
+`zcsr_gl_present/read_rgba` 通过 `zcsr_color_pipeline` 的 LUT encode一次。
+tonemap 在composite FS，显示encode不在 shader 内写死公式。该 LUT **作用于整个
+线性帧（Path A + Path B）**，不是只作用于Path B。
 
-**tint / albedo 的实际乘法空间**：tint 域由入口选择。DISPLAY tint 先解码到
-线性，LINEAR tint 直通；texture按其自身 `color_space` 解码；二者在线性域逐通道
-相乘，再应用可选 3x3 矩阵。每个颜色通道只允许一次解码。
+**tint / albedo 的实际乘法空间**：tint 域由入口选择。DISPLAY tint 先decode到
+线性，LINEAR tint passthrough；texture按其自身 `color_space` decode；二者在线性域逐通道
+相乘，再应用可选 3x3 矩阵。每个颜色通道只允许一次decode。
 
 **HDR >1 的适用范围**：G0 是 16F，能保存 >1 的线性 albedo；但 DISPLAY 输入
-解码后 clamp 到 [0,1]。3x3 矩阵输出可超过 1。G3/光缓冲同为 RGBA16F。
+decode后 clamp 到 [0,1]。3x3 矩阵输出可超过 1。G3/光缓冲同为 RGBA16F。
 
 
 ## 4. Lighting model
@@ -138,7 +138,7 @@ tonemap 在合成 FS，显示编码不在 shader 内写死公式。该 LUT **作
 
 ### 4.2 Diffuse [CURRENT]
 
-`d = max(0, N·L̂)`，N 按本文 §2.3 解码（纯项，无底薪）。朝上面受光完全来自光高的仰角贡献：
+`d = max(0, N·L̂)`，N 按本文 §2.3 decode（纯项，无底薪）。朝上面受光完全来自光高的仰角贡献：
 `N=(0,0,1)` 时 `d = lz/dist`。
 
 ### 4.3 Decay [CURRENT]
@@ -159,16 +159,16 @@ PROPOSED 候选（未来统一用，当前不用）：`a = max(0,1−r²)²`—�
 
 每光一次 ADD quad（parallel light=全屏）：贡献 = `color.rgb × a × d × V × gain`
 （gain=全局 options.gain；逐光强度=a 已乘进 color——`light2d.c` draw_high）。
-合成（deferred/bloom FS 直查）：
+composite（deferred/bloom FS 直查）：
 ```
 C_lin = decode_srgb(G0) ⊙ (E_lin + Σ light_lin + ambient_lin · ambient_scale)  （ambient 来自 zcsr_light2d_scene_lighting）
-C_out = DisplayEncode(C_lin/(C_lin+1))                         （color_pipeline LUT）
+C_out = DisplayEncode(C_lin/(C_lin+1))                         （zcsr_color_pipeline LUT）
 ```
-**Emissive 语义**：E_lin 在合成中**先与lighting/
+**Emissive 语义**：E_lin 在composite中**先与lighting/
 ambient相加，再被 albedo_lin 逐通道调制**——即发光面的颜色也受其
 albedo 染色。这**不是**教科书式的独立加性自发光
 `C_lin = albedo_lin ⊙ (Σ light_lin + amb) + E_lin`；后者在当前
-pipeline中不成立（Bloom 路径同样把 bloom9(E) 放入 albedo_lin 的括号内）。
+pipeline中不成立（Bloom pass同样把 bloom9(E) 放入 albedo_lin 的括号内）。
 该行为为 v1 现行实现；独立加性自发光属 PROPOSED 候选，触发条件为真实需求。
 半transparent blending = UNSUPPORTED（无逐层混合项）。
 
@@ -176,7 +176,7 @@ pipeline中不成立（Bloom 路径同样把 bloom9(E) 放入 albedo_lin 的括�
 
 方向 = 归一化 (dir_x,dir_y,dir_z)（默认语义对齐参考引擎 (0,−1,1).unit）；
 无距离decay（全屏）；`d = max(0,N·(−dir̂))`；shadow沿 dir 的平面projection挤出
-（2D 掩码，含全部occluder properties）。LOW 档跳过parallel light。
+（2D shadow mask，含全部occluder properties）。LOW 档跳过parallel light。
 
 ## 5. Ray shadow
 
@@ -191,7 +191,7 @@ CPU 镜像入口 `seg_blocked` 的criterionboundary：密封多边形、平行ra
 
 ### 5.2 Occluder parameter semantics
 
-- ray 路径消费：footprint AABB + height（棱柱高度真实参与：光越低影越长。
+- ray traversal pipeline消费：footprint AABB + height（棱柱高度真实参与：光越低影越长。
   地面接收点（z=0）的shadow尖端由similar triangles给出。
   **coordinate假设**：特例场景light source水平位置在 x_L=0，occluder远边在 x_max、
   高度 H。此特例下：
@@ -201,15 +201,15 @@ CPU 镜像入口 `seg_blocked` 的criterionboundary：密封多边形、平行ra
   数值：H=2、x_max=3、x_L=0 时，L_z=3 → x_tip=9、L_z=5 → x_tip=5、
   L_z=2.1 → x_tip=63。boundary：x=62.9 在内、x=63.1 在外。
   **勿把 x_L=0 特例误当通用式使用。**
-- `factor/distance/reverse/self_shadow`：2D 挤出掩码路径消费
-  （浓度/有限带/反向/自shadow填充）；ray 路径不消费（硬 1.0/无限楔）。
-  parallel light无论 ray 开关都走掩码路径。
+- `factor/distance/reverse/self_shadow`：2D extruded shadow-mask pipeline消费
+  （浓度/有限带/反向/自shadow填充）；ray traversal pipeline不消费（硬 1.0/无限楔）。
+  parallel light无论 ray 开关都走mask pipeline。
 - alpha 与occlusion分离：cutout 只决定 G-buffer fragment生死（§3.1），
   永不生成/裁剪occluder geometry。UNSUPPORTED：texture alpha 自动occlusion。
 
 ### 5.3 Sorting [CURRENT limit]
 
-无depth attachment → painter's order（宿主远到近）。参考键
+无depth attachment → painter's order（host远到近）。参考键
 `q = k·(y−c_y) + z`（升序）仅适用于当前支持的简单非穿插几何；
 `world_z` 单独不是通用depth；任意 2.5D sorting = UNSUPPORTED。
 （projection formula定屏幕位置，不定occlusion次序——两者不可混用。）
@@ -220,11 +220,11 @@ CPU 镜像入口 `seg_blocked` 的criterionboundary：密封多边形、平行ra
 |---|---|---|---|---|
 | projection | 世界点+typed camera | gl_Position / 屏幕像素 | `camera_2d` / `camera_2_5d`、geo VS | 参数非法=false |
 | G-buffer 写入 | 面+material | 四附件 | `glrender_l2d_geo` | 校验失败=false，无写入 |
-| shadow | G1+光+occluder | V 因子 | light FS `zcsr_ray_blocked` / `light2d` | 盒数由 max_occluders 与 GL texture上限约束，无固定截断 |
+| shadow | G1+光+occluder | V 因子 | light FS `zcsr_ray_blocked` / `zcsr_light2d` | 盒数由 max_occluders 与 GL texture上限约束，无固定截断 |
 | 光累积 | G-buffer+光 | 光缓冲 RGBA16F | light program | emit 失败=false |
-| 合成 | 光缓冲+G0+G3 | RGBA16F 线性 frame（present 再 LUT encode） | deferred/bloom FS | 目标绑定失败=false |
+| composite | 光缓冲+G0+G3 | RGBA16F 线性 frame（present 再 LUT encode） | deferred/bloom FS | 目标bind失败=false |
 
-Light2D 路径的参数权威：camera parameters（center/PPU，2.5D 另含 height_shear）→
+Light2D pipeline的参数权威：camera parameters（center/PPU，2.5D 另含 height_shear）→
 本文 §1 + 对应camera头；alpha→§3.1 + geo 头注释；occlusion语义→§5.2 + `light2d.h`。
 projection/inverse transform公式实现归camera module，geo VS 只消费camera View；CPU forward 与 GLSL 片段
 取入树generated artifact、不另写第二份；CPU/GL projection consistency与generated artifact同步属本contract约束
@@ -240,14 +240,14 @@ artifactownership见 `docs/PROJECTION_SOURCE_CONTRACT.md`）。
 | projection round-trip | 已知世界点恢复原coordinate | z=0 与已知 z 往返；校验入口 `light2d_math` | CURRENT |
 | k-shift | Δk 只动屏幕（ay−by=Δk·z·p），世界不动 | k 增大→屏幕上移；校验入口 `light2d_math` | CURRENT |
 | G1 Position | 世界 XYZ 非 gl_FragCoord | Position 由 geo FS 世界 varying 直传，禁止 `gl_FragCoord` 反推（§2.2） | CURRENT |
-| Normal | 编码解码一致；支持域=朝上+轴对齐 | 支持域boundary见 §2.3（D2：z 写而不读） | CURRENT |
+| Normal | encodedecode一致；支持域=朝上+轴对齐 | 支持域boundary见 §2.3（D2：z 写而不读） | CURRENT |
 | Alpha-cutout | <0.5 丢；=0.5 过（严格小于） | 阈值 0.5，严格小于；分支见 §3.1 | CURRENT |
 | UV | 全区域/子矩形采样正确 | UV 约定见 §3.1 | CONTRACT |
 | lighting direction | max(0,N·L̂) 逐样例 | 公式见 §4.2，纯项无底薪 | CURRENT |
 | decay | r≥1 无第一项 | boundary见 §4.3；未知 env kind atten=0 fail-closed | CURRENT |
 | ray intersection | 密封多边形 + boundary + 尖端双光高 + near-H 两侧 | boundary见 §5.1–§5.2（Lz=3/5、near-H 长影）；校验入口 `light2d_math` | CURRENT |
-| color space | Path A/B 都写 RGBA16F 线性帧；texture sampling器解码；tint 在 CPU 提交boundary按域解码（线性入口直通）；present 仅一次 LUT encode | 约束见 §3.2；contract入口 `light2d_scene_lighting` / `scene_submit` | CURRENT |
-| 合成目标 | 结果落统一线性 frame，不直写默认目标 | 约束见 §6 合成阶段 | CURRENT |
+| color space | Path A/B 都写 RGBA16F 线性帧；texture sampling器decode；tint 在 CPU 提交boundary按域decode（线性入口passthrough）；present 仅一次 LUT encode | 约束见 §3.2；contract入口 `light2d_scene_lighting` / `scene_submit` | CURRENT |
+| composite target | 结果落统一线性 frame，不直写默认目标 | 约束见 §6 compositing phase | CURRENT |
 | parallel light | sun 一等scene lighting parameters，`dir_z` 推影长 | 约束见 §4.5 | CONTRACT |
 
 ### 7.1 Acceptance boundary
@@ -263,11 +263,11 @@ CPU 镜像 `seg_blocked` 与 GLSL `zcsr_ray_blocked` 是两份实现，适用bou
 1. 世界→屏幕：§1.2（typed camera module持有实现，CPU forward / GLSL 片段取入树
    generated artifact；见 `docs/PROJECTION_SOURCE_CONTRACT.md`）。
 2. 几何→四附件：§2.2 producer/consumer表。
-3. Normal 支持域：§2.3（朝上+轴对齐；斜面=PROPOSED 触发条件）。
-4. 线性化点：§3.2（几何提交boundary唯一解码，G0 RGBA16F 线性）；输出编码：合成 FS 的
+3. Normal 支持域：§2.3（朝上+轴对齐；slope=PROPOSED 触发条件）。
+4. 线性化点：§3.2（几何提交boundary唯一decode，G0 RGBA16F 线性）；输出encode：composite FS 的
    `zcsr_color_pipeline` LUT，不是写死 `^(1/2.2)`。
-5. 光方向/decay/可见性/emissive：§4.2-4.4（合成表达式逐因子）。
+5. 光方向/decay/可见性/emissive：§4.2-4.4（compositing expression逐因子）。
 6. ray=线段（非无限ray）；occluder=footprint×[0,H] 棱柱（§5.1-5.2）。
 7. sorting=painter's order（无depth测试），q 仅参考键（§5.3）。
-8. 宿主接入约定：世界系、2.5D height_shear 参数归 `zcsr_camera_2_5d`、
+8. host接入约定：世界系、2.5D height_shear 参数归 `zcsr_camera_2_5d`、
    G-buffer 四通道、alpha-cutout 阈值、painter sorting责任、地面鼠标unprojection。

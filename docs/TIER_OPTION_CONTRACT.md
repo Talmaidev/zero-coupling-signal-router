@@ -56,7 +56,7 @@ enumeration-declaration drift.
 
 ## Test fixture tier isolation
 
-- `glrender` (`test_glrender.c`): the NULL-safety, CPU sort, L2D target,
+- `zcsr_glrender` (`test_glrender.c`): the NULL-safety, CPU sort, L2D target,
   scene-submit, color-pipeline, and texture-meta contracts run on every layout.
   The hue-remap / ramp / glow / chroma / emissive stages operate on instances
   that carry recolor, mode, and rotation fields the `pos_uv` and `compact`

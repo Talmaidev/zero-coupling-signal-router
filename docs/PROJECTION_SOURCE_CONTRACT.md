@@ -1,9 +1,9 @@
 # PROJECTION_SOURCE_CONTRACT.md — 2D/2.5D projection formula ownership and projection source
 
 本文定义 2D 与 2.5D projection formula在当前树中的ownership、projection source、CPU/GL carrier consumption方式
-与一致性规则。2D 与 2.5D 是两个独立strongly typedcamera：`zcsr_camera_2d`
+与一致性规则。2D 与 2.5D 是两个独立strongly typed camera：`zcsr_camera_2d`
 （`include/zcsr/camera_2d.h`）与 `zcsr_camera_2_5d`（`include/zcsr/camera_2_5d.h`）。
-3D 正交、3D 透视公式归各自camera module，不在本文范围内。
+3D ortho、3D perspective公式归各自camera module，不在本文范围内。
 
 camera parameters所有权、projection space分类和像素策略在 `CAMERA_ARCHITECTURE.md`、
 `SPACE_CONTRACT.md` 与 `RENDER2D_CONTRACT.md`。
@@ -54,7 +54,7 @@ pixel coordinates本身不能同时恢复 `x/y/z`；逆映射必须先固定高�
 
 2D 与 2.5D 各自是独立camera identity：独立类型、独立projection source、独立artifact。每个身份独立持有
 完整参数块、自己的 View、forward 与 inverse；生成器只渲染各源中声明的代数行，
-不合成第二份公式，也不把两个身份合并进一个共享参数块或一个 `u_k` 分支。这种独立
+不composite第二份公式，也不把两个身份合并进一个共享参数块或一个 `u_k` 分支。这种独立
 拆分是架构要求，不是重复实现。
 
 - 生成器：`tools/gen_camera_projection.py`（仅依赖 Python 标准库），由根
@@ -73,18 +73,18 @@ pixel coordinates本身不能同时恢复 `x/y/z`；逆映射必须先固定高�
 | 2.5D | `camera_2_5d_forward.h`（内联 `zcsr_generated_camera_2_5d_forward`） | `camera_2_5d_projection.h`（宏 `ZCSR_GLSL_CAMERA_2_5D_PROJECTION`；仅 `z` 项携带 `u_k`） |
 
 - CPU artifact只包含该身份的 forward projection；逆映射保持手写在camera module，不由生成器产出。
-- GLSL artifact是该身份各套 geo VS 变体（平色 / texture / normal map）复用的 Vertex projection block；
+- GLSL artifact是该身份各套 geo VS 变体（flat color / texture / normal map）复用的 Vertex projection block；
   每个camera identity拥有自己独立的片段，不得把两个camera identity合并进一个 shader。
 - artifact由 CTest `generated_projection_sync` 重生成并与in-tree artifact逐字节比较（见 §5）。
 
 ### 2.3 Build and packaging
 
 - 根 `CMakeLists.txt`：Python 解释器查找 + `add_custom_command` 生成步骤，依赖两个 `.proj.json` 源与生成器脚本；in-tree artifact由 CTest 做字节比较。
-- `android/CMakeLists.txt` 直接使用入树的 `include/zcsr/generated/*`，packing路径不跑 codegen。
+- `android/CMakeLists.txt` 直接使用入树的 `include/zcsr/generated/*`，packaging path不跑 codegen。
 
 ## 3. CPU ownership and consumers
 
-公式的 CPU 实现位于strongly typedcamera module；forward 算术来自上述generated artifact，逆映射手写在
+公式的 CPU 实现位于strongly typed camera module；forward 算术来自上述generated artifact，逆映射手写在
 camera module：
 
 | camera | 头文件 | CPU 入口 | 自有 View |
@@ -98,11 +98,11 @@ consumer：
   `zcsr_generated_camera_2d_forward`，无手写第二份 forward 算术。
 - `modules/camera_2_5d/camera_2_5d.c`：正演调用
   `zcsr_generated_camera_2_5d_forward`，无手写第二份 forward 算术。
-- `modules/glrender/glrender_l2d_geo.c`：6 套 program（2D / 2.5D × 平色 / texture /
+- `modules/glrender/glrender_l2d_geo.c`：6 套 program（2D / 2.5D × flat color / texture /
   normal map），静态注册表 `g_geo[GEO_CAM_COUNT][GEO_VAR_COUNT]`；各套 VS 嵌入
   对应camera的生成 GLSL 宏。2D 3 套不声明 `u_k`，2.5D 3 套声明 `u_k`；
-  `zcsr_gl_l2d_geo_begin_2d` 只绑 2D 程序，`zcsr_gl_l2d_geo_begin_2_5d` 只绑
-  2.5D 程序。
+  `zcsr_gl_l2d_geo_begin_2d` binds only the 2D program, and
+  `zcsr_gl_l2d_geo_begin_2_5d` binds only the 2.5D program.
 - `modules/linear_env_2d/linear_env_2d.c`：oracle 正演调用
   `zcsr_generated_camera_2d_forward`。
 - `modules/linear_env_2_5d/linear_env_2_5d.c`：oracle 正演调用
@@ -132,11 +132,11 @@ carrier boundary：
 - `ppu / k` 取自camera实参，viewport 尺寸取自当前 GL viewport；不从旧参数块重建公式。
 - 除generated artifact外，其他 C 文件或 shader 不得再手写 `W/2 + (x−cx)·p`、`k·z` 或逆映射
   同类算术；逆映射只在 CPU camera module实现，GPU 侧没有第二份。
-- Light2D CPU shadow / 遮罩路径（`modules/light2d/light2d.c`）：地面 footprint、occluder edge与light source位置的屏幕落位统一走内部 `zcsr_l2d_ground_project`——2D 调 `zcsr_camera_2d_world_to_px`，2.5D 调 `zcsr_camera_2_5d_world_to_px(..., wz=0)`；无匹配camera或点 / 结果非有限时 fail-closed、不写 out。projection arithmetic只由对应camera正演持有，不允许并列第二份。`zcsr_l2d_camera_ppu` 仅用于世界单位 → px 的shadow长度换算，属屏幕空间 helper，不重建projection formula。2D/2.5D camera正演只由本contract的generated artifact持有；地面projection consistency容差 1e-4（2D/2.5D 与解析式）。视口始终取 Light2D ctx 自身的 `width/height`：helper 在调用camera正演前把绑定camera复制为局部并覆盖 `view_w/view_h`（2D/2.5D 同），符合 `include/zcsr/light2d.h` 视口contract，camera自身视口字段不会覆盖render target；ctx 尺寸无效时 fail-closed。camera viewport与 ctx 视口不一致时按 ctx 半宽半高居中；该情形下 GL 帧路径仍成功、无 latch。
+- Light2D CPU shadow / mask pipeline（`modules/light2d/light2d.c`）：地面 footprint、occluder edge与light source位置的屏幕落位统一走内部 `zcsr_l2d_ground_project`——2D 调 `zcsr_camera_2d_world_to_px`，2.5D 调 `zcsr_camera_2_5d_world_to_px(..., wz=0)`；无匹配camera或点 / 结果非有限时 fail-closed、不写 out。projection arithmetic只由对应camera正演持有，不允许并列第二份。`zcsr_l2d_camera_ppu` 仅用于世界单位 → px 的shadow长度换算，属屏幕空间 helper，不重建projection formula。2D/2.5D camera正演只由本contract的generated artifact持有；地面projection consistency容差 1e-4（2D/2.5D 与解析式）。视口始终取 Light2D ctx 自身的 `width/height`：helper 在调用camera正演前把bound camera copy为局部并覆盖 `view_w/view_h`（2D/2.5D 同），符合 `include/zcsr/light2d.h` 视口contract，camera自身视口字段不会覆盖render target；ctx 尺寸无效时 fail-closed。camera viewport与 ctx 视口不一致时按 ctx 半宽半高居中；该情形下 GL frame pipeline仍成功、无 latch。
 
 ## 5. Tests and consistency
 
-- strongly typedcamera单元测试：CTest `zcsr_camera_2d_test`、`zcsr_camera_2_5d_test`、
+- strongly typed camera单元测试：CTest `zcsr_camera_2d_test`、`zcsr_camera_2_5d_test`、
   `zcsr_camera_3d_ortho_test`、`zcsr_camera_3d_persp_test`，校验 forward /
   inverse / `k`-shift 规律 / view-rect 与失败条件。`camera3d_test`（源 `tests/audit/test_camera3d.c`）对应 `zcsr_camera_3d_persp`。
 - generated artifact同步守卫：CTest `generated_projection_sync`（`tests/check_generated_projection.cmake`）
@@ -147,13 +147,13 @@ carrier boundary：
   `zcsr_gl_l2d_geo_begin_2d` / `begin_2_5d` 配合 `geo_face` / `tex_face` /
   `nmap_face` 渲染到 G-buffer，`glReadPixels` 读回 bbox，与 CPU
   `zcsr_camera_2d_world_to_px` / `zcsr_camera_2_5d_world_to_px` 期望值对比，容差
-  ±2px，空帧硬 FAIL；覆盖 2D 与 2.5D 路径及 `tex_face` / `nmap_face` 变体
-  （三套 VS × 两camera路径），含近 90° 俯仰boundary与 `k=0` 退化情形。无 GL 上下文时 `SKIP_RETURN_CODE 77`；有上下文时读回
+  ±2px，空帧硬 FAIL；覆盖 2D 与 2.5D pipeline及 `tex_face` / `nmap_face` 变体
+  （三套 VS × 两camera branch），含近 90° 俯仰boundary与 `k=0` 退化情形。无 GL 上下文时 `SKIP_RETURN_CODE 77`；有上下文时读回
   强制，空帧 FAIL。`RESOURCE_LOCK zcsr_gui_display`。
 - CPU 与 GL 的屏幕位置一致性由上述真实 GL 读回测试保证；像素级容差只覆盖projection position，
   不覆盖着色或帧哈希。
 - 生产链审计：CTest `zcsr_linear_space_production` 经 Coordinator → Light2D 几何/lighting，
-  以及 3D 绑定 → GL 3D `draw_scene` 端到端串接。
+  以及 3D binding → GL 3D `draw_scene` 端到端串接。
 - 断言范围以上述测试目标的源码为准。
 
 ## 6. Current projection source
@@ -162,12 +162,12 @@ carrier boundary：
 `tools/gen_camera_projection.py`、`projection/camera_2d.proj.json`、
 `projection/camera_2_5d.proj.json` 与 `include/zcsr/generated/*` 四个artifact；
 CPU forward 与 GLSL 片段不存在手写第二份projection arithmetic，也不存在共用基类、共用参数块
-或 `u_k` 合并分支；树内不保留兼容路径。
+或 `u_k` 合并分支；树内不保留compatibility branch。
 
 ## 7. References
 
 - 四个projection identity与camera type：2D 见 `include/zcsr/camera_2d.h`，2.5D 见
-  `include/zcsr/camera_2_5d.h`，3D 正交见 `include/zcsr/camera_3d_ortho.h`，3D 透视见
+  `include/zcsr/camera_2_5d.h`，3D ortho见 `include/zcsr/camera_3d_ortho.h`，3D perspective见
   `include/zcsr/camera_3d_persp.h`；总表见 `docs/CAMERA_ARCHITECTURE.md`
 - projection space分类：`docs/SPACE_CONTRACT.md`
 - 颜色与渲染域：`docs/RENDER2D_CONTRACT.md` §1.1
