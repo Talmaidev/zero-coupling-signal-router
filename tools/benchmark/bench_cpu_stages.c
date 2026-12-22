@@ -18,6 +18,14 @@
  * min, max, mean, sample standard deviation and coefficient of variation for
  * each stage. Inputs are generated from a fixed seed, so two runs with the
  * same instance count process the same records.
+ *
+ * 中文对照：提交前 instance pipeline 的可复现 CPU 阶段基准。该 target 刻意不依赖 GL，
+ * 只测量任何 draw call 之前的 CPU 阶段：stage 1 为稳定 32 位键 LSD 基数排序
+ * （zcsr_sort_key_order），stage 2 为基于 AABB 的线性视口剔除（zcsr_cull_linear）。
+ * GPU/draw 段由 bench_gpu_stages.c 中的独立 `zcsr_benchmark_gpu` target 处理；
+ * 分开后，无头机器仍能得到有效的 CPU 数值。报告记录提交、编译器、优化/构建类型、
+ * 主机系统、实例数量与重复次数，以及每轮毫秒数和各阶段的中位数、最小、最大、均值、
+ * 样本标准差与变异系数；输入来自固定种子，相同实例数量的两次运行处理相同记录。
  */
 
 #include <stdint.h>

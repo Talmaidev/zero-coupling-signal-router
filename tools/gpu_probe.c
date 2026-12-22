@@ -7,6 +7,11 @@
  *
  * Build (inside a configured build dir): link zcsr_glrender + zcsr_platform and
  * the normal platform libs. It is not part of the engine or test suite.
+ *
+ * 中文对照：运行时 GPU/backend 诊断探测。创建一个真实窗口和 GL 3.3 Core renderer，
+ * 输出默认 runtime path 归类出的身份；不需要 vendor 开关、宏或特殊应用调用让
+ * Intel/AMD iGPU 工作，本工具只观察 context 已报告的信息。在已配置构建目录中链接
+ * zcsr_glrender、zcsr_platform 与常规平台库；它不属于引擎或测试套件。
  */
 #include "zcsr/platform.h"
 #include "zcsr/gl_render.h"

@@ -9,6 +9,12 @@
 #      listed in tools/doc_refs_allowlist.txt with a reason. A token that looks
 #      like an API but is absent from the tree is a doc defect, not an
 #      allowlist entry.
+#
+# 中文对照：规范文档必须引用章节锚点、target、类型或符号，不能使用 `path:line`。文件改动
+# 后行号会漂移，符号或标题则由使用它的编译器/测试检查。门禁包含两项：规范文档中没有
+# file:line 引用；文档中出现的每个 `zcsr_*` 符号都能在引擎源码语料中解析，或在
+# tools/doc_refs_allowlist.txt 中记录原因。看似 API 但源码树缺失的 token 是文档缺陷，
+# 不应作为 allowlist 条目。
 
 set(_root "${CMAKE_CURRENT_LIST_DIR}/..")
 
