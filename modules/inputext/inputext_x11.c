@@ -9,7 +9,11 @@
 
 #include "inputext_internal.h"
 
-/* platform_x11.c 内部访问器：X11 的指针/按键状态由平台泵维护，
+/* platform_x11.c internal accessor: X11 pointer/key state is maintained by the
+ * platform pump; this only reads the snapshot and takes the wheel once (same
+ * semantics as the Win32 wheel_accum).
+ *
+ * platform_x11.c 内部访问器：X11 的指针/按键状态由平台泵维护，
  * 这里只读取快照并把滚轮一次性取走（与 Win32 的 wheel_accum 语义一致）。 */
 extern bool zcsr_platform_x11_mouse_state(zcsr_surface* s, int* x, int* y,
                                           unsigned int* buttons, int* wheel,
@@ -59,7 +63,12 @@ void zcsr_pump_mouse(zcsr_input_ext* in, zcsr_surface* window) {
     in->mouse.x = mx;
     in->mouse.y = my;
 
-    /* X11 平台用 (1u << button_number) 存掩码，button 1/2/3 = 左/中/右：
+    /* The X11 platform stores masks as (1u << button_number), button 1/2/3 =
+     * left/middle/right: 1<<1 = 2 -> left, 1<<2 = 4 -> middle, 1<<3 = 8 ->
+     * right. The engine enum is LEFT=1 / RIGHT=2 / MIDDLE=4; this performs one
+     * semantic mapping here.
+     *
+     * X11 平台用 (1u << button_number) 存掩码，button 1/2/3 = 左/中/右：
      *   1<<1 = 2 → 左键，1<<2 = 4 → 中键，1<<3 = 8 → 右键。
      * 引擎枚举是 LEFT=1 / RIGHT=2 / MIDDLE=4，这里做一次语义映射。 */
     in->mouse.buttons = (uint8_t)((buttons & 2u  ? ZCSR_MOUSE_LEFT   : 0)

@@ -304,7 +304,11 @@ struct zcsr_mixer {
 
     zcsr_mix_backend backend;
 
-    /* 设置页 Output Device：请求的端点（UTF-8 端点 ID，空 = 系统默认）。
+    /* Settings-page Output Device: requested endpoint (UTF-8 endpoint ID, empty
+     * = system default). backend_open calls GetDevice according to it; switching
+     * goes through the device_pending rebuild flow.
+     *
+     * 设置页 Output Device：请求的端点（UTF-8 端点 ID，空 = 系统默认）。
      * backend_open 按它 GetDevice；切换时走 device_pending 重建流程。 */
     char output_device_id[ZCSR_MIX_DEVICE_ID_CAP];
 

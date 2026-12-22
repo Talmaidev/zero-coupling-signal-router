@@ -511,10 +511,12 @@ void*    inst_persist_map;        /* persistent coherent ring mapping */
     unsigned int l2d_comp_fbo;
     unsigned int l2d_comp_tex;
     int l2d_comp_w, l2d_comp_h;
-    /* MSAA：场景画进多重采样 renderbuffer，finalize 时 blit 解析到 comp_tex。 */
+    /* MSAA: the scene is drawn into a multisample renderbuffer; at finalize it
+     * blits and resolves to comp_tex.
+     * MSAA：场景画进多重采样 renderbuffer，finalize 时 blit 解析到 comp_tex。 */
     unsigned int l2d_msaa_fbo;
     unsigned int l2d_msaa_rb;
-    int l2d_msaa_samples;      /* 0/2/4，0=关 */
+    int l2d_msaa_samples;      /* 0/2/4; 0 = disabled / 0/2/4，0=关 */
     int l2d_msaa_w, l2d_msaa_h;
     unsigned int l2d_blit_prog;  /* simple textured fullscreen copy */
     int l2d_blit_loc_sampler;
@@ -539,7 +541,9 @@ void*    inst_persist_map;        /* persistent coherent ring mapping */
     bool  egl_initialized;
 #elif ZCSR_PLATFORM_IS_LINUX
 #  if defined(ZCSR_LINUX_BACKEND_X11)
-    /* X11/GLX：Display* 与 XID 以 void* / 整数保存，后端文件负责一致性。 */
+    /* X11/GLX: Display* and XID are stored as void* / integer; the backend file
+     * owns consistency.
+     * X11/GLX：Display* 与 XID 以 void* / 整数保存，后端文件负责一致性。 */
     void*         glx_display;   /* Display*       */
     unsigned long glx_window;    /* Window (XID)   */
     void*         glx_context;   /* GLXContext     */

@@ -33,7 +33,7 @@ const zcsr_color_pipeline_desc* zcsr_color_pipeline_default(void) {
     return &g_default_pipeline;
 }
 
-/* ---- Tier descriptors (裁决 8) -------------------------------------------------
+/* ---- Tier descriptors (adjudication 8 / 裁决 8) -------------------------------------------------
  * LINEAR_HDR keeps the linear RGBA16F frame and the full recolor/ramp/okLab/
  * chroma stage set; DIRECT_SRGB writes display pixels directly and compiles
  * those stages out. The flags are static tier capabilities consumed at

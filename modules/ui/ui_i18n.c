@@ -1,4 +1,17 @@
-/* ui_i18n.c — 翻译查表。
+/* ui_i18n.c — Translation lookup table.
+ *
+ * zcsr_ui_tr is declared in ui_i18n.h but was never implemented in this
+ * repository: the header says "Implemented in modules/ui", but no matching .c
+ * exists under modules/ui. This file adds that implementation, following the
+ * header comment strictly: check active first, then fallback; if neither is
+ * found, or the key is ZCSR_UI_KEY_NONE, return NULL (the caller displays the
+ * original key or an empty string).
+ *
+ * No hash and no cache: the table is a host-provided static array, on the order
+ * of a few hundred entries, so a linear scan is sufficient and avoids heap
+ * allocation.
+ *
+ * ui_i18n.c — 翻译查表。
  *
  * zcsr_ui_tr 在 ui_i18n.h 里声明了，但仓库里从来没有实现过：头文件写着
  * "Implemented in modules/ui"，而 modules/ui 下并没有对应的 .c。这里补上，

@@ -107,8 +107,9 @@ bool zcsr_camera_3d_ortho_view_make(const zcsr_camera_3d_ortho* c,
     rx = rrx; ry = rry; rz = rrz;
     ux = uux; uy = uuy; uz = uuz;
 
-    /* Degeneracy guard (docs/CAMERA_MATH_MODEL.md, LookAt 退化处理 + R/U/F
-     * 重建公式): the produced Euler basis must be finite, near-unit and
+    /* Degeneracy guard (docs/CAMERA_MATH_MODEL.md, LookAt degeneracy handling /
+     * LookAt 退化处理 + R/U/F reconstruction formula / R/U/F 重建公式):
+     * the produced Euler basis must be finite, near-unit and
      * pairwise orthogonal. F x U_ref with U_ref=(0,1,0) has length
      * h = sqrt(Fx^2 + Fz^2); a vertical pose (h ~ 0, F parallel to +/-Y)
      * stays accepted here: the closed-form retained-yaw R/U remain unit

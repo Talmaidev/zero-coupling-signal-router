@@ -490,7 +490,13 @@ void zcsr_pump_mouse(
         in->mouse_have_pos = true;
         in->mouse_inside = inside;
     } else if ((in->mouse_btn_pressed | in->mouse_btn_released) == 0u) {
-        /* 只有没有按钮边沿时才用系统光标位置覆盖。按下/松开消息里的
+        /* Only overwrite with the system cursor position when there are no button
+         * edges. The lparam in press/release messages is the real hit point for
+         * this click; for synthesized input or when the cursor has not moved,
+         * GetCursorPos may still return the previous frame position, and overwriting
+         * would map the click to the previous row.
+         *
+         * 只有没有按钮边沿时才用系统光标位置覆盖。按下/松开消息里的
          * lparam 是这次点击的真实落点；合成输入或光标未移动时，
          * GetCursorPos 可能仍是上一帧的位置，覆盖会把点击判到上一行。 */
         if (inside && in->mouse_inside) {

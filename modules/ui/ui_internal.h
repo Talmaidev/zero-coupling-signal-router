@@ -41,10 +41,13 @@ typedef struct ZCSR_UI_Node {
     uint32_t          text_anchor;   /* selection anchor; == caret_byte when collapsed */
     bool              read_only;     /* text input refuses user edits */
 
-    /* Image component state. resource_key 属于宿主的纹理表（引擎不认识图片内容）：
+    /* Image component state. resource_key belongs to the host texture table
+     * (the engine does not interpret image content): 0 = unset (the draw list
+     * renders a missing-image style, without pretending an image exists).
+     * Image component state. resource_key 属于宿主的纹理表（引擎不认识图片内容）：
      * 0 = 未设置（draw list 会画"缺图"样式，不再假装有图）。 */
     uint32_t          resource_key;
-    float             uv_x, uv_y, uv_w, uv_h;   /* 归一化 0..1；未设置时按整图处理 */
+    float             uv_x, uv_y, uv_w, uv_h;   /* normalized 0..1; when unset, treat as whole image / 归一化 0..1；未设置时按整图处理 */
     int32_t           fit_mode;                 /* 0=stretch 1=contain 2=cover */
 
     /* Style: editor-adjustable colors. */

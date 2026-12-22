@@ -1,5 +1,19 @@
 /* modules/ui/ui_image.c - Image component.
  *
+ * These four APIs previously were all (void)arg; return ZCSR_OK; — the caller
+ * believed it set a value, but nothing was actually stored, so the Image could
+ * never draw. Now the value is really written into node state; the draw list
+ * generates ZCSR_DRAW_IMAGE, and the GL backend looks up the host texture table
+ * by resource_key.
+ *
+ * fit_mode is recorded on the node and sent to the v2 renderer through
+ * ZCSR_DrawCommand.image_fit. The contain/cover aspect ratio comes from the source
+ * pixel size bound to the host resource (zcsr_ui_gl_resource.source_w/h); when
+ * the host provides no size (0), the renderer falls back to stretch and does not
+ * guess an aspect ratio.
+ *
+ * modules/ui/ui_image.c - Image component.
+ *
  * 这 4 个 API 以前全是 (void)arg; return ZCSR_OK; —— 调用方以为设置了，实际什么都没存，
  * 于是 Image 永远画不出图。现在真的写进节点状态，由 draw list 生成 ZCSR_DRAW_IMAGE，
  * 再由 GL 后端按 resource_key 查宿主纹理表。

@@ -127,6 +127,13 @@ void zcsr_gl_draw_text(zcsr_gl_renderer* r, const char* utf8, float x, float y, 
      * The caller's (x,y) is a top-left cell origin (the bitmap font contract), so lift it
      * to a baseline by the font ascent before handing over.
      *
+     * Key point: glyphs are one-shot bitmaps rasterized at pixel_height. Sampling
+     * them with a fractional scale such as 1.4 / 0.6 scales an already baked bitmap;
+     * the smaller it becomes, the blurrier it gets (the earlier "font looked even
+     * blurrier" issue was this). This snaps scale to an integer multiple: 1.4 -> 1,
+     * 0.6 -> 1, 2.4 -> 2. To get larger text, pass a larger integer multiple decided
+     * by the caller, instead of letting the sampler guess.
+     *
      * 关键：字形是按 pixel_height 光栅化的一次性位图。用 1.4 / 0.6 这种分数缩放去采样，
      * 等于在缩放一张已经烘好的位图 —— 越缩越糊（之前"字体反而更模糊"就是这个）。
      * 因此这里把缩放吸附到整数倍：1.4 -> 1、0.6 -> 1、2.4 -> 2。要更大的字就传更大
@@ -275,7 +282,10 @@ bool zcsr_gl_font_from_file(zcsr_gl_renderer* r, const char* path, int pixel_hei
 
     /* Reuse the byte path: TTF already lives at the front of the caller buffer. */
     return zcsr_gl_font_from_bytes(r, base, (size_t)size, pixel_height, buffer, bytes);
-}/* 追加到 glrender_text.c 末尾：默认字体解析 + 纹理过滤默认值 */
+}
+/* Appended to the end of glrender_text.c: default font resolution + texture
+ * filter default.
+ * 追加到 glrender_text.c 末尾：默认字体解析 + 纹理过滤默认值 */
 
 bool zcsr_gl_font_default(zcsr_gl_renderer* r, int pixel_height, void* buffer, size_t bytes) {
     static const char* const candidates[] = {
@@ -315,7 +325,9 @@ bool zcsr_gl_set_texture_quality(zcsr_gl_renderer* r, int level) {
     if (level > 2) level = 2;
     r->tex_quality = level;
     r->default_filter_linear = (level >= 1);
-    /* 已创建的纹理也重设采样，否则设置页改完只有“之后新建的”纹理变化。 */
+    /* Reset sampling for already created textures too; otherwise changing the
+     * settings page affects only textures newly created afterwards.
+     * 已创建的纹理也重设采样，否则设置页改完只有“之后新建的”纹理变化。 */
     if (zcsr_gl_make_current(r)) {
         zcsr_gl_state_cache_invalidate(r);
         GLint f = (level >= 1) ? GL_LINEAR : GL_NEAREST;

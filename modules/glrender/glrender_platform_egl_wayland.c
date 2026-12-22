@@ -1,4 +1,14 @@
-/* glrender_platform_egl_wayland.c — Linux / Wayland EGL 后端（Desktop OpenGL 3.3 Core）。
+/* glrender_platform_egl_wayland.c — Linux/Wayland EGL backend (Desktop OpenGL
+ * 3.3 Core).
+ *
+ * Platform leaf: this file exclusively owns the Wayland/EGL headers and
+ * wl_egl_window/EGLSurface/EGLContext handles. The shared contract header
+ * glrender_internal.h stores these handles in opaque void* slots; this file
+ * casts back to the concrete types at store/load sites. CMake compiles this
+ * leaf only when the Wayland backend (ZCSR_LINUX_BACKEND_WAYLAND) is selected,
+ * and links ${CMAKE_DL_LIBS} to support Desktop GL client-library fallback.
+ *
+ * glrender_platform_egl_wayland.c — Linux / Wayland EGL 后端（Desktop OpenGL 3.3 Core）。
  *
  * Platform leaf: 本文件独占 Wayland / EGL 头与 wl_egl_window / EGLSurface / EGLContext
  * 句柄；共享契约头 glrender_internal.h 以 opaque void* 槽位保存这些句柄，本文件在

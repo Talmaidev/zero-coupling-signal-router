@@ -1427,7 +1427,11 @@ static bool zcsr_l2d_ensure_light_target(zcsr_gl_renderer* r, int w, int h) {
     return true;
 }
 
-/* 多重采样颜色目标：只在 composite 尺寸/采样数变化时重建。
+/* Multisample color target: rebuild only when the composite size or sample
+ * count changes. If any step fails, reset l2d_msaa_samples to zero and fall
+ * back to the no-MSAA path; do not silently produce a garbled screen.
+ *
+ * 多重采样颜色目标：只在 composite 尺寸/采样数变化时重建。
  * 任何一步失败都把 l2d_msaa_samples 归零，退回无 MSAA 路径，不静默花屏。 */
 static bool zcsr_l2d_ensure_msaa_target(zcsr_gl_renderer* r, int w, int h) {
     GLuint rb = 0, fbo = 0;
@@ -1540,7 +1544,9 @@ bool zcsr_gl_l2d_set_msaa(zcsr_gl_renderer* renderer, int samples) {
     if (renderer == NULL) return false;
     if (samples != 0 && samples != 2 && samples != 4 && samples != 8) return false;
     if (samples > 1 && (glGenRenderbuffers == NULL || glBlitFramebuffer == NULL)) {
-        return false;   /* 当前上下文没有多重采样入口，调用方保留"未生效"。 */
+        return false;   /* Current context has no multisample entry; the caller
+                         * keeps it as not applied.
+                         * 当前上下文没有多重采样入口，调用方保留"未生效"。 */
     }
     if (!zcsr_gl_make_current(renderer)) return false;
     renderer->l2d_msaa_samples = samples;
@@ -1557,7 +1563,9 @@ bool zcsr_gl_l2d_finalize_composite(zcsr_gl_renderer* renderer,
     if (!zcsr_gl_make_current(renderer)) return false;
     zcsr_gl_state_cache_invalidate(renderer); /* finalize binds blit program / fsq VAO / comp tex */
 
-    /* MSAA 解析：多重采样 renderbuffer -> comp 纹理（后续 hook/present 仍读 comp_tex）。 */
+    /* MSAA resolve: multisample renderbuffer -> comp texture; the later
+     * hook/present still reads comp_tex.
+     * MSAA 解析：多重采样 renderbuffer -> comp 纹理（后续 hook/present 仍读 comp_tex）。 */
     if (renderer->l2d_msaa_samples > 1 && renderer->l2d_msaa_fbo != 0u &&
         renderer->l2d_comp_fbo != 0u) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, renderer->l2d_msaa_fbo);

@@ -746,7 +746,10 @@ void zcsr_mix_backend_open(zcsr_mix_backend* b) {
         (void)zcsr_mix_notification_register(owner, b->enumerator);
     }
 
-    /* 优先使用设置页选择的端点；找不到再退回系统默认，避免切错后静音。 */
+    /* Prefer the endpoint selected on the settings page; fall back to the system
+     * default if it is missing, to avoid silence after switching to the wrong
+     * endpoint.
+     * 优先使用设置页选择的端点；找不到再退回系统默认，避免切错后静音。 */
     if (owner && owner->output_device_id[0]) {
         WCHAR wid[ZCSR_MIX_DEVICE_ID_CAP * 2];
         if (MultiByteToWideChar(CP_UTF8, 0, owner->output_device_id, -1,
@@ -824,7 +827,9 @@ void zcsr_mix_backend_open(zcsr_mix_backend* b) {
             }
         }
 
-        /* waveOut 回退路径也要尊重设置页选的端点：端点 ID -> 友好名 -> waveOut 索引。 */
+        /* The waveOut fallback path also respects the endpoint selected on the
+         * settings page: endpoint ID -> friendly name -> waveOut index.
+         * waveOut 回退路径也要尊重设置页选的端点：端点 ID -> 友好名 -> waveOut 索引。 */
         if (owner && owner->output_device_id[0]) {
             WCHAR wid[ZCSR_MIX_DEVICE_ID_CAP * 2];
             IMMDevice* sel = NULL;
@@ -1183,7 +1188,9 @@ static int zcsr_mix_wide_to_utf8(const wchar_t* w, char* out, int cap) {
     return n;
 }
 
-/* 枚举当前活动的渲染端点。不做设备切换，只给 UI 一个真实列表。 */
+/* Enumerate the currently active render endpoints. It does not switch devices;
+ * it only gives the UI a real list.
+ * 枚举当前活动的渲染端点。不做设备切换，只给 UI 一个真实列表。 */
 bool zcsr_mix_set_output_device(zcsr_mixer* m, const char* endpoint_id) {
     zcsr_mix_device_info devices[16];
     int count;
@@ -1202,7 +1209,9 @@ bool zcsr_mix_set_output_device(zcsr_mixer* m, const char* endpoint_id) {
     }
     if (!found) return false;  /* unknown id: keep the current endpoint */
     snprintf(m->output_device_id, sizeof(m->output_device_id), "%s", endpoint_id);
-    /* 请求线程只写字符串 + pending 标志；关流/重开由 worker 做。 */
+    /* The requesting thread only writes the string + pending flag; closing and
+     * reopening the stream are done by the worker.
+     * 请求线程只写字符串 + pending 标志；关流/重开由 worker 做。 */
     zcsr_mix_device_set_pending(m, ZCSR_MIX_DEVICE_PENDING_CHANGED);
     return true;
 }
