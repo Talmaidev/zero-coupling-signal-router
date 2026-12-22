@@ -35,6 +35,10 @@ These nine labels are the math-model evidence vocabulary only. The API-level
 mapping and canonical state words are owned by `docs/API_REFERENCE.md`: a
 non-GL backend/adapter slot maps to `DEFERRED`, another absent target capability
 maps to `UNIMPLEMENTED`, and `OUT_OF_CURRENT_CONTRACT` maps to `OUT_OF_CONTRACT`.
+When a `TARGET_UNIMPLEMENTED` target field also appears in the API reference
+`OUT_OF_CONTRACT` scope table (for example IBL), the API-level contract grouping
+follows `docs/API_REFERENCE.md`; the math-model label records evidence status
+only and does not define a second contract scope.
 
 Applicable boundary of `CONFIRMED_NORMAL_TRANSFORM_LIMITATION`: only `M_3x3 = sR` is supported (`s>0`, `R` an orthogonal rotation, i.e., pure rotation with positive uniform scaling), and directions are correct; non-uniform scaling, single-axis negative scaling, multi-axis negative scaling, zero scaling, and singular matrices are currently unsupported, and before entering the current 3D GL path they must be checked at the submission boundary and explicitly rejected/error-diagnosed; incorrect normals must not be rendered silently. This limitation must not be extrapolated to support arbitrary non-uniform/negative-scale models, nor applied to 2D/2.5D.
 
