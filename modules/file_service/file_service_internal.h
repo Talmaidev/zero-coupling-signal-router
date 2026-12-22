@@ -1,15 +1,18 @@
-/* file_service_internal.h — File Service 内部接口（不公开） */
+/* file_service_internal.h — File Service internal interface (not public).
+ * file_service_internal.h — File Service 内部接口（不公开） */
 #ifndef ZCSR_FILE_SERVICE_INTERNAL_H
 #define ZCSR_FILE_SERVICE_INTERNAL_H
 
 #include "zcsr/file_service.h"
 
-/* 平台后端函数指针类型 */
+/* Platform backend function pointer type. 平台后端函数指针类型 */
 typedef zcsr_file_result_t (*pfn_stat)(const char* native_path, zcsr_file_stat_t* out_stat);
 typedef zcsr_file_result_t (*pfn_dir_open)(const char* native_path, void** out_dir);
 /* The directory handle owns its own entry-name buffer; out_entry->name points
  * into that per-handle storage, so interleaved iteration on two open handles
- * cannot overwrite each other. */
+ * cannot overwrite each other.
+ * 目录句柄拥有自己的 entry-name 缓冲；out_entry->name 指向该句柄专属存储，
+ * 因此两个打开句柄交错迭代不会互相覆盖。 */
 typedef zcsr_file_result_t (*pfn_dir_next)(void* dir, zcsr_dir_entry_t* out_entry);
 typedef zcsr_file_result_t (*pfn_dir_close)(void* dir);
 typedef zcsr_file_result_t (*pfn_mkdir)(const char* native_path);
@@ -24,7 +27,7 @@ typedef zcsr_file_result_t (*pfn_delete_dir)(const char* native_path);
 typedef zcsr_file_result_t (*pfn_rename)(const char* from, const char* to);
 typedef zcsr_file_result_t (*pfn_copy)(const char* from, const char* to);
 
-/* 平台后端接口表 */
+/* Platform backend interface table. 平台后端接口表 */
 typedef struct zcsr_platform_file_ops {
     pfn_stat stat;
     pfn_dir_open dir_open;
@@ -43,7 +46,12 @@ typedef struct zcsr_platform_file_ops {
     pfn_copy copy;
 } zcsr_platform_file_ops_t;
 
-/* 在平台后端文件中定义（每个文件自带平台守卫，CMake 以 GLOB 全量收集）：
+/* Defined in the platform backend file (each file carries its own platform guard;
+ * CMake collects all through GLOB):
+ *   Win32          -> file_win32.c
+ *   Linux/Android/macOS -> file_posix.c
+ *
+ * 在平台后端文件中定义（每个文件自带平台守卫，CMake 以 GLOB 全量收集）：
  *   Win32          -> file_win32.c
  *   Linux/Android/macOS -> file_posix.c */
 extern const zcsr_platform_file_ops_t zcsr_platform_file_ops;
