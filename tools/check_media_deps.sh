@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Read-only detector for the optional ZCSR media dependencies (FFmpeg, libwebp).
 #
 # Reports, per dependency: the configured root, present/missing headers and
@@ -9,141 +9,183 @@
 # This script NEVER installs anything, NEVER invokes sudo or a package manager,
 # and NEVER changes system state. Detected GPL / nonfree FFmpeg is flagged
 # non-compliant: the ZCSR baseline requires an LGPL shared build.
-set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+set -u
 
-if [ "$(uname -s)" = "Darwin" ]; then
-  PLATFORM_DIR="macos"
-else
-  PLATFORM_DIR="linux64"
-fi
-FFMPEG_ROOT="${ZCSR_FFMPEG_ROOT:-${REPO_ROOT}/third_party/prebuilt/${PLATFORM_DIR}/ffmpeg}"
-WEBP_ROOT="${ZCSR_LIBWEBP_ROOT:-${REPO_ROOT}/third_party/prebuilt/${PLATFORM_DIR}/libwebp}"
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+
+case "$(uname -s)" in
+  Darwin*) PLATFORM_DIR="macos" ;;
+  MSYS*|MINGW*|CYGWIN*) PLATFORM_DIR="win64" ;;
+  Linux*) PLATFORM_DIR="linux64" ;;
+  *) PLATFORM_DIR="linux64" ;;
+esac
+FFMPEG_ROOT=${ZCSR_FFMPEG_ROOT:-"$REPO_ROOT/third_party/prebuilt/$PLATFORM_DIR/ffmpeg"}
+WEBP_ROOT=${ZCSR_LIBWEBP_ROOT:-"$REPO_ROOT/third_party/prebuilt/$PLATFORM_DIR/libwebp"}
 
 find_header() {
-    local rel="$1"; shift
-    local dir
-    for dir in "$@"; do
-        if [ -f "${dir}/${rel}" ]; then
-            printf '%s\n' "${dir}/${rel}"
-            return 0
-        fi
-    done
-    return 1
+  rel=$1
+  shift
+  for dir do
+    if [ -f "$dir/$rel" ]; then
+      printf '%s\n' "$dir/$rel"
+      return 0
+    fi
+  done
+  return 1
 }
 
 find_lib() {
-    local name="$1"; shift
-    local dir
-    for dir in "$@"; do
-        local f
-        for f in "${dir}/lib${name}.so" "${dir}/lib${name}.a" "${dir}/${name}.so" "${dir}/${name}.a" "${dir}/lib${name}.dylib" "${dir}/${name}.dylib"; do
-            if [ -f "$f" ]; then
-                printf '%s\n' "$f"
-                return 0
-            fi
-        done
+  name=$1
+  shift
+  for dir do
+    for f in \
+      "$dir/lib$name.so" "$dir/lib$name.a" "$dir/$name.so" "$dir/$name.a" \
+      "$dir/lib$name.dylib" "$dir/$name.dylib" \
+      "$dir/lib$name.lib" "$dir/$name.lib" \
+      "$dir/lib$name.dll.a" "$dir/$name.dll.a" \
+      "$dir/lib$name.dll" "$dir/$name.dll"; do
+      if [ -f "$f" ]; then
+        printf '%s\n' "$f"
+        return 0
+      fi
     done
-    return 1
+  done
+  return 1
 }
 
-if [ "$PLATFORM_DIR" = "macos" ]; then
-  FF_INCLUDE_DIRS=("${FFMPEG_ROOT}/include" /opt/homebrew/opt/ffmpeg/include /opt/homebrew/include /usr/local/opt/ffmpeg/include /usr/local/include /opt/local/include)
-  FF_LIB_DIRS=("${FFMPEG_ROOT}/lib" /opt/homebrew/opt/ffmpeg/lib /opt/homebrew/lib /usr/local/opt/ffmpeg/lib /usr/local/lib /opt/local/lib)
-  WP_INCLUDE_DIRS=("${WEBP_ROOT}/include" /opt/homebrew/opt/webp/include /opt/homebrew/include /usr/local/opt/webp/include /usr/local/include /opt/local/include)
-  WP_LIB_DIRS=("${WEBP_ROOT}/lib" /opt/homebrew/opt/webp/lib /opt/homebrew/lib /usr/local/opt/webp/lib /usr/local/lib /opt/local/lib)
+if [ "$PLATFORM_DIR" = "win64" ]; then
+  ff_include_dirs="$FFMPEG_ROOT/include"
+  ff_lib_dirs="$FFMPEG_ROOT/lib"
+  wp_include_dirs="$WEBP_ROOT/include"
+  wp_lib_dirs="$WEBP_ROOT/lib"
+elif [ "$PLATFORM_DIR" = "macos" ]; then
+  ff_include_dirs="$FFMPEG_ROOT/include /opt/homebrew/opt/ffmpeg/include /opt/homebrew/include /usr/local/opt/ffmpeg/include /usr/local/include /opt/local/include"
+  ff_lib_dirs="$FFMPEG_ROOT/lib /opt/homebrew/opt/ffmpeg/lib /opt/homebrew/lib /usr/local/opt/ffmpeg/lib /usr/local/lib /opt/local/lib"
+  wp_include_dirs="$WEBP_ROOT/include /opt/homebrew/opt/webp/include /opt/homebrew/include /usr/local/opt/webp/include /usr/local/include /opt/local/include"
+  wp_lib_dirs="$WEBP_ROOT/lib /opt/homebrew/opt/webp/lib /opt/homebrew/lib /usr/local/opt/webp/lib /usr/local/lib /opt/local/lib"
 else
-  FF_INCLUDE_DIRS=("${FFMPEG_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)" /usr/include/ffmpeg)
-  FF_LIB_DIRS=("${FFMPEG_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
-  WP_INCLUDE_DIRS=("${WEBP_ROOT}/include" /usr/include /usr/include/"$(gcc -dumpmachine 2>/dev/null)")
-  WP_LIB_DIRS=("${WEBP_ROOT}/lib" /usr/lib /usr/lib/"$(gcc -dumpmachine 2>/dev/null)")
+  triplet=$(gcc -dumpmachine 2>/dev/null)
+  ff_include_dirs="$FFMPEG_ROOT/include /usr/include /usr/include/$triplet /usr/include/ffmpeg"
+  ff_lib_dirs="$FFMPEG_ROOT/lib /usr/lib /usr/lib/$triplet"
+  wp_include_dirs="$WEBP_ROOT/include /usr/include /usr/include/$triplet"
+  wp_lib_dirs="$WEBP_ROOT/lib /usr/lib /usr/lib/$triplet"
 fi
 
 echo '=== ZCSR media dependency check (read-only) ==='
-echo "repo root        : ${REPO_ROOT}"
-echo "ZCSR_FFMPEG_ROOT = ${FFMPEG_ROOT}"
-echo "ZCSR_LIBWEBP_ROOT= ${WEBP_ROOT}"
+echo "repo root        : $REPO_ROOT"
+echo "platform dir     : $PLATFORM_DIR"
+echo "ZCSR_FFMPEG_ROOT = $FFMPEG_ROOT"
+echo "ZCSR_LIBWEBP_ROOT= $WEBP_ROOT"
 echo
 
 # ---- FFmpeg ---------------------------------------------------------------
-FF_HEADERS=(libavcodec/avcodec.h libavformat/avformat.h libavutil/avutil.h libswscale/swscale.h libswresample/swresample.h)
-FF_LIBS=(avcodec avformat avutil swscale swresample)
-ff_missing=()
+ff_headers='libavcodec/avcodec.h libavformat/avformat.h libavutil/avutil.h libswscale/swscale.h libswresample/swresample.h'
+ff_libs='avcodec avformat avutil swscale swresample'
+ff_found=1
 
 echo '[FFmpeg] headers:'
-for h in "${FF_HEADERS[@]}"; do
-    hit="$(find_header "$h" "${FF_INCLUDE_DIRS[@]}")" || hit=""
-    if [ -n "$hit" ]; then echo "  OK      $h"; else echo "  MISSING $h"; ff_missing+=("header $h"); fi
+for h in $ff_headers; do
+  hit=$(find_header "$h" $ff_include_dirs) || hit=""
+  if [ -n "$hit" ]; then
+    echo "  OK      $h"
+  else
+    echo "  MISSING $h"
+    echo "  missing: header $h"
+    ff_found=0
+  fi
 done
 
 echo '[FFmpeg] libraries:'
-for lib in "${FF_LIBS[@]}"; do
-    hit="$(find_lib "$lib" "${FF_LIB_DIRS[@]}")" || hit=""
-    if [ -n "$hit" ]; then echo "  OK      $lib -> $hit"; else echo "  MISSING $lib"; ff_missing+=("library lib$lib"); fi
+for lib in $ff_libs; do
+  hit=$(find_lib "$lib" $ff_lib_dirs) || hit=""
+  if [ -n "$hit" ]; then
+    echo "  OK      $lib -> $hit"
+  else
+    echo "  MISSING $lib"
+    echo "  missing: library lib$lib"
+    ff_found=0
+  fi
 done
 
 ff_tool=""
-if [ -x "${FFMPEG_ROOT}/bin/ffmpeg" ]; then
-    ff_tool="${FFMPEG_ROOT}/bin/ffmpeg"
-elif command -v ffmpeg >/dev/null 2>&1; then
-    ff_tool="$(command -v ffmpeg)"
+for ff_candidate in "$FFMPEG_ROOT/bin/ffmpeg.exe" "$FFMPEG_ROOT/bin/ffmpeg"; do
+  if [ -x "$ff_candidate" ]; then
+    ff_tool=$ff_candidate
+    break
+  fi
+done
+if [ -z "$ff_tool" ]; then
+  if command -v ffmpeg.exe >/dev/null 2>&1; then
+    ff_tool=$(command -v ffmpeg.exe)
+  elif command -v ffmpeg >/dev/null 2>&1; then
+    ff_tool=$(command -v ffmpeg)
+  fi
 fi
 
-ff_version="unknown"; ff_license="unknown"; ff_gpl=0; ff_nonfree=0
+ff_version="unknown"
+ff_license="unknown"
+ff_gpl=0
+ff_nonfree=0
 if [ -n "$ff_tool" ]; then
-    echo "[FFmpeg] tool: $ff_tool"
-    ff_version="$("$ff_tool" -version 2>&1 | head -n 1)"
-    buildconf="$("$ff_tool" -buildconf 2>&1)"
-    [ -z "$buildconf" ] && buildconf="$("$ff_tool" -version 2>&1)"
-    if grep -q -- '--enable-gpl' <<<"$buildconf"; then ff_gpl=1; fi
-    if grep -q -- '--enable-nonfree' <<<"$buildconf"; then ff_nonfree=1; fi
-    if [ "$ff_gpl" -eq 1 ]; then ff_license='GPL (NON-COMPLIANT: required LGPL)'
-    elif [ "$ff_nonfree" -eq 1 ]; then ff_license='nonfree (NON-COMPLIANT: required LGPL)'
-    else ff_license='LGPL'; fi
+  echo "[FFmpeg] tool: $ff_tool"
+  ff_version=$("$ff_tool" -version 2>&1 | head -n 1)
+  buildconf=$("$ff_tool" -buildconf 2>&1)
+  if [ -z "$buildconf" ]; then
+    buildconf=$("$ff_tool" -version 2>&1)
+  fi
+  if echo "$buildconf" | grep -q -- '--enable-gpl'; then ff_gpl=1; fi
+  if echo "$buildconf" | grep -q -- '--enable-nonfree'; then ff_nonfree=1; fi
+  if [ "$ff_gpl" -eq 1 ]; then
+    ff_license='GPL (NON-COMPLIANT: required LGPL)'
+  elif [ "$ff_nonfree" -eq 1 ]; then
+    ff_license='nonfree (NON-COMPLIANT: required LGPL)'
+  else
+    ff_license='LGPL'
+  fi
 else
-    echo '[FFmpeg] tool: ffmpeg executable not found (version/license unknown)'
+  echo '[FFmpeg] tool: ffmpeg executable not found (version/license unknown)'
 fi
 echo "[FFmpeg] version : $ff_version"
 echo "[FFmpeg] license : $ff_license"
 
-ff_found=1
-[ "${#ff_missing[@]}" -gt 0 ] && ff_found=0
-[ "$ff_gpl" -eq 1 ] && ff_found=0
-[ "$ff_nonfree" -eq 1 ] && ff_found=0
-echo "[FFmpeg] ZCSR_FFMPEG_FOUND = $ff_found"
-if [ "${#ff_missing[@]}" -gt 0 ]; then
-    echo '  missing items:'
-    for m in "${ff_missing[@]}"; do echo "    - $m"; done
+if [ "$ff_gpl" -eq 1 ] || [ "$ff_nonfree" -eq 1 ]; then
+  ff_found=0
 fi
+echo "[FFmpeg] ZCSR_FFMPEG_FOUND = $ff_found"
 echo
 
 # ---- libwebp --------------------------------------------------------------
-WP_HEADERS=(webp/decode.h webp/demux.h)
-WP_LIBS=(webp webpdemux sharpyuv)
-wp_missing=()
+wp_headers='webp/decode.h webp/demux.h'
+wp_libs='webp webpdemux sharpyuv'
+wp_found=1
 
 echo '[libwebp] headers:'
-for h in "${WP_HEADERS[@]}"; do
-    hit="$(find_header "$h" "${WP_INCLUDE_DIRS[@]}")" || hit=""
-    if [ -n "$hit" ]; then echo "  OK      $h"; else echo "  MISSING $h"; wp_missing+=("header $h"); fi
+for h in $wp_headers; do
+  hit=$(find_header "$h" $wp_include_dirs) || hit=""
+  if [ -n "$hit" ]; then
+    echo "  OK      $h"
+  else
+    echo "  MISSING $h"
+    echo "  missing: header $h"
+    wp_found=0
+  fi
 done
 
 echo '[libwebp] libraries:'
-for lib in "${WP_LIBS[@]}"; do
-    hit="$(find_lib "$lib" "${WP_LIB_DIRS[@]}")" || hit=""
-    if [ -n "$hit" ]; then echo "  OK      $lib -> $hit"; else echo "  MISSING $lib"; wp_missing+=("library lib$lib"); fi
+for lib in $wp_libs; do
+  hit=$(find_lib "$lib" $wp_lib_dirs) || hit=""
+  if [ -n "$hit" ]; then
+    echo "  OK      $lib -> $hit"
+  else
+    echo "  MISSING $lib"
+    echo "  missing: library lib$lib"
+    wp_found=0
+  fi
 done
 echo '[libwebp] version: 1.4.0 (vendored prebuilt; BSD-3-Clause)'
-
-wp_found=1
-[ "${#wp_missing[@]}" -gt 0 ] && wp_found=0
 echo "[libwebp] ZCSR_LIBWEBP_FOUND = $wp_found"
-if [ "${#wp_missing[@]}" -gt 0 ]; then
-    echo '  missing items:'
-    for m in "${wp_missing[@]}"; do echo "    - $m"; done
-fi
 echo
 
 echo '=== summary ==='

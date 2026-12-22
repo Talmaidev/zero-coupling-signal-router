@@ -83,10 +83,11 @@ cmake --build <build-root>/<repo>/macos -j
 ctest --test-dir <build-root>/<repo>/macos --output-on-failure
 ```
 
-The CTest job covers the configured macOS build. The real NSOpenGL/linear-frame
-GUI acceptance is a separate macOS GUI-session script,
-`tools/verify_macos_linear.sh`; see `docs/MACOS_VERIFICATION.md`. Media
-backends follow the same FFmpeg/libwebp probe rules as other hosts.
+The configured CTest/CI coverage and remaining host-specific verification
+evidence are listed in `docs/PLATFORM_VERIFICATION.md`. The real
+NSOpenGL/linear-frame GUI acceptance is a separate macOS GUI-session script,
+`tools/verify_macos_linear.sh`; media backends follow the same FFmpeg/libwebp
+probe rules as other hosts.
 
 ### libFuzzer (Clang only, opt-in)
 
@@ -115,7 +116,11 @@ The Android shell is a C17 build. It compiles the full engine plus the explicit
 tier 1 log source list; it is a build/link verification target. The on-device
 runtime check is driven separately by `tools/test_all_android.sh` (install,
 launch, input injection, HOME resume, lifecycle and marker assertions); the
-behavior assertion set is listed in `android/README.md`.
+behavior assertion set is listed in `android/README.md`. Optional FFmpeg and
+libwebp media backends follow the root CMake dependency rules; the current
+Android shell target does not link them, and missing dependencies leave those
+backend paths disabled rather than failing the NDK build. Host verification
+status is recorded in `docs/PLATFORM_VERIFICATION.md`.
 
 ## Test inventory
 
@@ -297,6 +302,10 @@ probed for FFmpeg/libwebp are added to the build rpath alongside
 `${ZCSR_FFMPEG_ROOT}/lib`. If a local build strips that rpath, set
 `DYLD_LIBRARY_PATH` to the probed FFmpeg or libwebp library directory before
 running the tests.
+
+On Android, supply NDK-compatible FFmpeg/libwebp libraries through the
+ABI-specific prebuilt root or `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT`; the
+current shell target does not link those optional media dependencies.
 
 ### Sanitizer noise allowance
 

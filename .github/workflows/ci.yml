@@ -135,9 +135,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Media backends use the same probe/skip path as Linux: absent FFmpeg or
-      # libwebp disables that backend at configure time and registers an
-      # explicit CTest skip instead of linking against a missing dependency.
+      # Media backends use the same probe/skip path on every CI host: absent
+      # FFmpeg or libwebp disables that backend at configure time and registers
+      # an explicit CTest skip instead of linking against a missing dependency.
       - name: Configure
         run: >-
           cmake -S . -B ${{ runner.temp }}/zcsr-macos

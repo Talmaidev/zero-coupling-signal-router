@@ -8,7 +8,7 @@
  *
  * Status: this file is compiled only by the Apple CMake branch; the macOS CI
  * job compiles it. Real macOS audio acceptance follows the path recorded in
- * `docs/MACOS_VERIFICATION.md`; the Windows/Linux checkout does not compile it. */
+ * `docs/PLATFORM_VERIFICATION.md`; the Windows/Linux/Android checkout does not compile it. */
 #if defined(__APPLE__)
 #import <Cocoa/Cocoa.h>
 #include "audio_cocoa.h"
