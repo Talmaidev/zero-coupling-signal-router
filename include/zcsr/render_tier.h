@@ -2,7 +2,8 @@
 #define ZCSR_RENDER_TIER_H
 /* render_tier.h — compile-time assembly tiers for the instanced renderer.
  *
- * Three independent tier axes (FIX_PLAN 裁决 5/6/7/8). Each axis resolves
+ * Three independent tier axes (FIX_PLAN adjudication 5/6/7/8 / 裁决 5/6/7/8).
+ * Each axis resolves
  * through its own compile-time `#ifndef` default; no axis implies another, and
  * there are NO profile bundles, NO per-frame bool parameters on the hot path.
  *
@@ -27,7 +28,7 @@ extern "C" {
 #endif
 
 /* ===========================================================================
- * Layout tier (裁决 6)
+ * Layout tier (adjudication 6 / 裁决 6)
  * ======================================================================== */
 /* Preprocessor literals for the #if tier gates below (enum constants are not
  * visible to the preprocessor and must not be used in #if expressions). */
@@ -74,7 +75,7 @@ typedef struct {
 } zcsr_instance_compact;
 
 /* ===========================================================================
- * Sort pipeline-stage tier (裁决 7)
+ * Sort pipeline-stage tier (adjudication 7 / 裁决 7)
  * ======================================================================== */
 #define ZCSR_SORT_TIER_NONE 0
 #define ZCSR_SORT_TIER_KEY  1
@@ -87,7 +88,7 @@ typedef enum {
 } zcsr_sort_tier;
 
 /* ===========================================================================
- * Color pipeline tier (裁决 8)
+ * Color pipeline tier (adjudication 8 / 裁决 8)
  * ======================================================================== */
 #define ZCSR_COLOR_OPT_LINEAR_HDR   0
 #define ZCSR_COLOR_OPT_DIRECT_SRGB  1

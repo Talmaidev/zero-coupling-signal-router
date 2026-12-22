@@ -1,13 +1,15 @@
 #ifndef ZCSR_INSTANCE_SORT_H
 #define ZCSR_INSTANCE_SORT_H
-/* Pipeline-stage instance sort (裁决 7). Pure CPU, no GL, no heap.
+/* Pipeline-stage instance sort (adjudication 7 / 裁决 7). Pure CPU, no GL, no heap.
  *
  * The stage operates on 4 B keys and a 4 B index order array only. The
- * renderer's wide instance record is never touched by sort scratch (裁决 4:
- * the second pass touches just the 4 B index array, not the full record).
+ * renderer's wide instance record is never touched by sort scratch
+ * (adjudication 4 / 裁决 4: the second pass touches just the 4 B index array,
+ * not the full record).
  *
- * Tier selection is compile-time / assembly-time (裁决 5): there is no
- * per-frame bool parameter and no runtime feature flag in the hot path.
+ * Tier selection is compile-time / assembly-time (adjudication 5 / 裁决 5):
+ * there is no per-frame bool parameter and no runtime feature flag in the hot
+ * path.
  *
  * The implementation is header-inline so the stage can be compiled straight
  * into any renderer translation unit without a separate static-lib link
