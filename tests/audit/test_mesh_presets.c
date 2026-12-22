@@ -194,7 +194,7 @@ static void quad_facing(void)
 
 static void validation_rejects(void)
 {
-    zcsr_mesh_preset_params p;
+    zcsr_mesh_preset_params p = {0};
     uint32_t vc = 999u, ic = 999u;
     zcsr_mesh_vertex v[8];
     uint32_t idx[8];

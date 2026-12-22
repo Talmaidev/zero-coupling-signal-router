@@ -38,7 +38,7 @@ foreach(_header IN LISTS _zcsr_headers)
         endif()
         # external prototype: <type> zcsr_<name>( ...  (not a typedef pointer)
         if(_trim MATCHES
-           "^(extern[ \t]+)?[A-Za-z_][A-Za-z0-9_ \t\*]*[ \t]+zcsr_[A-Za-z0-9_]*[ \t]*\\(")
+           "^(extern[ \t]+)?[A-Za-z_][A-Za-z0-9_ \t*]*[ \t]+zcsr_[A-Za-z0-9_]*[ \t]*\\(")
             set(_declares_function TRUE)
             break()
         endif()

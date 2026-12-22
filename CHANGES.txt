@@ -317,3 +317,8 @@ Cross-repo / tooling / CI alignment (internal)
   NDK r27c / API 24; `mesh_presets` is listed in the README module table.
 - CI: the macOS job now runs CTest; Android CI stays on NDK r27c and
   `ANDROID_PLATFORM=android-24`.
+- Linux GCC headless build fixes: the generated public-header probe marks its
+  symbol-reference array `__attribute__((unused))` on GCC/Clang, the
+  `public_header_guards` audit regex drops an invalid CMake escape, the
+  mesh-presets validation test zero-initializes its params struct, and
+  `zcsr_mesh_presets` links `m` explicitly for sinf/cosf/sqrtf/fminf/fmaxf.
