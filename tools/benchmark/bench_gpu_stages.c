@@ -11,6 +11,13 @@
  * Reported wall time is one present-to-present interval. When the driver
  * exposes GL_TIME_ELAPSED, the accumulated GPU timer is printed separately.
  * Both are machine-specific; the renderer/GPU strings are part of the record.
+ *
+ * 中文对照：可选 GPU path 基准。该 target 创建真实桌面 GL context 并测量 draw/present
+ * path；不属于 CTest，也不在无头 CI 中运行，需在有显示的机器上执行。CPU 阶段基准保留在
+ * tools/benchmark/bench_cpu_stages.c；分开可避免缺少显示把 CPU 数值变成 "failed"，或
+ * 静默跳过 GPU 段。报告的 wall time 是一次 present 到 present 的间隔；driver 暴露
+ * GL_TIME_ELAPSED 时，累计 GPU timer 会单独打印。两者都与机器相关，renderer/GPU 字符串
+ * 也是记录的一部分。
  */
 
 #include <stdint.h>
