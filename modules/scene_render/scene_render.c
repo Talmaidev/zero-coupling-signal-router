@@ -16,7 +16,8 @@ size_t zcsr_scene_build_instances(const zcsr_scene* scene,
         float half_w, height;
         zcsr_gl_instance inst;
 
-        /* Lights are scene data for the lighting pass, not display quads. */
+        /* Lights are scene data for the lighting pass, not display quads.
+         * 灯光是光照阶段的场景数据，不是显示 quad。 */
         if (e->kind == ZCSR_SCENE_KIND_LIGHT) continue;
         if (!zcsr_camera_3d_ortho_project(&scene->camera, e->x, e->y, e->z, &cx, &cy, &depth))
             continue;
@@ -51,7 +52,10 @@ size_t zcsr_scene_build_instances(const zcsr_scene* scene,
         inst.z = depth;
         /* Scene textures are cutout-capable by contract: without a renderer
          * here we cannot inspect GPU metadata, so treat them as translucent.
-         * Sorting in painter order is correct; pretending opaque is not. */
+         * Sorting in painter order is correct; pretending opaque is not.
+         *
+         * 按契约场景纹理可镂空：此处没有渲染器，无法检查 GPU 元数据，因此按半透明处理。
+         * 按画家顺序排序是正确的；假装不透明不正确。 */
         inst.has_alpha = true;
         out[written++] = inst;
     }

@@ -125,7 +125,7 @@ void zcsr_viewport_display_to_logic(const zcsr_viewport* vp,
                                             float* logic_x, float* logic_y) {
     if (vp == NULL) return;
     if (vp->scale <= 0.0001f) {
-        /* Scale is zero, can't transform */
+        /* Scale is zero, can't transform / 缩放为零，无法变换 */
         if (logic_x != NULL) *logic_x = 0;
         if (logic_y != NULL) *logic_y = 0;
         return;
