@@ -267,7 +267,7 @@ UI and input state machine
 
 Android shell target
 --------------------
-- NDK r27c, ABI `arm64-v8a`, `ANDROID_PLATFORM=android-24`, C17 build of the
+- NDK r27c, ABI `arm64-v8a`, `ANDROID_PLATFORM=android-33`, C17 build of the
   `zcsr_phase0` shared library. The Android shell compiles the engine plus the
   explicit tier 1 log source list; it is a build/link verification target.
 
@@ -314,11 +314,14 @@ Cross-repo / tooling / CI alignment (internal)
   Graph/asset/glTF sharing are reserved slots; RENDER2D contract symbol and
   section references are aligned; the API reference has a five-state status
   legend mapped to the camera math-model nine states; the Android baseline is
-  NDK r27c / API 24; `mesh_presets` is listed in the README module table.
+  NDK r27c / API 33 (Android 13+); `mesh_presets` is listed in the README module table.
 - CI: the macOS job now runs CTest; Android CI stays on NDK r27c and
-  `ANDROID_PLATFORM=android-24`.
+  `ANDROID_PLATFORM=android-33`.
 - Linux GCC headless build fixes: the generated public-header probe marks its
   symbol-reference array `__attribute__((unused))` on GCC/Clang, the
   `public_header_guards` audit regex drops an invalid CMake escape, the
   mesh-presets validation test zero-initializes its params struct, and
   `zcsr_mesh_presets` links `m` explicitly for sinf/cosf/sqrtf/fminf/fmaxf.
+- Windows MSVC build: the `zcsr_mesh_presets` libm link is guarded to
+  Unix/non-Apple; MSVC resolves sinf/cosf/sqrtf through the CRT and has no
+  separate libm, so the Windows link does not request a nonexistent `m`.
