@@ -5,14 +5,21 @@ document owns one axis and does not restate the others; the public headers and
 this tree are authoritative. This index lists the current tree only; archived
 material lives in `archive/` and does not describe the current implementation.
 
+The documentation splits into three axes: `API_REFERENCE.md` indexes public
+functions and their parameters/returns; module manuals keep their own math,
+physics and discrete technical classifications and evidence states; and
+`ARCHITECTURE.md` owns the system boundary, the out-of-contract scope table and
+component relations.
+
 ## Architecture and ownership
 
-- [ARCHITECTURE](ARCHITECTURE.md) — zero-heap policy target, zero-coupling, platform/audio/input backend and thread model.
+- [ARCHITECTURE](ARCHITECTURE.md) — zero-heap policy target, zero-coupling, system boundary and out-of-contract scope table, component relations, and platform/audio/input backend and thread model.
 - [DECISIONS](DECISIONS.md) — definitions of the `Ruling N` tags referenced in glrender comments.
-- [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership. Status: `TARGET(CONTRACT)`; the registry header/table and the admission runner are `UNIMPLEMENTED` in this tree.
+- [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership; the registry header/table and the admission runner are not in this tree.
 - [DEVIATIONS](DEVIATIONS.md) — known syntax and ABI deviations.
 - [RELEASE_POLICY](RELEASE_POLICY.md) — internal test-tree version pin contract.
 - [PREPROCESSOR_GUARD](PREPROCESSOR_GUARD.md) — compile-time `#if` baseline guard and debt classification.
+- [PLATFORM_VERIFICATION](PLATFORM_VERIFICATION.md) — per-platform build/run verification matrix; real-Mac GUI acceptance and missing-dependency skip notes.
 
 ## Rendering, spaces and cameras
 
@@ -38,7 +45,7 @@ material lives in `archive/` and does not describe the current implementation.
 
 ## API and tests
 
-- [API_REFERENCE](API_REFERENCE.md) — public header index, status legend, rules and function-level entry index.
+- [API_REFERENCE](API_REFERENCE.md) — public function index with parameters/returns, ownership and error-convention pointers; public headers are the authoritative signature source.
 - [TESTING](TESTING.md) — test layering, build layout, reproduction commands, sanitizer/fuzz opt-in presets and gate criteria.
 
 ## Repository files and tools

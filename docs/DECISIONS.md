@@ -79,8 +79,7 @@ adapter code is present in this tree. GL/GLES is the implemented baseline;
 modules; what they share is the camera/space contract headers, the material
 and shader identity, and the RHI adapter slot. ECS, a Render Graph, and mesh
 upload batching are not shared shipped layers in this tree; asset/glTF loading
-and an asset cache are `OUT_OF_CONTRACT` under the status vocabulary defined in
-`docs/API_REFERENCE.md`, and this Ruling does not define a second status table.
+and an asset cache follow the system scope table in `docs/ARCHITECTURE.md`.
 Projection, lighting and shadow updates stay within their own module. It is not
 a split into two renderers, and it is not a per-map projection switch.
 
@@ -115,7 +114,6 @@ three distance LOD meshes per instance. These are bounded Tier 0 features, not
 full PBR/IBL, per-triangle order-independent transparency, or screen-size LOD.
 
 glTF/asset import, skinning, full PBR/IBL, post-processing, and GPU instancing
-are asset or feature layers, not prerequisites for the linear color pipeline; in
-this tree they are `OUT_OF_CONTRACT` per the status table in
-`docs/API_REFERENCE.md`, not shipped layers. This Ruling reuses that vocabulary
-instead of defining its own status words.
+are asset or feature layers, not prerequisites for the linear color pipeline;
+their contract scope is listed in the out-of-contract scope table of
+`docs/ARCHITECTURE.md`, and they are not shipped layers in this tree.

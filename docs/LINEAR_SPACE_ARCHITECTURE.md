@@ -304,8 +304,8 @@ A_{3O}=D\bigl(T_{albedo}(uv)\bigr)\odot D(\text{tint}).
 #### `P_3P`（仅 `3D perspective` 环境）
 
 材质 albedo + tint + 常量线性 grade；距离/大气 grade 为
-`OUT_OF_CONTRACT`（按 `docs/API_REFERENCE.md` 状态词表；不纳入当前契约，不新增
-参数/公共 C API/Uniform/功能承诺，语义待后续定义）：
+`OUT_OF_CURRENT_CONTRACT`（不纳入当前契约，不新增参数/公共 C API/Uniform/
+功能承诺，语义待后续定义）：
 
 \[
 A_{3P} = (1-g)\,[D(T_{albedo}(uv))\odot D(\text{tint})] + g\,C_{grade},
@@ -314,7 +314,7 @@ A_{3P} = (1-g)\,[D(T_{albedo}(uv))\odot D(\text{tint})] + g\,C_{grade},
 
 `Grade` 在线性域执行；`linear_env_3d_perspective` 与 GL 3D frame 仅实现
 常量颜色线性混合，没有按距离/大气调制的 `Grade(…, d)` 实现。距离/大气
-`Grade(…, d)` 为 `OUT_OF_CONTRACT`（不新增参数/公共 API/Uniform/
+`Grade(…, d)` 为 `OUT_OF_CURRENT_CONTRACT`（不新增参数/公共 API/Uniform/
 承诺）。它属于透视环境的色板/大气控制，不是最终显示编码。3D 正交与 3D
 透视可以在内部共享材质解码工具，但透视多出的 grade 仍是该环境自己的实现项，
 不构成公共选择。
@@ -461,10 +461,8 @@ S = ? + ? + \operatorname{func}()
   实现于 `modules/linear_space/linear_space.c`（静态库 `zcsr_linear_space`）。一次只
   选择一个封闭环境（投影身份 + S + P + L + FX 整体互斥，不拼接）。接通状态按
   env×backend 逐格查询：`zcsr_linear_space_env_backend_status` /
-  `_status_name`；GL×四格全部 `IMPLEMENTED`，Vulkan/D3D12/Metal×四格为
-  `DEFERRED` 契约槽位（无 adapter 代码；coordinator 枚举名
-  `ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED` 是代码符号，API 状态词见
-  `docs/API_REFERENCE.md`）。`zcsr_linear_space_select`
+  `_status_name`；GL×四格全部 `IMPLEMENTED`，Vulkan/D3D12/Metal×四格全部
+  `TARGET_UNIMPLEMENTED`（仅架构槽位）。`zcsr_linear_space_select`
   仅在该格 `IMPLEMENTED` 时写 `out`；未知 env/backend 或未实现格返回 false 且
   `out` 保持不变。
 - 3D 中性运行时绑定：`include/zcsr/linear_space/runtime_binding.h` +
@@ -543,9 +541,7 @@ PBR-lite，默认 Lambert 路径。3D 材质的 DISPLAY/SRGB 纹理由采样器�
 纹理直通；base color/tint/light/ambient/clear/grade/exposure 都按线性输入。
 
 **未纳入当前契约的扩展**：glTF/资产导入、骨骼动画、
-IBL/环境贴图、后处理链路归 `OUT_OF_CONTRACT`（完整范围以
-`docs/API_REFERENCE.md` 范围表为准）；Vulkan/D3D12/Metal 载体格为
-`DEFERRED` 契约槽位，无 adapter 代码。
+IBL/环境贴图、后处理链路；Vulkan/D3D12/Metal 载体格全部 `TARGET_UNIMPLEMENTED`。
 
 ## 9. 域纪律：借纪律，不借具体代数
 
@@ -683,7 +679,7 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 | `2D` | `zcsr_linear_env_2d()` | 相似变换，忽略 z | AABB 掩码 + height 衰减 | ramp / tint | 径向衰减，无 `N·L` |
 | `2.5D` | `zcsr_linear_env_2_5d()` | 高度剪切，排序键 `k(y-c_y)+z` | 线段 vs 高度棱柱 slab | ramp + 高度 tint | 三维距离 + `N·L` |
 | `3D 正交` | `zcsr_linear_env_3d_ortho()` | `view*projection`，`w=1` | 3D PCF | albedo*tint | 平行光 |
-| `3D 透视` | `zcsr_linear_env_3d_perspective()` | 透视除法 `w` | 3D PCF | albedo*tint + 常量线性 grade（距离/大气 grade 为 `OUT_OF_CONTRACT`） | 点光/聚光平方反比 |
+| `3D 透视` | `zcsr_linear_env_3d_perspective()` | 透视除法 `w` | 3D PCF | albedo*tint + 常量线性 grade（距离/大气 grade 为 `OUT_OF_CURRENT_CONTRACT`） | 点光/聚光平方反比 |
 
 公共层只保留：`zcsr_linear_compose`（外部合成）、`zcsr_shadow_pcf`（仅 3D 用）、
 `zcsr_mat4_*`（列主序变换）、`zcsr_env_config_*`（tagged config 构造）。

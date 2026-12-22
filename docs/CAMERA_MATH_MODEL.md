@@ -31,15 +31,6 @@ The camera manual uses the following status labels; each status describes only t
 | `ACCEPTED_LIMITATION` | Capability boundary or limitation explicitly accepted by the product scope | State the applicable premises; it must not be extrapolated to a general capability |
 | `OUT_OF_CURRENT_CONTRACT` | Items explicitly excluded from the current contract scope (e.g., Distance/Atmospheric Grade) | No new parameters/public API/Uniform/feature promises; semantics to be defined later |
 
-These nine labels are the math-model evidence vocabulary only. The API-level
-mapping and canonical state words are owned by `docs/API_REFERENCE.md`: a
-non-GL backend/adapter slot maps to `DEFERRED`, another absent target capability
-maps to `UNIMPLEMENTED`, and `OUT_OF_CURRENT_CONTRACT` maps to `OUT_OF_CONTRACT`.
-When a `TARGET_UNIMPLEMENTED` target field also appears in the API reference
-`OUT_OF_CONTRACT` scope table (for example IBL), the API-level contract grouping
-follows `docs/API_REFERENCE.md`; the math-model label records evidence status
-only and does not define a second contract scope.
-
 Applicable boundary of `CONFIRMED_NORMAL_TRANSFORM_LIMITATION`: only `M_3x3 = sR` is supported (`s>0`, `R` an orthogonal rotation, i.e., pure rotation with positive uniform scaling), and directions are correct; non-uniform scaling, single-axis negative scaling, multi-axis negative scaling, zero scaling, and singular matrices are currently unsupported, and before entering the current 3D GL path they must be checked at the submission boundary and explicitly rejected/error-diagnosed; incorrect normals must not be rendered silently. This limitation must not be extrapolated to support arbitrary non-uniform/negative-scale models, nor applied to 2D/2.5D.
 
 ---
@@ -93,8 +84,8 @@ flowchart TB
 
   subgraph BE["Backend profile"]
     GL["GL 3.3 Core"]
-    VK["Vulkan (`DEFERRED` contract slot)"]
-    DX["DX12 (`DEFERRED` contract slot)"]
+    VK["Vulkan (reserved slot)"]
+    DX["DX12 (reserved slot)"]
   end
 
   OUT["Screen pixels / clip / NDC / depth"]
@@ -1856,7 +1847,7 @@ d_{buf} = \frac{z_{ndc}+1}{2}
 
 If the backend uses a `[0,1]` clip depth (the common reference convention for Vulkan/D3D12/Metal) and the viewport depth range is still `[0,1]`, then `d_buf = z_ndc`. `z_ndc` is the post-divide NDC quantity, and `d_buf` is the stored depth-buffer value; neither is view depth `depth = −z_v`.
 
-**Depth fields of `env_3d_ortho` / `env_3d_perspective` (field semantics; backend adaptation is a reference convention).** The CPU oracle of both 3D envs computes `clip = projection · view · world`, then writes `clip.z / clip.w` to `out_screen->depth`; this quantity is the NDC depth `ndc_z`, not `view_depth = −z_v`, nor the depth-buffer value `d_buf`. `zcsr_linear_env_3d_ortho` and `zcsr_linear_env_3d_perspective` uniformly return `ndc_z` (under the declared clip-depth convention), do not change with backend switching, and are not directly used as GL/Vulkan/D3D12/Metal depth-buffer values. The backend adaptation layer maps that `ndc_z` to the target depth range, the clear/compare, and the projection-matrix Z row according to the profile; the GL rule is Clip `[-1,1]`, Depth Range `[0,1]`, and other backends are `DEFERRED` reference slots (the coordinator enum retains `ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED`). The naming `ndc_z = clip.z / clip.w` must not be referred to as `view_depth` or `depth_buffer`.
+**Depth fields of `env_3d_ortho` / `env_3d_perspective` (field semantics; backend adaptation is a reference convention).** The CPU oracle of both 3D envs computes `clip = projection · view · world`, then writes `clip.z / clip.w` to `out_screen->depth`; this quantity is the NDC depth `ndc_z`, not `view_depth = −z_v`, nor the depth-buffer value `d_buf`. `zcsr_linear_env_3d_ortho` and `zcsr_linear_env_3d_perspective` uniformly return `ndc_z` (under the declared clip-depth convention), do not change with backend switching, and are not directly used as GL/Vulkan/D3D12/Metal depth-buffer values. The backend adaptation layer maps that `ndc_z` to the target depth range, the clear/compare, and the projection-matrix Z row according to the profile; the GL rule is Clip `[-1,1]`, Depth Range `[0,1]`, and other backends are `TARGET_UNIMPLEMENTED` reference conventions. The naming `ndc_z = clip.z / clip.w` must not be referred to as `view_depth` or `depth_buffer`.
 
 The step size of 24-bit normalized depth is `2^-24 ≈ 5.96e-8`. The difference in `d_buf` is `Δz_ndc / 2 ≈ 3.99e-7`, corresponding to about 6.7 codes, or about 7 24-bit depth codes after rounding. The 7 codes are counts after the `d_buf ∈ [0,1]` mapping, with step size `2^-24`; the 24-bit LSB of `z_ndc ∈ [-1,1]` is `2^-23`, and the same `Δz_ndc` still corresponds to about 6.7 codes; the step sizes of the two scales must not be mixed. Depth storage format, depth range, whether the buffer is floating point, and whether reverse-Z is used all change the actual quantization; the above is an acceptance anchor under declared assumptions. This is the quantization form of z-fighting.
 
@@ -1914,7 +1905,7 @@ Vulkan's NDC `y` points down; use:
 y_{ndc} = 2\frac{m_y - v_y}{v_h} - 1
 \]
 
-Both forms may hold, but must be bound to the current backend's NDC convention. Plugging left-top-origin mouse coordinates directly into a `y`-up formula flips the image top-to-bottom. The Vulkan / D3D12 / Metal entries are public-API mathematical reference conventions with status `DEFERRED` (adapter slot, no adapter code here); on integration, the target platform API specification prevails. The viewport origin direction is another independent field (see §12.1).
+Both forms may hold, but must be bound to the current backend's NDC convention. Plugging left-top-origin mouse coordinates directly into a `y`-up formula flips the image top-to-bottom. The Vulkan / D3D12 / Metal entries are public-API mathematical reference conventions with status `TARGET_UNIMPLEMENTED`; on integration, the target platform API specification prevails. The viewport origin direction is another independent field (see §12.1).
 
 ### 7.4 Second Camera: Shadow Projection
 
@@ -2340,7 +2331,7 @@ The four projection identities each have one definition of their formula algebra
 
 This layer must have one copy per backend, and deliberate divergence is allowed:
 
-- Clip depth range: OpenGL / GLES default to `[-1, 1]`; the mathematical reference convention for Vulkan / D3D12 / Metal is `[0, 1]` (`DEFERRED` adapter slot).
+- Clip depth range: OpenGL / GLES default to `[-1, 1]`; the mathematical reference convention for Vulkan / D3D12 / Metal is `[0, 1]` (`TARGET_UNIMPLEMENTED`).
 - NDC `y` direction: OpenGL up; D3D12 up; Metal up; Vulkan down (reference convention; on integration, the target platform API specification prevails).
 - Matrix storage: GLSL column-major; HLSL commonly row-major; the writing order of `M * v` and `mul(M, v)` differs.
 - Reverse-Z: whether reverse-Z is used, and the mapping of near and far planes.
@@ -2372,9 +2363,9 @@ Vulkan and DX12 do not need "another set of projection formulas". They need anot
 
 For the dependency graph of the four environments × backends and the backend switch boundary, see `docs/CAMERA_ARCHITECTURE.md` §8.
 
-### 12.1 Backend Profile Field Specification (reference fields; GL depth rules follow the FINAL RULE below; non-GL backends are `DEFERRED` adapter slots)
+### 12.1 Backend Profile Field Specification (reference fields; GL depth rules follow the FINAL RULE below; non-GL backends are `TARGET_UNIMPLEMENTED`)
 
-**Attribution.** The backend profile describes only carrier encoding differences and does not reopen the formulas of the four projection identities. The fields in this section are a reference field specification and do not indicate that the code tree already has a profile struct; `zcsr_env_3d_config` and the neutral binding `zcsr_linear_space_3d_binding` currently do not have these fields. Writing into this section means only that the rule is settled or a reference convention exists; it does not mean any backend has implemented profile reading / adaptation. Vulkan / D3D12 / Metal are all `DEFERRED` adapter slots and do not represent existing backend implementations. The profile does not enter the env's S/P/L formulas; it is consumed only at the carrier boundary.
+**Attribution.** The backend profile describes only carrier encoding differences and does not reopen the formulas of the four projection identities. The fields in this section are a reference field specification and do not indicate that the code tree already has a profile struct; `zcsr_env_3d_config` and the neutral binding `zcsr_linear_space_3d_binding` currently do not have these fields. Writing into this section means only that the rule is settled or a reference convention exists; it does not mean any backend has implemented profile reading / adaptation. Vulkan / D3D12 / Metal are all `TARGET_UNIMPLEMENTED` and do not represent existing backend implementations. The profile does not enter the env's S/P/L formulas; it is consumed only at the carrier boundary.
 
 **GL depth state final rule (FINAL RULE):** Normal-Z is adopted; Reverse-Z is not supported; Clip Depth `[-1,1]`, Depth Range `[0,1]`, Clear Depth `= 1.0`, Depth Func `GL_LESS`, Depth Write `GL_TRUE`, Depth Test enabled. When the GL context supports `glClipControl`, initialization sets `GL_LOWER_LEFT` + `GL_NEGATIVE_ONE_TO_ONE`; when unsupported, use the traditional OpenGL convention (default `GL_LOWER_LEFT` and NDC `[-1,1]`) and must not call a nonexistent entry point. **Both the initialization stage and the Render Pass entry must explicitly reset the depth state, without depending on other modules.**
 
@@ -2412,14 +2403,14 @@ For the dependency graph of the four environments × backends and the backend sw
 | `GL_DEPTH_TEST` | Enabled at Context Created / Engine Initialized / Render Pass Entry; disabled at Render Pass Exit / Next Frame Entry | `zcsr_gl_3d_end` turns depth off; the next pass entry resets it via baseline |
 | `GL_CLIP_ORIGIN` / `GL_CLIP_DEPTH_MODE` | `GL_CLIP_ORIGIN=0x8CA1 (LOWER_LEFT)`, `GL_CLIP_DEPTH_MODE=0x935E (NEGATIVE_ONE_TO_ONE)` | Only when `ARB_clip_control` / `glClipControl` is resolved |
 
-**Reference backend table (GL rules and reference conventions in separate columns; the non-GL rows record only common mathematical conventions of public APIs, and are `DEFERRED` adapter slots at the API level; the coordinator status enum remains `ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED`):**
+**Reference backend table (GL rules and reference conventions in separate columns; the non-GL rows record only common mathematical conventions of public APIs, all `TARGET_UNIMPLEMENTED`):**
 
 | Backend | clip depth (`ndc_z`) | NDC Y direction | Viewport origin / common storage | Local state |
 |---|---|---|---|---|
 | OpenGL 3.3 Core / GLES 3.2 | Final rule `[-1,1]` (Normal-Z; when `glClipControl` is supported, initialization sets `GL_NEGATIVE_ONE_TO_ONE`; `GL_CLIP_DEPTH_MODE=0x935E`) | Up | Bottom-left / GLSL column-major, column vector `M·v`; `matrix_storage_order=column`, `multiplication_order=P·V·M` | Final rule: Depth Range `[0,1]`, Clear Depth `1.0`, Depth Func `GL_LESS`, Depth Write `GL_TRUE`, Depth Test enabled, Reverse-Z not supported; initialization and pass entry are explicitly reset by `zcsr_gl_depth_baseline_apply()`. State targets: `GL_DEPTH_FUNC=0x0201`, `GL_DEPTH_WRITEMASK=1`, `GL_DEPTH_RANGE=[0,1]`, `GL_DEPTH_CLEAR_VALUE=1.0`; main/shadow pass set `GL_LESS`, `GL_CCW`, culling direction, depth format desktop `GL_DEPTH_COMPONENT24` / Android `GL_DEPTH_COMPONENT16`; profile struct not established |
-| Vulkan | `[0,1]` | **Down** (flipped relative to GL/D3D12/Metal) | Top-left / must be explicitly adapted according to shader and upload layout | `DEFERRED` (no adapter code in this tree) |
-| Direct3D 12 | `[0,1]` | Up | Top-left / HLSL commonly row-major storage, not equal to row-vector formula | `DEFERRED` (no adapter code in this tree) |
-| Metal | `[0,1]` | Up | Top-left / matrix and uniform layout must be explicitly adapted | `DEFERRED` (no adapter code in this tree) |
+| Vulkan | `[0,1]` | **Down** (flipped relative to GL/D3D12/Metal) | Top-left / must be explicitly adapted according to shader and upload layout | `TARGET_UNIMPLEMENTED` (no adapter code in the tree) |
+| Direct3D 12 | `[0,1]` | Up | Top-left / HLSL commonly row-major storage, not equal to row-vector formula | `TARGET_UNIMPLEMENTED` (no adapter code in the tree) |
+| Metal | `[0,1]` | Up | Top-left / matrix and uniform layout must be explicitly adapted | `TARGET_UNIMPLEMENTED` (no adapter code in the tree) |
 
 **Mandatory consistency rules:**
 
@@ -2427,7 +2418,7 @@ For the dependency graph of the four environments × backends and the backend sw
 2. When switching `clip_depth_min/max` (e.g. GL `NEGATIVE_ONE_TO_ONE` ↔ `ZERO_TO_ONE`), the projection matrix, CPU unprojection/picking, and depth test/clear/compare function match in all three places simultaneously (§7.2).
 3. `vector_convention`, `matrix_storage_order`, `multiplication_order`, and API/shader interpretation are reviewed separately: correct in-memory layout does not imply correct multiplication order or vector convention, and vice versa.
 4. Backend differences not explicitly declared in the profile (texture coordinate origin, uniform layout, shader language/entry, negative viewport height) must not be silently inherited by assumption from GL; missing means fail-closed.
-5. The above content for Vulkan / D3D12 / Metal is only a mathematical reference convention; status is all `DEFERRED` (adapter slot, no adapter code in this tree).
+5. The above content for Vulkan / D3D12 / Metal is only a mathematical reference convention; status is all `TARGET_UNIMPLEMENTED`.
 
 ### 12.2 Shadow, PBR, Exposure and Grade Parameter Attribution Specification
 

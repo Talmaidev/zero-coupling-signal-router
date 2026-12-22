@@ -6,6 +6,26 @@ This repository is the engine layer. It contains independently built module libr
 
 UIM, the runtime shell, the editor and the 2.5D tools are separate repositories. They consume engine targets through CMake; the engine does not include their sources or know their product types.
 
+## System boundary and out-of-contract scope
+
+`OUT_OF_CONTRACT` is the system boundary term owned by this architecture
+document: the listed areas are explicitly outside the current contract scope.
+No public API, ABI surface, uniform, or feature commitment is made for them,
+and they must not be cited as shipped. Module manuals keep their own technical
+classifications and evidence states; this table is the single authoritative
+system-scope list.
+
+| Area | Boundary |
+|---|---|
+| glTF import | Asset import beyond the own scene serialization in `scene_io.h`. |
+| Asset cache | Runtime asset/source cache beyond the retain/reload surface in `resource.h`. |
+| Skinned mesh | Skeletal animation and skinned vertex deformation. |
+| Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite path. |
+| IBL | Image-based lighting and irradiance/environment-map sampling. |
+| Post-processing | Screen-space post passes after present. |
+| GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instance path. |
+| Asset streaming | Background or async asset streaming with loading progression. |
+
 ## Process ownership and build links
 
 Ownership (process lifetime):
@@ -44,8 +64,7 @@ invariant set id, and the pipeline requirements (`depth`, `depth_sort`,
   computation, its own View, and its own closed env
   (projection identity + S + P + L + internal effects). `zcsr_linear_space_select`
   selects exactly one closed env and one carrier slot; GL is implemented and
-  Vulkan/D3D12/Metal remain `DEFERRED` contract slots with no adapter code here.
-  The status vocabulary is owned by `docs/API_REFERENCE.md`.
+  Vulkan/D3D12/Metal remain `TARGET_UNIMPLEMENTED`. See `docs/CAMERA_ARCHITECTURE.md`.
 - `docs/CAMERA_MATH_MODEL.md` owns the canonical arithmetic, coordinate
   conventions, derivation, and acceptance values for the four projection identities.
   `docs/CAMERA_ARCHITECTURE.md` owns module ownership and carrier boundaries.
@@ -70,22 +89,19 @@ paths. "2D" and "3D" are not two engines, and they are not two scene
 semantics. They share the camera/space contract headers, material and shader
 identity, the culling/LOD facilities compiled into the active build, and the
 RHI adapter contract. Scene/ECS and a Render Graph are not shared shipped
-layers in this tree; the feature scope that is outside the current contract
-follows the `OUT_OF_CONTRACT` table in `docs/API_REFERENCE.md`, and this file
-does not define a second status vocabulary or scope list. The detail documents
-own formulas and pixel contracts; they do not own backend selection.
+layers in this tree; the asset and feature areas outside the current contract
+are listed in the System boundary and out-of-contract scope section above. The
+detail documents own formulas and pixel contracts; they do not own backend
+selection.
 
 ![GPU and platform backend architecture](assets/gpu-architecture-2026.png)
 
-### Layer status
+### Layer status and reserved slots
 
-State words follow the `docs/API_REFERENCE.md` legend; `DEFERRED` is a
-backend/adapter contract slot, not an implemented backend.
-
-| layer | state | contract slot (no adapter code here) |
+| layer | state | reserved slots |
 |---|---|---|
 | 2D / 2.5D | GL 3.3 Core path; Light2D forward/deferred | — |
-| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | glTF import and asset cache are `OUT_OF_CONTRACT`, see the API reference scope table |
+| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | Asset/feature areas outside the contract are listed in the System boundary and out-of-contract scope section above |
 | native backends | DEFERRED: adapter slot only; GL is the implemented path | D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | DEFERRED: no slot in this tree | GNM/GNMX, D3D12, NVN after platform access |
 | Web | DEFERRED: separate track | WebGL2/WebGPU |
@@ -106,9 +122,9 @@ legacy Lambert path. Transparent instances are blended after opaque instances
 and sorted back-to-front by view depth; this is per-instance sorting, not
 per-triangle order-independent transparency. The one shadow map is directional;
 point and spot lights are unshadowed in Tier 0. The pipeline does not include
-open-world streaming, ray tracing, mesh shaders, full PBR/IBL, GPU instancing,
-or a high-end post stack. glTF import, skinned meshes, and asset streaming are
-outside this API.
+open-world streaming, ray tracing, mesh shaders, or a high-end post stack; the
+asset and feature areas outside the current contract are listed in the System
+boundary and out-of-contract scope section above.
 
 ### Backend matrix and selection
 
@@ -200,9 +216,10 @@ Three rules follow from that ownership:
 - **A space bundle is not the formula.** A bundle carries ids and invariants;
   it never carries shader text or a second formula.
 
-Status labels used across those documents: `CURRENT` (current in-tree contract),
-`TARGET(CONTRACT)` (declared contract target), `UNIMPLEMENTED` (not present in
-this tree and must not be cited as shipped).
+API function and interface conventions are indexed in `docs/API_REFERENCE.md`;
+each module manual keeps its own technical classification and evidence state,
+and this architecture document owns the system boundary, the out-of-contract
+scope table, and component relations.
 
 ## Zero-Heap Policy
 
