@@ -5,6 +5,10 @@
  * This header includes NO OS header.  Thread/sync primitives and the playback
  * backend live behind the declarations below; the leaf TUs are the only files
  * that see <windows.h>, <mmsystem.h> or <pthread.h>.
+ *
+ * 可移植音频核心（audio.c）与平台叶子文件（audio_win32.c / audio_posix.c）之间的
+ * 私有接口。本头不包含任何 OS 头。线程/同步原语和播放后端位于下列声明之后；叶子
+ * 翻译单元是唯一可见 <windows.h>、<mmsystem.h> 或 <pthread.h> 的文件。
  */
 #ifndef ZCSR_AUDIO_INTERNAL_H
 #define ZCSR_AUDIO_INTERNAL_H
@@ -54,7 +58,8 @@ struct zcsr_audio {
     unsigned tail;
     char current_id[ZCSR_AUDIO_ID_CAP];
     /* Thread/sync primitives owned by the portable core; the platform leaves
-     * provide only the playback backend. */
+     * provide only the playback backend.
+     * 线程/同步原语由可移植核心持有；平台叶子只提供播放后端。 */
     zcsr_thread thread;
     zcsr_mutex mutex;
     zcsr_cond cond;

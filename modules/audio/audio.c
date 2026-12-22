@@ -2,7 +2,9 @@
 /* Audio core: WAV command thread; signals-only (PLAY/STOP).
  * Includes ONLY shared contracts and the module's own private interface.
  * Thread/sync primitives and the playback backend live in audio_win32.c /
- * audio_posix.c; this TU is OS-neutral. */
+ * audio_posix.c; this TU is OS-neutral.
+ * 音频核心：WAV 命令线程；仅信号（PLAY/STOP）。仅包含共享契约和模块私有接口。
+ * 线程/同步原语和播放后端位于 audio_win32.c / audio_posix.c；本翻译单元与 OS 无关。 */
 #if !ZCSR_PLATFORM_IS_WINDOWS && !defined(_POSIX_C_SOURCE)
 #  define _POSIX_C_SOURCE 200809L
 #endif
@@ -14,7 +16,10 @@
 
 /* 64-bit file offset / seek wrappers: chunk positions must not accumulate in a
  * 32-bit long (Windows long is 32-bit; 32-bit POSIX off_t is 32-bit too).
- * Windows uses _fseeki64/_ftelli64; POSIX uses fseeko/ftello with off_t. */
+ * Windows uses _fseeki64/_ftelli64; POSIX uses fseeko/ftello with off_t.
+ * 64 位文件偏移/seek 包装：chunk 位置不能累积在 32 位 long 中（Windows long 为
+ * 32 位；32 位 POSIX off_t 也是 32 位）。Windows 使用 _fseeki64/_ftelli64；POSIX
+ * 使用 fseeko/ftello 和 off_t。 */
 #if ZCSR_PLATFORM_IS_WINDOWS
 typedef int64_t zcsr_off64_t;
 #define zcsr_seek64(f, off, whence) _fseeki64((f), (off), (whence))
