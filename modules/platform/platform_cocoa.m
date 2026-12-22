@@ -1,6 +1,22 @@
 /* Cocoa (macOS) backend for the platform surface. Objective-C, compiled only on Apple.
  * Implements the C-ABI shim declared in platform_cocoa.h. Includes ONLY the same-module
  * shim/internal headers and the system Cocoa framework — no cross-module includes.
+ * Cocoa（macOS）平台 surface 后端。Objective-C，仅在 Apple 平台编译。实现
+ * platform_cocoa.h 声明的 C-ABI shim。仅包含同模块 shim/internal 头和系统 Cocoa
+ * 框架——无跨模块 include。
+ *
+ * Status (recorded truthfully):
+ *   - Window/display APIs changed from placeholder false to a real AppKit
+ *     implementation (NSScreen / setStyleMask / setContentSize /
+ *     contentRectForFrameRect / backingScaleFactor / toggleFullScreen).
+ *   - Source is selected by the Apple CMake branch and compiled in the macOS CI
+ *     job; the real GUI acceptance path is docs/PLATFORM_VERIFICATION.md. The first
+ *     Mac build should focus on checking __bridge under ARC,
+ *     maximumFramesPerSecond availability, and toggleFullScreen asynchrony.
+ *   - Default window style remains borderless + transparent + always-on-top (overlay
+ *     semantics, matching the Win32 BORDERLESS default). The caller must explicitly
+ *     set_mode(WINDOWED) to get a normal application window (title bar / resizable /
+ *     normal layer).
  *
  * 状态（如实记录）：
  *   - 窗口/显示 API 已从"占位 false"改为真实 AppKit 实现（NSScreen / setStyleMask /
@@ -22,7 +38,9 @@
 
 /* One focus-tracked window per process is enough for this surface contract.
  * The observer is installed at create and removed at destroy; no polling and
- * no per-frame AppKit calls. */
+ * no per-frame AppKit calls.
+ * 本 surface 契约下，每个进程一个焦点跟踪窗口即可。观察者在 create 时安装、
+ * destroy 时移除；不轮询，也不做每帧 AppKit 调用。 */
 static id g_cocoa_focus_observer_key;
 static id g_cocoa_focus_observer_resign;
 static void* g_cocoa_focus_window;
@@ -130,7 +148,9 @@ static void zcsr_cocoa_ensure_app(void) {
     [NSApplication sharedApplication];
     g_cocoa_app_delegate = [[ZCSRAppDelegate alloc] init];
     [NSApp setDelegate:g_cocoa_app_delegate];
-    /* Accessory: shows windows without a Dock icon / menu bar takeover — fits an overlay.
+    /* Accessory: shows windows without a Dock icon / menu bar takeover — fits an
+     * overlay. set_mode(WINDOWED) switches to Regular.
+     * Accessory：无 Dock 图标/菜单栏接管地显示窗口——适合 overlay。
      * set_mode(WINDOWED) 会切到 Regular。 */
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     zcsr_cocoa_install_app_menu();
@@ -169,11 +189,14 @@ void* zcsr_cocoa_window_create(const char* title, int x, int y, int w, int h) {
         [window setTitle:[NSString stringWithUTF8String:(title ? title : "zcsr")]];
         [window setOpaque:NO];
         [window setBackgroundColor:[NSColor clearColor]];
-        [window setLevel:NSStatusWindowLevel];   /* always-on-top overlay */
+        [window setLevel:NSStatusWindowLevel];   /* always-on-top overlay / 置顶 overlay */
         [window setIgnoresMouseEvents:NO];
-        /* overlay 无标题栏，用整窗拖动替代 Win32 的 drag region */
+        /* Overlay has no title bar; use whole-window dragging instead of the Win32
+         * drag region.
+         * overlay 无标题栏，用整窗拖动替代 Win32 的 drag region */
         [window setMovableByWindowBackground:YES];
-        /* ARC 下由我们持有引用，close 时不要自动释放 */
+        /* Under ARC we hold the reference; do not automatically release on close.
+         * ARC 下由我们持有引用，close 时不要自动释放 */
         [window setReleasedWhenClosed:NO];
         [window makeKeyAndOrderFront:nil];
 
@@ -214,7 +237,7 @@ void zcsr_cocoa_window_pump(void* ns_window) {
     }
 }
 
-/* ---- 窗口模式 / 尺寸 / 缩放 ---- */
+/* ---- Window mode / size / scale ---- / ---- 窗口模式 / 尺寸 / 缩放 ---- */
 
 int zcsr_cocoa_window_set_mode(void* ns_window, int mode) {
     if (!ns_window || mode < 0 || mode > 2) return 0;
@@ -222,16 +245,16 @@ int zcsr_cocoa_window_set_mode(void* ns_window, int mode) {
         NSWindow* window = (__bridge NSWindow*)ns_window;
         NSWindowStyleMask mask = [window styleMask];
 
-        if (mode == 2) {   /* FULLSCREEN */
+        if (mode == 2) {   /* FULLSCREEN / 全屏 */
             if ((mask & NSWindowStyleMaskFullScreen) == 0) {
                 [window toggleFullScreen:nil];
             }
             return 1;
         }
         if ((mask & NSWindowStyleMaskFullScreen) != 0) {
-            [window toggleFullScreen:nil];  /* 先退出原生全屏 */
+            [window toggleFullScreen:nil];  /* Exit native fullscreen first / 先退出原生全屏 */
         }
-        if (mode == 0) {   /* WINDOWED */
+        if (mode == 0) {   /* WINDOWED / 普通窗口 */
             [window setStyleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                   NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)];
             [window setLevel:NSNormalWindowLevel];
@@ -266,7 +289,11 @@ void zcsr_cocoa_window_get_content_size(void* ns_window, int* w, int* h) {
     if (!ns_window) return;
     @autoreleasepool {
         NSWindow* window = (__bridge NSWindow*)ns_window;
-        /* contentRectForFrameRect 扣掉标题栏/边框；返回值按 client pixel 契约
+        /* contentRectForFrameRect subtracts the title bar/border; the return value
+         * follows the client pixel contract and multiplies backingScaleFactor, not
+         * AppKit points.
+         *
+         * contentRectForFrameRect 扣掉标题栏/边框；返回值按 client pixel 契约
          * 乘 backingScaleFactor，而不是 AppKit 的 point。 */
         NSRect content = [window contentRectForFrameRect:[window frame]];
         CGFloat scale = [window backingScaleFactor];
@@ -302,7 +329,7 @@ int zcsr_cocoa_window_move_to_screen(void* ns_window, int index) {
     return 1;
 }
 
-/* ---- 显示器枚举 ---- */
+/* ---- Display enumeration ---- / ---- 显示器枚举 ---- */
 
 int zcsr_cocoa_screen_count(void) {
     @autoreleasepool {
@@ -328,7 +355,9 @@ int zcsr_cocoa_screen_info(int index, int* out_id, char* out_name, int name_cap,
         primary_top = [primary frame].size.height;
 
         if (out_id) *out_id = index;
-        /* AppKit 原点在左下，工程约定是左上：y_top = primaryHeight - (y + h) */
+        /* AppKit origin is lower-left; project convention is upper-left:
+         * y_top = primaryHeight - (y + h).
+         * AppKit 原点在左下，工程约定是左上：y_top = primaryHeight - (y + h) */
         if (out_x) *out_x = (int)llround(frame.origin.x);
         if (out_y) *out_y = (int)llround(primary_top - (frame.origin.y + frame.size.height));
         if (out_w) *out_w = (int)llround(frame.size.width);
@@ -353,7 +382,8 @@ int zcsr_cocoa_screen_info(int index, int* out_id, char* out_name, int name_cap,
 
 #endif /* __APPLE__ */
 
-/* ---- C 侧：surface 生命周期 + 平台契约 ---- */
+/* ---- C side: surface lifecycle + platform contract ---- /
+ * ---- C 侧：surface 生命周期 + 平台契约 ---- */
 #if defined(__APPLE__)
 #include "platform_cocoa.h"
 #include "platform_internal.h"
@@ -377,7 +407,7 @@ zcsr_surface* zcsr_surface_create(const char* title, zcsr_rect bounds) {
     }
 
     surface->ns_window = window;
-    surface->mode = ZCSR_WINDOW_BORDERLESS;   /* 与 Win32 create 的默认一致 */
+    surface->mode = ZCSR_WINDOW_BORDERLESS;   /* matches the Win32 create default / 与 Win32 create 的默认一致 */
     surface->width = bounds.w;
     surface->height = bounds.h;
     surface->close_requested = false;
@@ -460,7 +490,7 @@ void zcsr_surface_pump_events(zcsr_surface* s) {
 
 int zcsr_display_count(void) {
     int n = zcsr_cocoa_screen_count();
-    return (n > 0) ? n : 1;   /* 契约：永远至少 1 */
+    return (n > 0) ? n : 1;   /* contract: always at least 1 / 契约：永远至少 1 */
 }
 
 bool zcsr_display_get(int index, zcsr_display_info* out) {
@@ -473,7 +503,9 @@ bool zcsr_display_get(int index, zcsr_display_info* out) {
 
     if (!zcsr_cocoa_screen_info(index, &id, name, (int)sizeof(name),
                                 &x, &y, &w, &h, &refresh, &scale, &primary)) {
-        /* 枚举失败时只允许 index 0 退回 fallback，保持 count>=1 的契约 */
+        /* On enumeration failure, only index 0 may fall back to fallback, preserving
+         * the count>=1 contract.
+         * 枚举失败时只允许 index 0 退回 fallback，保持 count>=1 的契约 */
         if (index != 0) return false;
         *out = zcsr_unknown_display(0);
         return true;
@@ -496,7 +528,9 @@ bool zcsr_surface_set_mode(zcsr_surface* s, zcsr_window_mode mode) {
     if (!zcsr_cocoa_window_set_mode(s->ns_window, (int)mode)) return false;
     s->mode = mode;
     if (mode == ZCSR_WINDOW_FULLSCREEN) {
-        /* 全屏尺寸由 AppKit 决定，读回来作为新的客户区尺寸 */
+        /* Fullscreen size is decided by AppKit; read it back as the new client-area
+         * size.
+         * 全屏尺寸由 AppKit 决定，读回来作为新的客户区尺寸 */
         zcsr_cocoa_window_get_content_size(s->ns_window, &s->width, &s->height);
     }
     return true;
