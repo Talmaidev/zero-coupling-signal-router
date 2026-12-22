@@ -27,8 +27,7 @@ independent generation source and generated products (see
 There is no generic camera, scene camera, or compatibility perspective camera
 shell; the four strong-typed cameras above are the only projections. The closed environment
 coordinator `zcsr_linear_space_select` selects one environment plus one carrier slot
-(GL implemented; Vulkan/D3D12/Metal are `DEFERRED` contract slots with no adapter code;
-state words follow `docs/API_REFERENCE.md`).
+(GL implemented; Vulkan/D3D12/Metal `TARGET_UNIMPLEMENTED`).
 
 The four classes are also four **render-environment identities**: each
 environment owns its projection plus the shadow/palette/light formulas that are

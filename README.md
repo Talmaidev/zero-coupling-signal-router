@@ -9,9 +9,9 @@ size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻�
 
 - 提供：2D 正交、2.5D height-shear、3D 正交、透视四类强类型相机的投影数学；2D/2.5D
   有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D 线性管线。
-- 能力边界与状态口径唯一来源是 `docs/API_REFERENCE.md` 的状态表、`DEFERRED` 后端契约
-  槽位与 `OUT_OF_CONTRACT` 范围表；空间分类、bundle 字段与 fail-closed 规则以
-  `docs/SPACE_CONTRACT.md` 为准，函数入口索引见 `docs/API_REFERENCE.md`。
+- 系统能力边界、契约外范围与组件关系见 `docs/ARCHITECTURE.md`；空间分类、bundle
+  字段与 fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准，函数入口与接口约定见
+  `docs/API_REFERENCE.md`。
 
 ## 最小快速开始
 
@@ -56,7 +56,7 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
 
 - macOS 覆盖状态：仓库包含 Cocoa 源码、CMake Apple 分支与 `macos-build` CI
   路径；本 Windows 本机核验不覆盖 Apple 硬件运行。真实 macOS GUI 验收以
-  `tools/verify_macos_linear.sh` 为准，构建/运行状态见 `docs/MACOS_VERIFICATION.md`。
+  `tools/verify_macos_linear.sh` 为准，构建/运行状态见 `docs/PLATFORM_VERIFICATION.md`。
 
 - 内部版本：1.0.0（`zcsr/version.h` 的 `ZCSR_VERSION_STRING`）；测试树版本 pin 契约
   见 `docs/RELEASE_POLICY.md`。
@@ -159,7 +159,7 @@ cmake --build <build-root>/<repo>/macos -j
 
 GL 后端用例需要真实 GUI session。macOS CI 作业运行配置内 CTest；缺少 FFmpeg/libwebp
 时，对应媒体后端注册为显式 skip。真实 Mac 上的 NSOpenGL/线性帧 GUI 验收由独立脚本
-`tools/verify_macos_linear.sh` 完成，见 `docs/MACOS_VERIFICATION.md`。
+`tools/verify_macos_linear.sh` 完成，见 `docs/PLATFORM_VERIFICATION.md`。
 
 Android（NDK r27c，ABI `arm64-v8a`，Android 13+ / API 33+）：
 
