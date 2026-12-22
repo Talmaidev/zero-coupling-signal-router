@@ -312,8 +312,10 @@ Cross-repo / tooling / CI alignment (internal)
   glTF/asset cache/skinning are reserved Tier 0 slots.
 - Docs: Ruling 12/13/14 wording matches the landed scene layer; ECS/Render
   Graph/asset/glTF sharing are reserved slots; RENDER2D contract symbol and
-  section references are aligned; the API reference has a five-state status
-  legend mapped to the camera math-model nine states; the Android baseline is
+  section references are aligned; the API reference is a function/parameter
+  index with the public headers as signature authority, the out-of-contract
+  scope table lives in ARCHITECTURE, and module manuals keep their own
+  technical classification and evidence vocabulary; the Android baseline is
   NDK r27c / API 33 (Android 13+); `mesh_presets` is listed in the README module table.
 - CI: the macOS job now runs CTest; Android CI stays on NDK r27c and
   `ANDROID_PLATFORM=android-33`.
