@@ -327,7 +327,7 @@ Cross-repo / tooling / CI alignment (internal)
 - Cocoa platform, GL, input, inputext and audio sources are selected only by
   the Apple CMake branch and are compiled by the macOS CI job; real-Mac
   NSOpenGL/linear-frame GUI acceptance runs through `tools/verify_macos_linear.sh`
-  and is recorded in `docs/MACOS_VERIFICATION.md`.
+  and is recorded in `docs/PLATFORM_VERIFICATION.md`.
 - Linux GCC headless build fixes: the generated public-header probe marks its
   symbol-reference array `__attribute__((unused))` on GCC/Clang, the
   `public_header_guards` audit regex drops an invalid CMake escape, the
@@ -336,3 +336,25 @@ Cross-repo / tooling / CI alignment (internal)
 - Windows MSVC build: the `zcsr_mesh_presets` libm link is guarded to
   Unix/non-Apple; MSVC resolves sinf/cosf/sqrtf through the CRT and has no
   separate libm, so the Windows link does not request a nonexistent `m`.
+- Documentation ownership: `docs/API_REFERENCE.md` indexes functions,
+  parameters/returns, ownership and error conventions and points to the public
+  headers as the signature authority; the out-of-contract system scope table
+  and component relations live in `docs/ARCHITECTURE.md`; module manuals keep
+  their own technical classifications and evidence vocabulary. The README and
+  `docs/README.md` navigation describe these three axes, and platform
+  verification points to `docs/PLATFORM_VERIFICATION.md`.
+- Android media probe: optional FFmpeg/libwebp use the ABI-specific prebuilt
+  root `third_party/prebuilt/android-<abi>` (falling back to `android` when
+  the ABI root is absent), overridable through `ZCSR_FFMPEG_ROOT` and
+  `ZCSR_LIBWEBP_ROOT`; it shares the header-and-library fail-closed skip and
+  the FFmpeg LGPL/GPL/non-free license gate with the other hosts, and the T0
+  format list is unchanged.
+- Verification notes: `docs/MACOS_VERIFICATION.md` is replaced by
+  `docs/PLATFORM_VERIFICATION.md`, a four-host matrix for Windows, Linux,
+  macOS and Android; the macOS GUI acceptance script and Cocoa source mapping
+  are retained. The Android CI shell does not link the optional media
+  backends.
+- `tools/check_media_deps.sh` recognizes MSYS/MINGW/Cygwin as the Windows
+  probe and supports `.lib`, `.dll.a`, `.dll` and `ffmpeg.exe`; it remains
+  read-only and was checked locally against the win64 prebuilt tree with the
+  Git sh.
