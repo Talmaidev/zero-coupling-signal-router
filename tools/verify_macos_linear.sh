@@ -2,6 +2,8 @@
 # macOS 1.0 gate for the unified linear frame. Run on a real Mac with a GUI
 # session (not a headless CI box): the glrender test creates an NSOpenGL
 # surface and reads the real backbuffer.
+# 中文对照：统一 linear frame 的 macOS 1.0 门禁；必须在有 GUI 会话的真实 Mac 运行，
+# 不能是无头 CI：glrender 测试创建 NSOpenGL surface 并读取真实 backbuffer。
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
