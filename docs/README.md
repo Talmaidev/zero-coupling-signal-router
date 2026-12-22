@@ -31,9 +31,9 @@ component relations.
 - [CAMERA_MATH_MODEL](CAMERA_MATH_MODEL.md) — coordinate conventions, projection identities, restricted bridging, clipping/depth, unprojection/picking and acceptance values.
 - [PROJECTION_SOURCE_CONTRACT](PROJECTION_SOURCE_CONTRACT.md) — where the 2D/2.5D projection formulas live: per-camera source JSON, generated products and their guards.
 - [COLOR_LIGHT_SHADOW_CONTRACT](COLOR_LIGHT_SHADOW_CONTRACT.md) — cross-module color / light / shadow contract.
-- [LIGHT2D_MATH_MODEL](LIGHT2D_MATH_MODEL.md) — Light2D math and design baseline.
-- [LIGHT2D_INTEGRATION](LIGHT2D_INTEGRATION.md) — Light2D integration layer and implementation contract.
-- [LIGHT2D_PIPELINE_MAP](LIGHT2D_PIPELINE_MAP.md) — Light2D pipeline structure, file responsibilities and boundaries.
+- [LIGHT2D_MATH_MODEL](LIGHT2D_MATH_MODEL.md) — zcsr_light2d math and design baseline.
+- [LIGHT2D_INTEGRATION](LIGHT2D_INTEGRATION.md) — zcsr_light2d integration layer and implementation contract.
+- [LIGHT2D_PIPELINE_MAP](LIGHT2D_PIPELINE_MAP.md) — zcsr_light2d pipeline structure, file responsibilities and boundaries.
 - [TIER_OPTION_CONTRACT](TIER_OPTION_CONTRACT.md) — layout / sort / persistent-ring compile-time axis legal value tables and guards.
 - [DETERMINISM](DETERMINISM.md) — time ownership, frame-hash domains, headless corpus scope and cross-platform comparison tiers; replay, hash and corpus status.
 

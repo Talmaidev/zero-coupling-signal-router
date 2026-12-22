@@ -60,7 +60,7 @@ flowchart TB
     U_SPR["modules/sprite"]
     U_SUB["modules/scene_submit and scene_render"]
     U_UI["modules/ui GL backend v2"]
-    U_3D["3D scene path via gl_render3d.h"]
+    U_3D["3D scene pipeline via gl_render3d.h"]
   end
 
   subgraph API["Public boundary: include/zcsr/gl_render.h"]
@@ -151,7 +151,7 @@ ring, latch and validators of section 8.
 
 Creation is a fixed order: platform init first (ending with GLAD base-entry
 loading and actual-context validation, sections 2.1 and 10), then capability
-detection, then core init, then the instanced ring, then the Light2D extension.
+detection, then core init, then the instanced ring, then the zcsr_light2d extension.
 The ring's admission gate is a separate decision with exactly three exits:
 persistent ring, degraded `GL_DYNAMIC_DRAW` ring, or failed renderer creation.
 

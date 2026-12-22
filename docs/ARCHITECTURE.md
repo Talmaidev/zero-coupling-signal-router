@@ -23,7 +23,7 @@ system-scope list.
 | Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite pipeline. |
 | IBL | Image-based lighting and irradiance/environment-map sampling. |
 | Post-processing | Screen-space post passes after present. |
-| GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instance path. |
+| GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instanced draw path. |
 | Asset streaming | Background or async asset streaming with loading progression. |
 
 ## Process ownership and build links
@@ -100,7 +100,7 @@ selection.
 
 | layer | state | reserved slots |
 |---|---|---|
-| 2D / 2.5D | GL 3.3 Core pipeline; Light2D forward/deferred | — |
+| 2D / 2.5D | GL 3.3 Core pipeline; zcsr_light2d forward/deferred | — |
 | 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | Asset/feature areas outside the contract are listed in the System boundary and out-of-contract scope section above |
 | native backends | DEFERRED: adapter slot only; GL is the implemented pipeline | D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | DEFERRED: no slot in this tree | GNM/GNMX, D3D12, NVN after platform access |
@@ -186,13 +186,13 @@ Two boundaries are explicit:
   does not change camera math, material semantics, or the reserved
   Scene/Render Graph slots.
 
-The current 1.0 platform table is the shipping path; the native backends above
+The current 1.0 platform table is the shipping build; the native backends above
 are deferred design slots, not claims about code in this tree. Web is a deferred
 design slot on the same basis.
 
 The network/online layer is separate from the GPU backend decision. Transport,
 versioned protocol, lobby/matchmaking/relay, replay, telemetry, and the
-single-player auth/update path form their own module boundary; they do not enter
+single-player authentication/update flow form their own module boundary; they do not enter
 the GL 3D slice.
 
 
@@ -265,7 +265,7 @@ The native debug overlay and 2.5D workspace live in the `zcsr_tools` repository,
 | Android | ANativeWindow | EGL + OpenGL ES | AAudio | AInputEvent |
 | macOS | Cocoa | NSOpenGL | AudioUnit | Cocoa events |
 
-This table is the current 1.0 shipping path. D3D12, VK, and Metal are DEFERRED
+This table is the current 1.0 shipping build. D3D12, VK, and Metal are DEFERRED
 design slots described in "Render architecture"; they are not implemented in
 this tree and must not be cited as shipped. Web is DEFERRED.
 

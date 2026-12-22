@@ -32,7 +32,7 @@ flowchart TB
 
   subgraph L3["L3 Carriers (consume the selected contract; do not own a second copy of formulas)"]
     PA["Path A CPU projection quad / sprite"]
-    L2G["Light2D geo VS + deferred (2D k=0 / 2.5D k=height_shear)"]
+    L2G["zcsr_light2d geo VS + deferred (2D k=0 / 2.5D k=height_shear)"]
     G3["GL 3D carrier glrender_3d / glrender_3d_scene<br/>Consumes the binding view/proj/S/P/L/palette/lights directly"]
   end
 
@@ -83,7 +83,7 @@ Reading rules:
 - **L0 selects only; it produces no formulas.** `zcsr_linear_space_select` selects one closed env and one backend slot per call; the env is not switched within a frame, and the backend is not switched per map or per mode. An unknown env, unknown backend, or unimplemented slot returns `false` and writes no output; there is no rename or disguised fallback.
 - **L1 is four parallel strong-typed camera types.** Each node internally contains its own parameters, coordinate convention, own View, forward projection, inverse mapping, and failure conditions; there is no "one camera + projection id" and no "one shared View".
 - **L1 to L2 is a one-to-one strong binding.** Each camera type feeds only its own env; an env cannot swap only the projection slot while keeping another S/P/L.
-- **L3 consumes the contract only.** A carrier must not hold a second copy of view/projection/S/P/L formulas: 2D/2.5D carriers consume only the camera View uniform; 3D carriers consume only the view/projection/S/P/L/palette/lights provided by the neutral 3D bindinging, and do not rebuild a second view/proj from eye/target/up, nor independently define a second S/P/L.
+- **L3 consumes the contract only.** A carrier must not hold a second copy of view/projection/S/P/L formulas: 2D/2.5D carriers consume only the camera View uniform; 3D carriers consume only the view/projection/S/P/L/palette/lights provided by the neutral 3D binding, and do not rebuild a second view/proj from eye/target/up, nor independently define a second S/P/L.
 - **L4 is consumed read-only.** The shared layer provides the linear workspace, D/Q, linear compose, vector/matrix, and PCF utilities; it carries no env selection and does not define a projection for any camera type.
 - **L5 re-encodes only the carrier.** The backend profile describes encoding differences such as the clip depth range, NDC Y direction, matrix layout, and reverse-Z; it does not reopen projection formulas.
 - **Dashed lines mean "restricted adapter" or "reserved, unconnected slot"**; they do not mean identity merge. The 2.5D bridge only converts 3D orthographic parameters to 2.5D parameters under the yaw=0, roll=0 condition; it changes neither side's formula and is not a new camera type.
@@ -111,9 +111,9 @@ Every projection identity has a unique strong-typed enum name, a unique matched 
 Status labels: `CONFIRMED_MATH` (math/derivation confirmed), `CONFIRMED_NORMAL_TRANSFORM_LIMITATION` (normal-transform limitation confirmed for the complete source chain; does not mean the implementation is correct), `TARGET_UNIMPLEMENTED` (target capability or backend not implemented), `ACCEPTED_LIMITATION` (product-accepted capability boundary), `OUT_OF_CURRENT_CONTRACT` (explicitly excluded from the current contract, e.g. Distance/Atmospheric Grade). A settled rule is distinct from implementation status: reserved slots that are not wired up are not labeled implemented.
 
 - The four camera types each run an independent complete computation and hold their own View; module boundaries are not merged into a common base struct or a common rotation API.
-- The four `ENV_*` pure-C modules and `zcsr_linear_env_id` already exist. 2D / 2.5D bind the lighting pass through the Light2D minimal input contract; the two 3D envs hand view/projection/S/P/L to the GL 3D carrier through the neutral 3D bindinging.
-- Light2D does not select an environment internally, does not call a render environment factory, and does not receive a whole render environment object: render environment selection is done by the external Coordinator and passed in as the minimal `zcsr_light2d_env_input`. The mapping helper `zcsr_light2d_env_kind_from_linear_env` is declared in `include/zcsr/linear_space/light2d_bridge.h`; `light2d.h` does not include any `linear_space` header. Unbound or mismatched camera type fails closed at lighting begin, with no LEGACY fallback.
-- The GL 3D linear pipeline is the only implemented 3D carrier: it consumes the neutral 3D bindinging's view/projection/S/P/L/palette/lights; when the binding is illegal, `zcsr_gl_3d_begin` rejects before any GL state is modified. Vulkan / DX12 / Metal adapters are reserved slots; there is no adapter code in the tree.
+- The four `ENV_*` pure-C modules and `zcsr_linear_env_id` already exist. 2D / 2.5D bind the lighting pass through the zcsr_light2d minimal input contract; the two 3D envs hand view/projection/S/P/L to the GL 3D carrier through the neutral 3D binding.
+- zcsr_light2d does not select an environment internally, does not call a render environment factory, and does not receive a whole render environment object: render environment selection is done by the external Coordinator and passed in as the minimal `zcsr_light2d_env_input`. The mapping helper `zcsr_light2d_env_kind_from_linear_env` is declared in `include/zcsr/linear_space/light2d_bridge.h`; `light2d.h` does not include any `linear_space` header. Unbound or mismatched camera type fails closed at lighting begin, with no LEGACY fallback.
+- The GL 3D linear pipeline is the only implemented 3D carrier: it consumes the neutral 3D binding's view/projection/S/P/L/palette/lights; when the binding is illegal, `zcsr_gl_3d_begin` rejects before any GL state is modified. Vulkan / DX12 / Metal adapters are reserved slots; there is no adapter code in the tree.
 
 ## 2. Ownership Map
 
@@ -135,8 +135,8 @@ flowchart LR
 
   subgraph CAR["Carriers"]
     PA["Path A CPU quad / sprite"]
-    L2G["Light2D geo VS + deferred"]
-    BIND["Neutral 3D bindinging"]
+    L2G["zcsr_light2d geo VS + deferred"]
+    BIND["Neutral 3D binding"]
     G3["glrender_3d / glrender_3d_scene"]
   end
 
@@ -160,7 +160,7 @@ Ownership rules:
 ### 2.1 Zero-Coupling Definition and Dependency Trade-offs
 
 - Zero-coupling = not depending on another module's internal implementation, and not being reverse-linked by an env / camera to the GL carrier; not calling another module's static / internal functions and not including another module's internal header; orchestration goes through the host over stable boundaries. **It does not mean there is no interface contract.** A public strong-typed ABI / header / opaque handle dependency is not an implementation-layer dependency: reading public struct fields through public entries and constructing a neutral binding are coordination adaptation and do not constitute implementation coupling. Contracts are owned by the host / ABI boundary; modules expose only the minimal public entry.
-- Coordination-adaptation exceptions (registered alongside `zcsr_scene_submit_*`): `zcsr_linear_space_bind_3d_ortho` / `zcsr_linear_space_bind_3d_persp` (3D bindinging builders that construct the neutral 3D bindinging through the public `view_make` and public struct fields), `zcsr_linear_space_bind_light_ortho`, and the CPU oracle of each env (`env->project` / `shadow` / `palette` / `light` test ground truth). These exceptions read only public strong-typed data, do not reverse-change camera ownership, do not link the GL carrier, and do not call camera internals; the GL carrier must not depend on camera internals.
+- Coordination-adaptation exceptions (registered alongside `zcsr_scene_submit_*`): `zcsr_linear_space_bind_3d_ortho` / `zcsr_linear_space_bind_3d_persp` (3D binding builders that construct the neutral 3D binding through the public `view_make` and public struct fields), `zcsr_linear_space_bind_light_ortho`, and the CPU oracle of each env (`env->project` / `shadow` / `palette` / `light` test ground truth). These exceptions read only public strong-typed data, do not reverse-change camera ownership, do not link the GL carrier, and do not call camera internals; the GL carrier must not depend on camera internals.
 - Camera type and env modules are pure C, with no GL header, no heap, no window, and no renderer-target link; carriers consume their public contract.
 - Small vector / matrix operations may keep an independent implementation inside each camera type (each camera computes only what it needs); whether to switch to an existing stable math library is an independent architecture decision and does not change the ownership boundaries above.
 
@@ -226,10 +226,10 @@ An `env` is a matched set, not an assembleable control cell. The public slots of
 
 | env (strong-typed enum) | projection identity (camera type) | shadow `S` | palette `P` | lighting `L` | internal FX `FX` | current carrier status |
 |---|---|---|---|---|---|---|
-| `ZCSR_LINEAR_ENV_2D` | `ZCSR_SPACE_2D_ORTHO` / `CAM_2D` | `S_2D`: 2D AABB mask/extrusion | `P_2D`: indexed palette/ramp | `L_2D`: radial light, 2D distance, no `N·L` | `FX_2D`: 2D art approximation (this env only) | Path A sprite CPU mapping + Light2D deferred minimal-input binding |
-| `ZCSR_LINEAR_ENV_2_5D` | `ZCSR_SPACE_2_5D_SHEAR` / `CAM_2_5D` | `S_2.5D`: height-prism ray/mask | `P_2.5D`: ramp + height tint | `L_2.5D`: 3D distance + `N·L`, radial fade | `FX_2.5D`: effects inside the height-shear view | Light2D geo VS (`u_k`) + deferred minimal-input binding |
-| `ZCSR_LINEAR_ENV_3D_ORTHO` | `ZCSR_SPACE_3D_ORTHO` / `CAM_3D_ORTHO` | `S_3O`: directional light shadow map (orthographic projection) | `P_3O`: material albedo + tint | `L_3O`: parallel light, no distance attenuation (albedo·tint + PCF) | `FX_3O`: effects inside the orthographic view | neutral 3D bindinging -> GL 3D carrier; parallel-light strategy only |
-| `ZCSR_LINEAR_ENV_3D_PERSPECTIVE` | `ZCSR_SPACE_PERSPECTIVE` / `CAM_3D_PERSP` | `S_3P`: single directional shadow map (Tier 0; point/spot do not project) | `P_3P`: material + tint + linear grade | `L_3P`: point/spot light, `1/r²` attenuation + spot smoothcone | `FX_3P`: effects inside the perspective view (grade belongs to `P_3P` / this env; Distance/Atmospheric Grade is `OUT_OF_CURRENT_CONTRACT`) | neutral 3D bindinging -> GL 3D carrier; point/spot strategy |
+| `ZCSR_LINEAR_ENV_2D` | `ZCSR_SPACE_2D_ORTHO` / `CAM_2D` | `S_2D`: 2D AABB mask/extrusion | `P_2D`: indexed palette/ramp | `L_2D`: radial light, 2D distance, no `N·L` | `FX_2D`: 2D art approximation (this env only) | Path A sprite CPU mapping + zcsr_light2d deferred minimal-input binding |
+| `ZCSR_LINEAR_ENV_2_5D` | `ZCSR_SPACE_2_5D_SHEAR` / `CAM_2_5D` | `S_2.5D`: height-prism ray/mask | `P_2.5D`: ramp + height tint | `L_2.5D`: 3D distance + `N·L`, radial fade | `FX_2.5D`: effects inside the height-shear view | zcsr_light2d geo VS (`u_k`) + deferred minimal-input binding |
+| `ZCSR_LINEAR_ENV_3D_ORTHO` | `ZCSR_SPACE_3D_ORTHO` / `CAM_3D_ORTHO` | `S_3O`: directional light shadow map (orthographic projection) | `P_3O`: material albedo + tint | `L_3O`: parallel light, no distance attenuation (albedo·tint + PCF) | `FX_3O`: effects inside the orthographic view | neutral 3D binding -> GL 3D carrier; parallel-light strategy only |
+| `ZCSR_LINEAR_ENV_3D_PERSPECTIVE` | `ZCSR_SPACE_PERSPECTIVE` / `CAM_3D_PERSP` | `S_3P`: single directional shadow map (Tier 0; point/spot do not project) | `P_3P`: material + tint + linear grade | `L_3P`: point/spot light, `1/r²` attenuation + spot smoothcone | `FX_3P`: effects inside the perspective view (grade belongs to `P_3P` / this env; Distance/Atmospheric Grade is `OUT_OF_CURRENT_CONTRACT`) | neutral 3D binding -> GL 3D carrier; point/spot strategy |
 
 - Light-kind strategy is data-driven with the env descriptor: the allowed light-kind set of each env is the `zcsr_linear_env.allowed_light_kinds` bitmask, queried through `zcsr_env_allows_light(env, kind)`. In `zcsr_linear_binding_3d_is_valid`, the binding layer validates each bound light against the strategy bitmask of the bound env descriptor; it does not rebuild the strategy by branching on `env_id`. The camera module does not select the light kind, and the env tagged config has no strategy field. For a disallowed light kind, `env->light` output stays 0; the caller must pre-check through `zcsr_env_allows_light` and must not treat zero output as that light kind being available.
 
@@ -243,12 +243,12 @@ No cross-assembly:
 
 ## 6. Capacity Is Not Projection
 
-Light2D capacity is owned by the caller and is orthogonal to projection identity:
+zcsr_light2d capacity is owned by the caller and is orthogonal to projection identity:
 
 - `zcsr_light2d_limits` carries `max_lights`, `max_occluders`, `max_occluder_verts`. The three only determine the caller's buffer sizes; they are not derived from the quality tier.
 - `zcsr_light2d_limits_default(preset)` is only an example: LOW=16 / MEDIUM=32 / HIGH=64 / ULTRA=64 light records, 64 occluders × 16 vertices. The product / backend may pass any legal limits to `zcsr_light2d_create_ex`.
 - The quality tier selects the forward/deferred algorithm and the default light/shadow buffer resolution; it does not limit how many lights or occluders the caller stores, and it does not change the projection identity or the env identity.
-- Every registered occluder participates in both the mask path and the ray path. The ray box is stored in an RGBA32F texture held by the renderer, with width `max_occluders * 2`; when capacity exceeds `GL_MAX_TEXTURE_SIZE`, the upload fails explicitly, and the shader loops to `u_BoxCount`. There is no engine-defined cap and no silent truncation.
+- Every registered occluder participates in both the mask pipeline and the ray traversal. The ray box is stored in an RGBA32F texture held by the renderer, with width `max_occluders * 2`; when capacity exceeds `GL_MAX_TEXTURE_SIZE`, the upload fails explicitly, and the shader loops to `u_BoxCount`. There is no engine-defined cap and no silent truncation.
 
 ## 7. Unified Management vs. Independent Camera Types
 
@@ -373,7 +373,7 @@ Changing only the invocation layer is not the whole difference: upper-layer call
 
 **2D / 2.5D production chain.**
 
-- Light2D holds a strong-typed camera pointer through `zcsr_light2d_set_camera_2d` / `zcsr_light2d_set_camera_2_5d`, paired with the minimal `zcsr_light2d_env_input` (`ENV_2D` / `ENV_2_5D` only); unbound or mismatched camera type fails closed, with no LEGACY fallback.
+- zcsr_light2d holds a strong-typed camera pointer through `zcsr_light2d_set_camera_2d` / `zcsr_light2d_set_camera_2_5d`, paired with the minimal `zcsr_light2d_env_input` (`ENV_2D` / `ENV_2_5D` only); unbound or mismatched camera type fails closed, with no LEGACY fallback.
 - The mapping helper `zcsr_light2d_env_kind_from_linear_env` (`include/zcsr/linear_space/light2d_bridge.h`) maps only `ENV_2D → ENV_2D` and `ENV_2_5D → ENV_2_5D`; a 3D id returns `false` and leaves the output untouched.
 - Sprite drawing: `zcsr_sprite_draw` takes `const zcsr_camera_2d*`; `zcsr_sprite_draw_at_height` takes `const zcsr_camera_2_5d*`.
 - GL 2D geometry carrier `modules/glrender/glrender_l2d_geo.c`: 6 programs (2D / 2.5D × flat color / textured / normal-mapped), static registry `g_geo[GEO_CAM_COUNT][GEO_VAR_COUNT]`; each VS embeds the corresponding camera's generated GLSL macro (`ZCSR_GLSL_CAMERA_2D_PROJECTION` / `ZCSR_GLSL_CAMERA_2_5D_PROJECTION`, products in `include/zcsr/generated/`). The 2D 3 programs do not declare `u_k`; the 2.5D 3 programs declare `u_k`. `zcsr_gl_l2d_geo_begin_2d` binds only the 2D programs; `zcsr_gl_l2d_geo_begin_2_5d` binds only the 2.5D programs, and consumes the View uniforms (`u_cam / u_ppu / u_k / u_view`) by camera. Public entries: `zcsr_gl_l2d_geo_begin_2d(renderer, const zcsr_camera_2d*)`, `zcsr_gl_l2d_geo_begin_2_5d(renderer, const zcsr_camera_2_5d*)`. The carrier does not select an environment, does not call a factory, and does not rebuild formulas from old parameters; the CPU forward calls the generated inline header from `camera_2d` / `camera_2_5d`, and inverse mapping lives only in the CPU camera module. Generation source / product attribution is detailed in `docs/PROJECTION_SOURCE_CONTRACT.md`.
@@ -408,12 +408,12 @@ Camera and linear-space targets:
 - `zcsr_camera_2d_test`, `zcsr_camera_2_5d_test`, `zcsr_camera_3d_ortho_test`, `zcsr_camera_3d_persp_test`: forward / inverse / View-rect / failure conditions of the four strong-typed cameras.
 - `zcsr_gl_l2d_geo_readback`: GL 2D/2.5D geo carrier boundary; bbox mapped against the CPU `world_to_px` result within ±2px (skip code 77 when there is no GL context).
 - `generated_projection_sync`: projection product boundary: 2D has no shear term/`u_k`, 2.5D carries the shear term, and merging the `u_k` branch is not allowed.
-- `zcsr_linear_space_test`: four-env identity/descriptor comparison, closed mutual exclusion, backend slot status, Light2D minimal-input mapping.
+- `zcsr_linear_space_test`: four-env identity/descriptor comparison, closed mutual exclusion, backend slot status, zcsr_light2d minimal-input mapping.
 - `linear_space_boundary`: linear-space static boundary guard.
 - `legacy_camera_absent`: boundary guard ensuring no shared generic camera header/module/entry is registered.
 - `preprocessor_guard`: conditional preprocessor branch baseline guard.
 - `light2d_scene_lighting`: host scene lighting parameters (ambient/sun/exposure/AO) validation.
-- `zcsr_linear_space_production`: Coordinator -> Light2D geometry/lighting, and 3D bindinging -> GL 3D `draw_scene` production chain; skip code when there is no GL context.
+- `zcsr_linear_space_production`: Coordinator -> zcsr_light2d geometry/lighting, and 3D binding -> GL 3D `draw_scene` production chain; skip code when there is no GL context.
 
 Projection generation uses `tools/gen_camera_projection.py`, `projection/*.proj.json`, and in-tree `include/zcsr/generated/*`; details are documented in `docs/PROJECTION_SOURCE_CONTRACT.md`.
 

@@ -17,7 +17,7 @@ header instead of copying a prototype that could drift.
 | Rendering | `gl_render.h`, `gl_render_l2d_geo.h`, `gl_render_light2d_ext.h`, `gl_render3d.h`, `gl_render3d_scene.h`, `color_pipeline.h`, `color_shader_segments.h`, `texture.h`, `texture_atlas.h`, `sprite.h`, `color.h`, `transform.h`, `viewport.h`, `instance_sort.h`, `render_tier.h` |
 | Cameras | `camera_2d.h`, `camera_2_5d.h`, `camera_3d_ortho.h`, `camera_3d_persp.h` |
 | Linear space / projection space | `space.h`, `linear_space.h`, `linear_space/env.h`, `linear_space/env_2d.h`, `linear_space/env_2_5d.h`, `linear_space/env_3d_ortho.h`, `linear_space/env_3d_perspective.h`, `linear_space/detail_2d_common.h`, `linear_space/coordinator.h`, `linear_space/runtime_binding.h`, `linear_space/light2d_bridge.h` |
-| Light2D | `light2d.h`, `light2d_floor.h`, `light2d_wall.h`, `light2d_box.h`, `light2d_light.h` |
+| zcsr_light2d | `light2d.h`, `light2d_floor.h`, `light2d_wall.h`, `light2d_box.h`, `light2d_light.h` |
 | Audio | `audio.h`, `audio_mix.h`, `music.h` |
 | Assets / imaging / media | `assets.h`, `resource.h`, `file_service.h`, `image.h`, `image_animation.h`, `font.h`, `font_atlas.h`, `video.h` |
 | Scene | `scene.h`, `scene_io.h`, `scene_render.h`, `scene_submit.h` |
