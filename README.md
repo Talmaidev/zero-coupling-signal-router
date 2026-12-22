@@ -9,10 +9,9 @@ size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻�
 
 - 提供：2D 正交、2.5D height-shear、3D 正交、透视四类强类型相机的投影数学；2D/2.5D
   有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D 线性管线。
-- `OUT_OF_CONTRACT`（当前契约不承诺公开表面，不视为已交付）：glTF import、asset
-  cache、skinned mesh、完整 PBR/IBL、后处理、asset streaming。空间分类、bundle 字段与
-  fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准；API 状态、边界与函数入口见
-  `docs/API_REFERENCE.md`。
+- 能力边界与状态口径唯一来源是 `docs/API_REFERENCE.md` 的状态表、`DEFERRED` 后端契约
+  槽位与 `OUT_OF_CONTRACT` 范围表；空间分类、bundle 字段与 fail-closed 规则以
+  `docs/SPACE_CONTRACT.md` 为准，函数入口索引见 `docs/API_REFERENCE.md`。
 
 ## 最小快速开始
 

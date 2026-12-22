@@ -44,7 +44,8 @@ invariant set id, and the pipeline requirements (`depth`, `depth_sort`,
   computation, its own View, and its own closed env
   (projection identity + S + P + L + internal effects). `zcsr_linear_space_select`
   selects exactly one closed env and one carrier slot; GL is implemented and
-  Vulkan/D3D12/Metal remain `TARGET_UNIMPLEMENTED`. See `docs/CAMERA_ARCHITECTURE.md`.
+  Vulkan/D3D12/Metal remain `DEFERRED` contract slots with no adapter code here.
+  The status vocabulary is owned by `docs/API_REFERENCE.md`.
 - `docs/CAMERA_MATH_MODEL.md` owns the canonical arithmetic, coordinate
   conventions, derivation, and acceptance values for the four projection identities.
   `docs/CAMERA_ARCHITECTURE.md` owns module ownership and carrier boundaries.
@@ -68,19 +69,23 @@ gate; it is not a `zcsr_space` carrier.
 paths. "2D" and "3D" are not two engines, and they are not two scene
 semantics. They share the camera/space contract headers, material and shader
 identity, the culling/LOD facilities compiled into the active build, and the
-RHI adapter contract. Scene/ECS, a Render Graph, asset/glTF loading, and an
-asset cache are reserved slots (`TARGET_UNIMPLEMENTED`) in this tree, not
-shared shipped layers. The detail documents own formulas and pixel contracts;
-they do not own backend selection.
+RHI adapter contract. Scene/ECS and a Render Graph are not shared shipped
+layers in this tree; the feature scope that is outside the current contract
+follows the `OUT_OF_CONTRACT` table in `docs/API_REFERENCE.md`, and this file
+does not define a second status vocabulary or scope list. The detail documents
+own formulas and pixel contracts; they do not own backend selection.
 
 ![GPU and platform backend architecture](assets/gpu-architecture-2026.png)
 
-### Layer status and reserved slots
+### Layer status
 
-| layer | state | reserved slots |
+State words follow the `docs/API_REFERENCE.md` legend; `DEFERRED` is a
+backend/adapter contract slot, not an implemented backend.
+
+| layer | state | contract slot (no adapter code here) |
 |---|---|---|
 | 2D / 2.5D | GL 3.3 Core path; Light2D forward/deferred | — |
-| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | glTF + asset cache |
+| 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | glTF import and asset cache are `OUT_OF_CONTRACT`, see the API reference scope table |
 | native backends | DEFERRED: adapter slot only; GL is the implemented path | D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | DEFERRED: no slot in this tree | GNM/GNMX, D3D12, NVN after platform access |
 | Web | DEFERRED: separate track | WebGL2/WebGPU |

@@ -77,11 +77,12 @@ adapter code is present in this tree. GL/GLES is the implemented baseline;
 
 3D orthographic and perspective are separate camera/environment formula
 modules; what they share is the camera/space contract headers, the material
-and shader identity, and the RHI adapter slot. ECS, a Render Graph, mesh
-upload batching, asset/glTF loading and an asset cache are reserved slots
-(`TARGET_UNIMPLEMENTED`) in this tree, not shared shipped layers. Projection,
-lighting and shadow updates stay within their own module. It is not a split
-into two renderers, and it is not a per-map projection switch.
+and shader identity, and the RHI adapter slot. ECS, a Render Graph, and mesh
+upload batching are not shared shipped layers in this tree; asset/glTF loading
+and an asset cache are `OUT_OF_CONTRACT` under the status vocabulary defined in
+`docs/API_REFERENCE.md`, and this Ruling does not define a second status table.
+Projection, lighting and shadow updates stay within their own module. It is not
+a split into two renderers, and it is not a per-map projection switch.
 
 ## Ruling 13 — Tier 0 3D scene layer is fixed-capacity and caller-owned
 
@@ -115,4 +116,6 @@ full PBR/IBL, per-triangle order-independent transparency, or screen-size LOD.
 
 glTF/asset import, skinning, full PBR/IBL, post-processing, and GPU instancing
 are asset or feature layers, not prerequisites for the linear color pipeline; in
-this tree they are `TARGET_UNIMPLEMENTED` reserved slots, not shipped layers.
+this tree they are `OUT_OF_CONTRACT` per the status table in
+`docs/API_REFERENCE.md`, not shipped layers. This Ruling reuses that vocabulary
+instead of defining its own status words.

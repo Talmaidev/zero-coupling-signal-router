@@ -42,9 +42,9 @@ flowchart TB
 
   subgraph L5["L5 Backend profile (one carrier encoding per API; no second projection formula)"]
     GL["GL 3.3 Core / GLES 3.2<br/>clip Z -1..1 · NDC Y up · column-major"]
-    VK["Vulkan (reserved slot, TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y down"]
-    DX["DX12 (reserved slot, TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y up · HLSL"]
-    MTL["Metal (reserved slot, TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y up"]
+    VK["Vulkan (`DEFERRED` contract slot; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y down"]
+    DX["DX12 (`DEFERRED` contract slot; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y up · HLSL"]
+    MTL["Metal (`DEFERRED` contract slot; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y up"]
   end
 
   AD["2.5D bridge adapter<br/>Restricted yaw=0, roll=0, pitch∈(0,90]<br/>The adapter is not a fifth camera; it does not merge projection identities"]
@@ -108,12 +108,12 @@ Every projection identity has a unique strong-typed enum name, a unique matched 
 
 ### 1.2 Target Definition vs. Code Status
 
-Status labels: `CONFIRMED_MATH` (math/derivation confirmed), `CONFIRMED_NORMAL_TRANSFORM_LIMITATION` (normal-transform limitation confirmed for the complete source chain; does not mean the implementation is correct), `TARGET_UNIMPLEMENTED` (target capability or backend not implemented), `ACCEPTED_LIMITATION` (product-accepted capability boundary), `OUT_OF_CURRENT_CONTRACT` (explicitly excluded from the current contract, e.g. Distance/Atmospheric Grade). A settled rule is distinct from implementation status: reserved slots that are not wired up are not labeled implemented.
+Status labels: `CONFIRMED_MATH` (math/derivation confirmed), `CONFIRMED_NORMAL_TRANSFORM_LIMITATION` (normal-transform limitation confirmed for the complete source chain; does not mean the implementation is correct), `TARGET_UNIMPLEMENTED` (target capability or backend slot not implemented), `ACCEPTED_LIMITATION` (product-accepted capability boundary), `OUT_OF_CURRENT_CONTRACT` (explicitly excluded from the current contract, e.g. Distance/Atmospheric Grade). These nine labels are the math-model evidence vocabulary only; the API-level mapping and canonical state words are owned by `docs/API_REFERENCE.md` (backend/adapter slot → `DEFERRED`, other absent target → `UNIMPLEMENTED`, `OUT_OF_CURRENT_CONTRACT` → `OUT_OF_CONTRACT`). A settled rule is distinct from implementation status: slots that are not wired up are not labeled implemented.
 
 - The four camera types each run an independent complete computation and hold their own View; module boundaries are not merged into a common base struct or a common rotation API.
 - The four `ENV_*` pure-C modules and `zcsr_linear_env_id` already exist. 2D / 2.5D bind the lighting pass through the Light2D minimal input contract; the two 3D envs hand view/projection/S/P/L to the GL 3D carrier through the neutral 3D binding.
 - Light2D does not select an environment internally, does not call an environment factory, and does not receive a whole environment object: environment selection is done by the external Coordinator and passed in as the minimal `zcsr_light2d_env_input`. The mapping helper `zcsr_light2d_env_kind_from_linear_env` is declared in `include/zcsr/linear_space/light2d_bridge.h`; `light2d.h` does not include any `linear_space` header. Unbound or mismatched camera type fails closed at lighting begin, with no LEGACY fallback.
-- The GL 3D linear pipeline is the only implemented 3D carrier: it consumes the neutral 3D binding's view/projection/S/P/L/palette/lights; when the binding is illegal, `zcsr_gl_3d_begin` rejects before any GL state is modified. Vulkan / DX12 / Metal adapters are reserved slots; there is no adapter code in the tree.
+- The GL 3D linear pipeline is the only implemented 3D carrier: it consumes the neutral 3D binding's view/projection/S/P/L/palette/lights; when the binding is illegal, `zcsr_gl_3d_begin` rejects before any GL state is modified. Vulkan / DX12 / Metal adapters are `DEFERRED` contract slots; there is no adapter code in the tree.
 
 ## 2. Ownership Map
 
@@ -273,7 +273,7 @@ This section expands the §0 stack diagram on the two axes of "environment × ba
 
 **Axis 1: projection identity / closed environment (one of four).** Each env = `projection identity + S + P + L + internal FX`. `ENV_2D`, `ENV_2_5D`, `ENV_3D_ORTHO`, `ENV_3D_PERSPECTIVE` are the complete set. The product profile selects one; two envs are not combined in one frame. The env module is pure C: no GL header, zero heap, no window, and no renderer-target link.
 
-**Axis 2: backend carrier (one per API).** GL/GLES is the only implemented carrier (`zcsr_glrender` and its platform leaves). Vulkan, D3D12, and Metal are reserved slots at the diagram/contract layer; there is no adapter code in the tree.
+**Axis 2: backend carrier (one per API).** GL/GLES is the only implemented carrier (`zcsr_glrender` and its platform leaves). Vulkan, D3D12, and Metal are `DEFERRED` slots at the diagram/contract layer; there is no adapter code in the tree.
 
 Beyond the two axes, **the linear work contract is not env-exclusive**: all envs and backends share the linear workspace, decode-once input, encode-once output, linear RGB types, and the `linear_env_common` math/PCF/sampling utilities. What is exclusive: the selected env's shadow formula `S`, palette formula `P`, lighting model `L`, internal FX, and the projection semantics and own View fed to them.
 
@@ -309,9 +309,9 @@ flowchart TB
 
   subgraph CARRIER["Backend carriers (one per API)"]
     GLC["GL carrier<br/>glrender / gl_render3d + GL shaders<br/>clip Z -1..1 · NDC Y up · column-major"]
-    VKC["VK carrier (TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y down"]
-    DXC["DX12 carrier (TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y up · HLSL matrix rules"]
-    MTC["Metal carrier (TARGET_UNIMPLEMENTED)<br/>Math reference: clip Z 0..1 · NDC Y up"]
+    VKC["VK carrier (`DEFERRED`; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y down"]
+    DXC["DX12 carrier (`DEFERRED`; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y up · HLSL matrix rules"]
+    MTC["Metal carrier (`DEFERRED`; no adapter code)<br/>Math reference: clip Z 0..1 · NDC Y up"]
   end
 
   subgraph PLAT["Platform leaves"]
@@ -369,7 +369,7 @@ Changing only the invocation layer is not the whole difference: upper-layer call
 
 ### 8.3 Production/Consumption Chain and Carrier Boundaries
 
-**Coordinator (the only public selector).** `include/zcsr/linear_space/coordinator.h` is the sole public selector on the environment × backend two axes: `zcsr_linear_space_env_backend_status(env, backend)` returns `IMPLEMENTED` / `TARGET_UNIMPLEMENTED` by the actual slot; `zcsr_linear_space_select(env, backend, out)` writes `*out` only when that slot is `IMPLEMENTED`; an unknown env/backend or unimplemented slot returns `false` and leaves `*out` untouched. The four GL slots are `IMPLEMENTED`; all Vulkan/D3D12/Metal slots are `TARGET_UNIMPLEMENTED`, architecture slots only.
+**Coordinator (the only public selector).** `include/zcsr/linear_space/coordinator.h` is the sole public selector on the environment × backend two axes: `zcsr_linear_space_env_backend_status(env, backend)` returns the code slot status `IMPLEMENTED` / `TARGET_UNIMPLEMENTED`; `zcsr_linear_space_select(env, backend, out)` writes `*out` only when that slot is `IMPLEMENTED`; an unknown env/backend or unimplemented slot returns `false` and leaves `*out` untouched. The four GL slots are `IMPLEMENTED`; all Vulkan/D3D12/Metal slots are non-GL adapter slots that map to the API-level `DEFERRED` state (`docs/API_REFERENCE.md`); the coordinator status enum names are code symbols and are not renamed here.
 
 **2D / 2.5D production chain.**
 
