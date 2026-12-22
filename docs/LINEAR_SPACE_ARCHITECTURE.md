@@ -58,6 +58,7 @@ env = projection identity + shadow S + palette P + lighting L + render environme
 ## 2. Architecture diagram
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
     SRC["输入：texture / palette 索引 / tint / 光颜色 / occluder"]
     DEC["① 外部 decode D(x)<br/>display → linear"]

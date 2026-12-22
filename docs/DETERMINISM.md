@@ -104,14 +104,14 @@
 ### 5.2 Subset requiring a real window or native surface
 
 - `[CURRENT]` 以下路径依赖原生表面，离屏 FBO 替代不了：
-  - GL 上下文创建本身：Win32 wgl / X11 GLX / Cocoa NSOpenGL 均在 surface 上建上下文；Android 走 `ANativeWindow` 生命周期绑定。
+  - GL 上下文创建本身：Win32 wgl / X11 GLX / Cocoa NSOpenGL 均在 native window surface（`zcsr_surface`）上建上下文；Android 走 `ANativeWindow` 生命周期绑定。
   - 默认帧缓冲的 `present`/交换、OS 事件泵、vsync 行为；
   - 基于原生窗口 rectangle 的像素采集；
   - 音频输出设备链路（音频不在图形回放语料内）。
 
 ### 5.3 Surface pool and pre-present constraints
 
-- `[CURRENT]` surface 是不透明原生顶层表面；创建/销毁只支持主线程，非线程安全。surface 走固定池（`ZCSR_SURFACE_POOL`，容量 4），零堆策略下不可动态扩池。
+- `[CURRENT]` `zcsr_surface` 是不透明原生顶层表面；创建/销毁只支持主线程，非线程安全。`zcsr_surface` 走固定池（`ZCSR_SURFACE_POOL`，容量 4），零堆策略下不可动态扩池。
 - `[CURRENT]` 渲染前置条件：渲染器调用前必须 `make_current`；能力探测（vendor/driver/context 能力）必须在活上下文上查询；统一 linear frame 要求 `(core_33 || gles3) && float_color_buffer`，zcsr_light2d 另需 `mrt4`，DISPLAY 离屏目标需要 `srgb8_color_buffer`。不满足时 `zcsr_gl_create` 直接失败，不退回软件路径。
 - `[UNIMPLEMENTED]` engine 没有无头上下文 / EGL pbuffer 创建 API；harness 在无显示环境跑帧 needs the host to provide an invisible window, headless compositor, or pbuffer context; this host capability is not implemented。
 - `[CURRENT]` 软件光栅（llvmpipe/softpipe/swrast）的像素结果不作为跨机/跨驱动验收对象；`zcsr_gl_gpu_info` 中的 software 标记仅用于分类报告。

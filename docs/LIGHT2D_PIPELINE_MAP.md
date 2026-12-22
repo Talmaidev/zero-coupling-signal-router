@@ -242,6 +242,7 @@ composite 前后 blend 模式均显式设置。
 ## 12. Render data-flow diagram
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart LR
   subgraph HOST[host 帧]
     CAM[typed camera 活指针 camera_2d / camera_2_5d] --> GEO
@@ -263,6 +264,7 @@ flowchart LR
 ## 13. File dependency diagram
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TD
   INTEG[LIGHT2D_INTEGRATION.md / MATH_MODEL / PIPELINE_MAP] -.文档.-> SRC
   subgraph SRC[源码]

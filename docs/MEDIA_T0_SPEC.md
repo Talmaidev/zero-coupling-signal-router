@@ -36,7 +36,7 @@ Status: **frozen**. 本文规定 T0 支持层级、格式接口语义、枚举�
 
 Android 13+ / API 33+ 共享上表 T0 格式清单。可移植的 stb_image、minimp3、dr_flac、stb_vorbis、手写 WAV 与字体路径随 Android 壳编译；FFmpeg-backed AAC/M4A/Opus、WebP 与 FFmpeg 视频路径遵循同一 required-backend 探测、fail-closed 与显式 skip 边界。当前 Android CI 壳不链接可选媒体依赖，真机媒体验收尚未记录为已验证。
 
-## 3. public surface freeze (enums and API)
+## 3. public API surface freeze (enums and API)
 
 所有 `include/zcsr/*.h` 的 enum 注释写着 ABI。未外发版本：**直接删值并保持编号连续**；已外发（tag/发布产物）的编号不得删除，枚举划分只能随 major 版本升级调整。
 
@@ -101,7 +101,7 @@ container: UNKNOWN=0, MP4=1, WEBM=2
 codec:     UNKNOWN=0, H264=1, VP9=2
 ```
 
-- fixture 由 ffmpeg 生成 MP4/H.264 与 WebM/VP9；public surface 中不存在 AVI/MJPEG。
+- fixture 由 ffmpeg 生成 MP4/H.264 与 WebM/VP9；public API surface 中不存在 AVI/MJPEG。
 - `zcsr_video_platform_caps()` on a supported host where the required real backend exists: MP4/WebM and H264/VP9 must all be true; any false value fails T0. When the required backend is absent, configure disables the corresponding backend and registers the corresponding CTest entry as an explicit skip; skip is not T0 acceptance, and no test is built against a missing backend.
 - Backend: Windows prefers Media Foundation; FFmpeg is the fallback. Linux, macOS, and Android use only FFmpeg. `#if` selects only the backend and must not replace the decode implementation.
 
