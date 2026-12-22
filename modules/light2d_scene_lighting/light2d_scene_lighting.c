@@ -4,7 +4,10 @@
 
 /* Pure scene lighting parameters contract (ambient + sun, input to the selected
  * environment): no GL, no renderer calls, no heap. This file exists so the
- * zcsr_light2d_scene_lighting logic can be unit-tested without a GL context. */
+ * zcsr_light2d_scene_lighting logic can be unit-tested without a GL context.
+ *
+ * 纯场景光照参数契约（环境光 + 太阳，输入到选定环境）：无 GL、无渲染器调用、无堆。
+ * 此文件存在是为了 zcsr_light2d_scene_lighting 逻辑可在无 GL 上下文时单元测试。 */
 
 void zcsr_light2d_scene_lighting_default(zcsr_light2d_scene_lighting* out) {
     if (out == NULL) return;

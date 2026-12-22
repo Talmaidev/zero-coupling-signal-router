@@ -1,5 +1,6 @@
 /* modules/collision/collision.c — 2D collision primitives.
- * Pure functions, no state, no heap, no file I/O. */
+ * Pure functions, no state, no heap, no file I/O.
+ * 2D 碰撞图元。纯函数，无状态、无堆、无文件 I/O。 */
 #include "zcsr/collision.h"
 
 #include <math.h>
