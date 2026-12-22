@@ -1,4 +1,8 @@
-/* modules/viewport/viewport.c — Engine-Owned Viewport
+/* modules/viewport/viewport.c — Engine-Owned Viewport.
+ *
+ * Implements Contain Fit proportional adaptation and coordinate transforms.
+ *
+ * modules/viewport/viewport.c — Engine-Owned Viewport
  *
  * 实现 Contain Fit 等比例适配和坐标变换
  */
@@ -73,7 +77,7 @@ void zcsr_viewport_update(zcsr_viewport* vp) {
 
     float scale;
     if (vp->config.fit_mode == ZCSR_FIT_STRETCH) {
-        /* 拉伸，不保持比例 */
+        /* Stretch without preserving aspect ratio / 拉伸，不保持比例 */
         vp->content_rect.x = vp->workspace_rect.x;
         vp->content_rect.y = vp->workspace_rect.y;
         vp->content_rect.w = ws_w;
@@ -86,7 +90,7 @@ void zcsr_viewport_update(zcsr_viewport* vp) {
         return;
     }
 
-    /* Contain Fit：取较小的缩放比例 */
+    /* Contain Fit: take the smaller scale factor / Contain Fit：取较小的缩放比例 */
     float scale_x = ws_w / ref_w;
     float scale_y = ws_h / ref_h;
 
@@ -99,7 +103,7 @@ void zcsr_viewport_update(zcsr_viewport* vp) {
     float content_w = ref_w * scale;
     float content_h = ref_h * scale;
 
-    /* 居中 */
+    /* Center / 居中 */
     float content_x = vp->workspace_rect.x + (ws_w - content_w) * 0.5f;
     float content_y = vp->workspace_rect.y + (ws_h - content_h) * 0.5f;
 
@@ -109,7 +113,7 @@ void zcsr_viewport_update(zcsr_viewport* vp) {
     vp->content_rect.h = content_h;
     vp->scale = scale;
 
-    /* 计算留边 */
+    /* Compute margins / 计算留边 */
     vp->letterbox_top = content_y - vp->workspace_rect.y;
     vp->letterbox_bottom = vp->workspace_rect.y + ws_h - (content_y + content_h);
     vp->pillarbox_left = content_x - vp->workspace_rect.x;

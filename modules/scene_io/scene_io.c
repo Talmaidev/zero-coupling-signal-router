@@ -204,7 +204,8 @@ zcsr_scene_io_result zcsr_scene_io_serialize(const zcsr_scene *scene,
 }
 
 void zcsr_scene_io_free_text(char* text) {
-    /* 与 serialize 的分配器/CRT 边界保持一致；NULL 安全。 */
+    /* Keep the allocator/CRT boundary consistent with serialize; NULL-safe.
+     * 与 serialize 的分配器/CRT 边界保持一致；NULL 安全。 */
     free(text);
 }
 

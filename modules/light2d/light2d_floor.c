@@ -1,4 +1,10 @@
-/* light2d_floor.c — Light2D 地板模块
+/* light2d_floor.c — zcsr_light2d floor module.
+ *
+ * Reusable minimal floor unit. Between an l2d_geo_begin/end block, it submits an
+ * up-facing quad (normal (0,0,1)) to the G-buffer. The caller owns begin/end and
+ * camera setup.
+ *
+ * light2d_floor.c — zcsr_light2d 地板模块
  *
  * 可复用的地板最小单位。在 l2d_geo_begin/end 块内向 G-buffer 提交一个
  * up-facing quad（normal (0,0,1)）。调用者负责 begin/end 和相机设置。
@@ -92,7 +98,9 @@ int zcsr_light2d_floor_get_size(const zcsr_light2d_floor* floor,
     return 0;
 }
 
-/* 提交地板 quad 到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。 */
+/* Submit the floor quad to the G-buffer. Must be called between geo begin
+ * (2D/2.5D) and geo_end.
+ * 提交地板 quad 到 G-buffer。必须在 geo begin（2D/2.5D）与 geo_end 之间调用。 */
 void zcsr_light2d_floor_render(zcsr_light2d_floor* floor, zcsr_gl_renderer* r) {
     if (!floor || !r) return;
     const float corners[12] = {

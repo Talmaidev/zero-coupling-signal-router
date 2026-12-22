@@ -1,4 +1,11 @@
-/* light2d_light.c — Light2D 点光源模块
+/* light2d_light.c — zcsr_light2d point-light module.
+ *
+ * Reusable minimal point-light unit. It is a pure parameter container:
+ * position/radius/color/intensity. The caller uses
+ * zcsr_light2d_light_to_zcsr_light() to convert it into a zcsr_light structure,
+ * then zcsr_light2d_add_light(ctx, &light) adds it to the lighting stage.
+ *
+ * light2d_light.c — zcsr_light2d 点光源模块
  *
  * 可复用的点光源最小单位。纯参数容器：位置/半径/颜色/强度。
  * 调用者用 zcsr_light2d_light_to_zcsr_light() 把它转成 zcsr_light 结构，
@@ -122,7 +129,11 @@ int zcsr_light2d_light_get_intensity(const zcsr_light2d_light* light, float* int
     return 0;
 }
 
-/* 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
+/* Fill the component parameters into a zcsr_light structure for
+ * zcsr_light2d_add_light(). The default type is POINT; zcsr_light2d Tier 0
+ * exposes only POINT/PARALLEL, and SPOT is disabled.
+ *
+ * 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
  * 默认 POINT 类型；Light2D Tier 0 只开放 POINT/PARALLEL，SPOT 已关闭。 */
 void zcsr_light2d_light_to_zcsr_light(const zcsr_light2d_light* light, zcsr_light* out) {
     if (!light || !out) return;
