@@ -54,9 +54,8 @@ zcsr_gl_destroy(r);
 GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 15.0；
 口径见 `docs/GL_BACKEND_CONTRACT.md` §10.1。
 
-- macOS 覆盖状态：仓库包含 Cocoa 源码、CMake Apple 分支与 `macos-build` CI
-  路径；本 Windows 本机核验不覆盖 Apple 硬件运行。真实 macOS GUI 验收以
-  `tools/verify_macos_linear.sh` 为准，构建/运行状态见 `docs/PLATFORM_VERIFICATION.md`。
+- 平台验证状态（Windows、Linux、macOS、Android 的构建/CI 覆盖、媒体依赖边界与未验收项）
+  见 `docs/PLATFORM_VERIFICATION.md`；macOS 真实 GUI 验收以 `tools/verify_macos_linear.sh` 为准。
 
 - 内部版本：1.0.0（`zcsr/version.h` 的 `ZCSR_VERSION_STRING`）；测试树版本 pin 契约
   见 `docs/RELEASE_POLICY.md`。
@@ -172,7 +171,9 @@ cmake --build "<build-root>/<repo>/android-arm64" --parallel
 ```
 
 GLES 3.0 特性声明由 ES 3.x 运行上下文满足下限；生命周期、input、AAudio 与 native
-marker 见 `android/README.md`；打包与设备测试脚本见 `docs/TESTING.md`。
+marker 见 `android/README.md`；打包与设备测试脚本见 `docs/TESTING.md`。Android 可选
+FFmpeg/libwebp 走 ABI 专属预置根或 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 覆盖，当前
+Android CI 壳不链接这些可选媒体后端。
 
 ## 可选媒体依赖
 
@@ -181,10 +182,11 @@ build 仍成功，对应 backend fail-closed：WebP 与 FFmpeg 格式报告 `cap
 返回 `UNSUPPORTED`。License 基线：本项目 AGPL-3.0；FFmpeg 必须为 LGPL variant 且
 dynamic link，GPL variant 不可用。安装命令、root override 与版本矩阵见
 `third_party/DEPENDENCIES.md`；格式能力、探测规则与 legacy 边界见 `docs/MEDIA_T0_SPEC.md`。
-macOS 探测顺序为可选 `third_party/prebuilt/macos` 根、Homebrew 前缀、pkg-config 与
-系统路径；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖。许可证门只接受 LGPL
-shared FFmpeg；检出 `--enable-gpl` 或 `--enable-nonfree` 的变体即使被探测到也不会启用
-后端。
+各宿主用各自平台/ABI 预置根：Apple 探测可选 `third_party/prebuilt/macos`、Homebrew
+前缀、pkg-config 与系统路径，Android 走 ABI 专属预置根 `third_party/prebuilt/android-<abi>`
+（ABI 缺失时为 `android`）；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖。许可证门
+只接受 LGPL shared FFmpeg；检出 `--enable-gpl` 或 `--enable-nonfree` 的变体即使被探测到也
+不会启用后端。
 
 ## 约束
 

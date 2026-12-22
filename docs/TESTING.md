@@ -131,9 +131,8 @@ among runnable entries, so "0 failed" must not be read as "all passed". Each
 host reports its own passed/skipped/failed split.
 
 These three buckets are per-run outcome classes, not implementation-status
-labels. They do not map one-to-one onto the API/contract status states in
-`docs/API_REFERENCE.md` (CURRENT / TARGET(CONTRACT) / UNIMPLEMENTED /
-DEFERRED / OUT_OF_CONTRACT): a skipped entry means the host lacked the
+labels, and they do not map onto the module-specific technical classifications
+in the module manuals: a skipped entry means the host lacked the
 display/backend the entry needs, not that the feature is unimplemented, and a
 passed entry only proves that entry's checks on that host. Exit code 77 marks a
 GL/display-dependent entry as skipped; see the `glrender`, `compact_pixel`,
