@@ -1,4 +1,11 @@
-/* light2d_floor.h — Light2D 地板模块接口
+/* light2d_floor.h — zcsr_light2d floor module interface.
+ *
+ * Reusable minimal floor unit; its parameters may be adjusted freely by an
+ * editor:
+ *   - position: min_x / max_x / min_y / max_y
+ *   - color: tint
+ *
+ * light2d_floor.h — zcsr_light2d 地板模块接口
  *
  * 可复用的地板最小单元，参数可由编辑器自由调整：
  *   - 位置：min_x / max_x / min_y / max_y
@@ -16,27 +23,33 @@ extern "C" {
 
 typedef struct zcsr_light2d_floor zcsr_light2d_floor;
 
-/* 创建地板，返回 0 成功，负数失败 */
+/* Create a floor; returns 0 on success and a negative value on failure.
+ * 创建地板，返回 0 成功，负数失败。 */
 int zcsr_light2d_floor_create(zcsr_light2d_floor** out_floor);
 
-/* 销毁地板 */
+/* Destroy a floor.
+ * 销毁地板。 */
 void zcsr_light2d_floor_destroy(zcsr_light2d_floor* floor);
 
-/* 设置地板尺寸 */
+/* Set the floor size.
+ * 设置地板尺寸。 */
 int zcsr_light2d_floor_set_size(zcsr_light2d_floor* floor,
                                  float min_x, float max_x,
                                  float min_y, float max_y);
 
-/* 设置地板颜色 */
+/* Set the floor color.
+ * 设置地板颜色。 */
 int zcsr_light2d_floor_set_tint(zcsr_light2d_floor* floor,
                                float r, float g, float b, float a);
 
-/* 获取地板参数 */
+/* Get the floor parameters.
+ * 获取地板参数。 */
 int zcsr_light2d_floor_get_size(const zcsr_light2d_floor* floor,
                                  float* min_x, float* max_x,
                                  float* min_y, float* max_y);
 
-/* 渲染地板 */
+/* Render the floor.
+ * 渲染地板。 */
 void zcsr_light2d_floor_render(zcsr_light2d_floor* floor, zcsr_gl_renderer* r);
 
 #ifdef __cplusplus

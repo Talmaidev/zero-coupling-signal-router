@@ -1,4 +1,13 @@
-/* light2d_light.h — Light2D 点光源模块接口
+/* light2d_light.h — zcsr_light2d point light module interface.
+ *
+ * Reusable minimal point-light unit; its parameters may be adjusted freely by
+ * an editor:
+ *   - position: x / y / z
+ *   - radius: radius
+ *   - color: color
+ *   - intensity: intensity
+ *
+ * light2d_light.h — zcsr_light2d 点光源模块接口
  *
  * 可复用的点光源最小单元，参数可由编辑器自由调整：
  *   - 位置：x / y / z
@@ -18,27 +27,34 @@ extern "C" {
 
 typedef struct zcsr_light2d_light zcsr_light2d_light;
 
-/* 创建点光源，返回 0 成功，负数失败 */
+/* Create a point light; returns 0 on success and a negative value on failure.
+ * 创建点光源，返回 0 成功，负数失败。 */
 int zcsr_light2d_light_create(zcsr_light2d_light** out_light);
 
-/* 销毁点光源 */
+/* Destroy a point light.
+ * 销毁点光源。 */
 void zcsr_light2d_light_destroy(zcsr_light2d_light* light);
 
-/* 设置光源位置 */
+/* Set the light position.
+ * 设置光源位置。 */
 int zcsr_light2d_light_set_position(zcsr_light2d_light* light,
                                      float x, float y, float z);
 
-/* 设置光源半径 */
+/* Set the light radius.
+ * 设置光源半径。 */
 int zcsr_light2d_light_set_radius(zcsr_light2d_light* light, float radius);
 
-/* 设置光源颜色 */
+/* Set the light color.
+ * 设置光源颜色。 */
 int zcsr_light2d_light_set_color(zcsr_light2d_light* light,
                                   float r, float g, float b);
 
-/* 设置光源强度 */
+/* Set the light intensity.
+ * 设置光源强度。 */
 int zcsr_light2d_light_set_intensity(zcsr_light2d_light* light, float intensity);
 
-/* 获取光源参数 */
+/* Get the light parameters.
+ * 获取光源参数。 */
 int zcsr_light2d_light_get_position(const zcsr_light2d_light* light,
                                      float* x, float* y, float* z);
 int zcsr_light2d_light_get_radius(const zcsr_light2d_light* light, float* radius);
@@ -46,7 +62,10 @@ int zcsr_light2d_light_get_color(const zcsr_light2d_light* light,
                                   float* r, float* g, float* b);
 int zcsr_light2d_light_get_intensity(const zcsr_light2d_light* light, float* intensity);
 
-/* 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
+/* Fill the component parameters into a zcsr_light structure for
+ * zcsr_light2d_add_light(). The default type is POINT; for PARALLEL, the caller
+ * changes type and dir_* directly on out.
+ * 把组件参数填到 zcsr_light 结构，供 zcsr_light2d_add_light() 使用。
  * 默认 POINT 类型；需要 PARALLEL 时调用者在 out 上直接改 type 和 dir_* 方向。 */
 #include "zcsr/light2d.h"
 void zcsr_light2d_light_to_zcsr_light(const zcsr_light2d_light* light, zcsr_light* out);
