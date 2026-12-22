@@ -321,7 +321,7 @@ Cross-repo / tooling / CI alignment (internal)
   symbol-reference array `__attribute__((unused))` on GCC/Clang, the
   `public_header_guards` audit regex drops an invalid CMake escape, the
   mesh-presets validation test zero-initializes its params struct, and
-  `zcsr_mesh_presets` links `m` explicitly for sinf/cosf/sqrtf/fminf/fmaxf.
+  `zcsr_mesh_presets` links `m` explicitly for sinf/cosf/sqrtf.
 - Windows MSVC build: the `zcsr_mesh_presets` libm link is guarded to
   Unix/non-Apple; MSVC resolves sinf/cosf/sqrtf through the CRT and has no
   separate libm, so the Windows link does not request a nonexistent `m`.
