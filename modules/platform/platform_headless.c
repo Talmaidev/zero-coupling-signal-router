@@ -9,6 +9,14 @@
  * This TU owns the headless capability answers: size limits are stored but
  * applied to nothing; every other window/display/cursor/refresh call is an
  * honest no-op or false.
+ *
+ * 无窗口/未知平台后端。
+ * 仅在无原生 surface 后端的目标上编译：非 Win32、非 Apple、非 Android；Linux 上仅当未选择
+ * X11 或 Wayland（ZCSR_LINUX_WINDOW_BACKEND=none）时编译。API 保持可链接，调用方
+ * （glrender smoke、平台测试）会优雅跳过。
+ *
+ * 本翻译单元负责 headless 能力回答：尺寸限制会存储但不应用于任何对象；其他窗口/显示/光标/
+ * 刷新率调用均为诚实的空操作或 false。
  */
 #if !ZCSR_PLATFORM_IS_WINDOWS && !ZCSR_PLATFORM_IS_MACOS && !ZCSR_PLATFORM_IS_ANDROID && \
     (!ZCSR_PLATFORM_IS_LINUX || (!defined(ZCSR_LINUX_BACKEND_X11) && !defined(ZCSR_LINUX_BACKEND_WAYLAND)))
