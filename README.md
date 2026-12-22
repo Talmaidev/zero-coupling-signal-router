@@ -5,15 +5,15 @@ ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头�
 size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻辑、可见性策略、批
 分组不在内核内。
 
-## 能力边界与非目标
+## Features and non-goals
 
-- 提供：2D 正交、2.5D height-shear、3D 正交、透视四类强类型相机的投影数学；2D/2.5D
-  有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D 线性管线。
-- 系统能力边界、契约外范围与组件关系见 `docs/ARCHITECTURE.md`；空间分类、bundle
+- 提供：2D orthographic, 2.5D height-shear, 3D orthographic, perspective: four strongly typed cameras' projection math；2D/2.5D
+  有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D linear pipeline。
+- 系统能力边界、契约外范围与组件关系见 `docs/ARCHITECTURE.md`；projection-space classification、bundle
   字段与 fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准，函数入口与接口约定见
   `docs/API_REFERENCE.md`。
 
-## 最小快速开始
+## Quick Start
 
 包含 `zcsr/gl_render.h`，链接 `zcsr_glrender`；`surface` 由 runtime host 提供，
 renderer state 位于调用方 buffer。
@@ -46,7 +46,7 @@ zcsr_gl_destroy(r);
   唯一一次 encode。draw entry 的返回惯例、拒绝条件与诊断符号在 `zcsr/gl_render.h`
   注释与 `docs/API_REFERENCE.md` 索引中。
 
-## 平台与成熟度（维护基线）
+## Platforms
 
 维护基线只对未来主流系统负责维护：**Windows 10+、macOS 15+、Android 13+
 （API 33+）、Linux 2026 / SteamOS 当前 PC 基线**。旧版本可能偶然运行，但不承诺兼容
@@ -59,11 +59,11 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
 
 - 内部版本：1.0.0（`zcsr/version.h` 的 `ZCSR_VERSION_STRING`）；测试树版本 pin 契约
   见 `docs/RELEASE_POLICY.md`。
-- 渲染后端：GL 3.3 Core / GLES 3.x 是唯一已实现基线；D3D12 / Vulkan / Metal 是契约
-  槽位，没有 adapter 代码；CPU backend 为 reserved，不可用。GPU 不可用时 create 失败，
+- Render backend: GL 3.3 Core / GLES 3.x 是唯一已实现基线；D3D12 / Vulkan / Metal 是 contract
+  slots; no adapter code. The CPU backend is reserved and unavailable。GPU 不可用时 create 失败，
   不退回 software。
 
-## 分层心智模型
+## Layering model
 
 - Engine 只接收 record array 与 count；runtime host 拥有单一 OS window、surface、
   input pump 与 main loop；editor workspace 由 host 承载，不打开第二个 window。
@@ -71,7 +71,7 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
   target 独立编译，module 之间不 include 对方 source；module 集合以顶层
   `CMakeLists.txt` 的 `zcsr_module()` 为准，组合发生在 product 层。
 
-## 编译期轴
+## Compile-time axes
 
 四个独立编译期选择，不组成 profile bundle，不在 draw path 上引入 runtime bool、
 threshold 或 enum dispatch。`ZCSR_INSTANCE_LAYOUT` / `ZCSR_SORT_TIER` /
@@ -79,14 +79,14 @@ threshold 或 enum dispatch。`ZCSR_INSTANCE_LAYOUT` / `ZCSR_SORT_TIER` /
 `docs/TIER_OPTION_CONTRACT.md`；`ZCSR_COLOR_TIER` 的装配档与域边界见
 `docs/RENDER2D_CONTRACT.md`；record stride 与 entry set 见 `zcsr/render_tier.h`。
 
-编译期轴：
+Compile-time axes:
 
 | option | values | default | effect |
 |---|---|---|---|
 | `ZCSR_INSTANCE_LAYOUT` | `full` / `pos_uv` / `compact` | `full` | record 类型、stride、可用 draw entry |
 | `ZCSR_COLOR_TIER` | `linear` / `direct` | `linear` | present 是否执行一次 LUT encode |
 | `ZCSR_SORT_TIER` | `key` / `none` / `full` | `key` | CPU index sort stage 是否编入 |
-| `ZCSR_INST_PERSISTENT_RING` | `ON` / `OFF` | `OFF` | 准入条件满足时使用持久映射 3-slot 环；否则降级为 8-slot 动态环 |
+| `ZCSR_INST_PERSISTENT_RING` | `ON` / `OFF` | `OFF` | 准入条件满足时使用 persistent-mapped 3-slot ring；否则降级为 degraded 8-slot ring |
 
 构建选项（下表是常用子集；完整 option 与默认值以根 `CMakeLists.txt` 为准）：
 
@@ -106,7 +106,7 @@ GCC/Clang 默认 ON；sanitizer 与 TSAN 属于 opt-in 调试构建选项，默�
 Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symbol 产生 link error，
 不产生 runtime return-0 stub。
 
-## Record 与 renderer 内存
+## Records and renderer memory
 
 - Record 类型、字段顺序、stride 与 compact pack 编码：`zcsr/gl_render.h`、
   `zcsr/render_tier.h`；record 语义与 cull/select 规则：`docs/RENDER2D_CONTRACT.md`、
@@ -117,7 +117,7 @@ Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symb
 - Renderer 结构大小不写死：以 `zcsr_gl_renderer_bytes_required()` 返回值为准；
   `ZCSR_GL_RENDERER_BYTES` 是预留上限，不是固定推荐预留。
 
-## 构建
+## Build
 
 构建树必须位于源码树之外，固定布局 `<build-root>/<repo>/<preset>`，默认 preset 为
 `main`；`repo_hygiene` 与根 CMake guard 阻止 in-tree build。guard 的便携默认
@@ -156,8 +156,8 @@ cmake --build <build-root>/<repo>/macos -j
 ./tools/verify_macos_linear.sh
 ```
 
-GL 后端用例需要真实 GUI session。macOS CI 作业运行配置内 CTest；缺少 FFmpeg/libwebp
-时，对应媒体后端注册为显式 skip。真实 Mac 上的 NSOpenGL/线性帧 GUI 验收由独立脚本
+GL backend entries 需要真实 GUI session。macOS CI 作业运行配置内 CTest；缺少 FFmpeg/libwebp
+时，对应 media backend 注册为显式 skip。真实 Mac 上的 NSOpenGL/linear frame GUI 验收由独立脚本
 `tools/verify_macos_linear.sh` 完成，见 `docs/PLATFORM_VERIFICATION.md`。
 
 Android（NDK r27c，ABI `arm64-v8a`，Android 13+ / API 33+）：
@@ -170,12 +170,12 @@ cmake -S android -B "<build-root>/<repo>/android-arm64" -G "Unix Makefiles" \
 cmake --build "<build-root>/<repo>/android-arm64" --parallel
 ```
 
-GLES 3.0 特性声明由 ES 3.x 运行上下文满足下限；生命周期、input、AAudio 与 native
+GLES 3.0 特性声明由 ES 3.x 运行上下文满足下限；lifecycle、input、AAudio 与 native
 marker 见 `android/README.md`；打包与设备测试脚本见 `docs/TESTING.md`。Android 可选
 FFmpeg/libwebp 走 ABI 专属预置根或 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 覆盖，当前
-Android CI 壳不链接这些可选媒体后端。
+Android CI 壳不链接这些可选 media backend。
 
-## 可选媒体依赖
+## Optional media dependencies
 
 FFmpeg 与 libwebp 不随仓库分发；`third_party/prebuilt/` 被 `.gitignore` 排除。缺失时
 build 仍成功，对应 backend fail-closed：WebP 与 FFmpeg 格式报告 `caps=false`，decode
@@ -184,34 +184,33 @@ dynamic link，GPL variant 不可用。安装命令、root override 与版本矩
 `third_party/DEPENDENCIES.md`；格式能力、探测规则与 legacy 边界见 `docs/MEDIA_T0_SPEC.md`。
 各宿主用各自平台/ABI 预置根：Apple 探测可选 `third_party/prebuilt/macos`、Homebrew
 前缀、pkg-config 与系统路径，Android 走 ABI 专属预置根 `third_party/prebuilt/android-<abi>`
-（ABI 缺失时为 `android`）；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖。许可证门
+（ABI 缺失时为 `android`）；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖。license gate
 只接受 LGPL shared FFmpeg；检出 `--enable-gpl` 或 `--enable-nonfree` 的变体即使被探测到也
 不会启用后端。
 
-## 约束
+## Constraints
 
-- C17 only；不使用 C++、exception、RTTI。日志 API 与四档语义见
+- C17 only；不使用 C++、exception、RTTI。logging API and tier semantics 见
   `docs/LOGGING_CONTRACT.md`。
-- 模块包含规则、句柄透明度、内存归属/zero-heap policy 与 CMake target 命名的单源见
+- 模块包含规则、opaque handles、内存归属/zero-heap policy 与 CMake target 命名的单源见
   `docs/API_REFERENCE.md` Rules；公共 API 的库内分配与调用方释放规则见
   `docs/MEMORY_OWNERSHIP.md`，逐条违约见 `docs/DEVIATIONS.md`（known violations，不是
   exceptions）。
 - 一个 process 一个 window；window、surface、input pump 属于 runtime host。
-- 单一渲染后端：OpenGL 3.3 Core / GLES 3.x。GPU 不可用时 create 失败，不退回 software。
+- Single render backend: OpenGL 3.3 Core / GLES 3.x。GPU 不可用时 create 失败，不退回 software。
 - `linear` 为独立 present 轴；`RGBA16F` color attachment 不可用时 renderer 创建失败，
   不静默降级。
 
-## 确定性与像素比较
+## Determinism and pixel comparison
 
-Engine 只承诺**输入确定性**：固定输入序列、固定资产、宿主提供的 `dt` 与固定步长下，
-同一 engine 版本的状态推进与渲染提交可复现。录制、回放、帧哈希、语料存储与对照工具
-不属于 engine 契约，当前未实现，见 `docs/DETERMINISM.md` §7。像素比较分层：位级精确
-只在层 A（同机、同驱动、同构建，优先域 L linear 帧）；层 B 走容差比较，层 C 走结构
-比较；跨平台精确像素哈希不是无条件门，见 `docs/DETERMINISM.md` §6。
-`zcsr_gl_read_rgba` 只是域 E encoded RGBA8 像素 readback，不是回放机制，不产出帧哈希，
-不构成确定性保证，也不携带语料条目。
+Engine 只承诺**input determinism**：固定输入序列、固定资产、宿主提供的 `dt` 与固定步长下，
+同一 engine 版本的状态推进与渲染提交可复现。Recording、replay、frame hash、corpus storage and comparison tools
+不属于 engine 契约，当前未实现，见 `docs/DETERMINISM.md` §7。comparison tiers：bit-exact
+只在层 A（同机、同驱动、同构建，优先域 L linear 帧）；层 B 走 tolerance comparison，层 C 走 structural comparison；跨平台精确像素哈希不是无条件门，见 `docs/DETERMINISM.md` §6。
+`zcsr_gl_read_rgba` 只是域 E encoded RGBA8 像素 readback，不是 replay mechanism，不产出帧哈希，
+不构成确定性保证，也不携带 corpus entry。
 
-## 性能参考
+## Performance notes
 
 - 对照负载固定为：65,535 instances、1920×1080、nearest filter、alpha 0.75、`direct`
   color tier、单 texture、无 cull、无 sort。
@@ -220,10 +219,10 @@ Engine 只承诺**输入确定性**：固定输入序列、固定资产、宿主
   数字必须标明口径。
 - Draw count 只是 API 上限造成的提交形状：超过 `ZCSR_GL_MAX_INSTANCES` 时按 capacity
   分 chunk；分片次数是接口限制的结果，不是性能算法，也不作为对照指标。
-- 跨引擎对照仅在 simple instanced path 且双方口径一致时成立；linear HDR、complex
-  color stage、Light2D/shadow 路径没有对应对照实现，其数据不能写成跨引擎胜负结论。
+- cross-engine comparison 仅在 simple instanced path 且双方口径一致时成立；linear HDR、complex
+  color stage、Light2D/shadow 路径没有对应 comparison implementation，其数据不能写成跨引擎胜负结论。
 
-## 文档
+## Documentation
 
 完整文档目录（按分组、含契约归属与归档说明）：[`docs/README.md`](docs/README.md)。
 API 函数级入口索引：[`docs/API_REFERENCE.md`](docs/API_REFERENCE.md)。

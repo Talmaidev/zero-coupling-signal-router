@@ -1,10 +1,10 @@
-# ADMISSION_CONTRACT.md — 外部实现准入 / func_id / 注册表契约
+# ADMISSION_CONTRACT.md — external implementation admission / func_id / registry contract
 
-本文是 ZCSR 对「引擎之外的实现（host 产品、工具层、domain pack、测试件）如何被引擎识别、编入与准入判定」的唯一契约。它只规定 ABI、id 段、注册表形态、编入边界、zero-heap policy boundary 与准入级别；投影空间 bundle 以 `docs/SPACE_CONTRACT.md` 为准，默认 2.5D 渲染空间以 `docs/RENDER2D_CONTRACT.md` 为准，L3 像素闸门的比较域与平台分层以 `docs/DETERMINISM.md` 为准。
+本文是 ZCSR 对「引擎之外的实现（host 产品、工具层、domain pack、测试件）如何被引擎识别、编入与准入判定」的唯一契约。它只规定 ABI、id 段、注册表形态、编入边界、zero-heap policy boundary 与准入级别；projection-space bundle 以 `docs/SPACE_CONTRACT.md` 为准，默认 2.5D 渲染空间以 `docs/RENDER2D_CONTRACT.md` 为准，L3 像素闸门的比较域与平台分层以 `docs/DETERMINISM.md` 为准。
 
-## 状态标签
+## Status labels
 
-每条小节挂一个标签，标签含义沿用 `docs/RENDER2D_CONTRACT.md §"0. 两条渲染路径并存"` 的约定：
+每条小节挂一个标签，标签含义沿用 `docs/RENDER2D_CONTRACT.md §"0. Two render paths coexist"` 的约定：
 
 - **CURRENT**：当前主干源码 / 测试可核实的实际行为。
 - **TARGET(CONTRACT)**：目标公开契约；必须由后续实现或测试证明，不表示已经跑过。
@@ -14,7 +14,7 @@
 
 ## 1. `func_id` ABI
 
-### 1.1 稳定数值 id 作为分派键 【TARGET(CONTRACT)】
+### 1.1 Stable numeric id as dispatch key 【TARGET(CONTRACT)】
 
 每个可被准入的外部实现入口由一个 **稳定数值 `func_id`** 标识。运行时分派以该数值为键：注册表条目按数值检索 / 顺序匹配，不解析字符串。
 
@@ -22,7 +22,7 @@
 - 分派签名由固定函数指针类型强制类型安全，形态与现有 `zcsr_slot_fn` 固定签名一致（`include/zcsr/signal.h` 的 `zcsr_slot_fn`）；签名不符是编译期错误，不靠运行期检查兜底。
 - 数值 id 是跨构建、跨版本的持久身份：同一份实现的 `func_id` 不随编译选项、目标平台或链接顺序改变。
 
-### 1.2 命名空间分段 【TARGET(CONTRACT)】
+### 1.2 Namespace segments 【TARGET(CONTRACT)】
 
 16 位 `func_id` 划分为下列段。段边界是 ABI 的一部分，新增段只能在 major 版本升级时调整（见 1.3）。
 
@@ -40,7 +40,7 @@
 - 空闲带的划分只能随 major 版本升级进行，且划分动作本身受 §1.3 约束：已发布 id 不复用、不改序；新段从空闲带边界起编，不得回填既有废弃空洞。
 - 外部扩展段内部的子族再细分由分配表在构建期登记，不在运行期协商。
 
-### 1.3 版本、保留与回收规则 【TARGET(CONTRACT)】
+### 1.3 Versioning, reservation and reuse rules 【TARGET(CONTRACT)】
 
 - id 分配与 ABI 版本挂钩，版本号以 `include/zcsr/version.h `ZCSR_VERSION_MAJOR/MINOR/PATCH`` 的 `ZCSR_VERSION_MAJOR/MINOR/PATCH` 为准。
 - **一经分配，不得复用，不得改序**：
@@ -49,7 +49,7 @@
 - 废弃条目标记为 deprecated，保留段位用于兼容性排查；不得通过「删除旧条目、把新实现塞进旧编号」的方式表面保持数量不变。
 - 测试私有段条目不参与版本兼容承诺；其 id 不得在 shipping 构建中出现。
 
-### 1.4 字符串只用于构建期查表校验 【TARGET(CONTRACT)】
+### 1.4 Strings are build-time lookup checks only 【TARGET(CONTRACT)】
 
 - **禁止用字符串做运行时分派**。准入路径的运行期键是数值 `func_id`，不存在按名称查找实现的运行期接口。
 - 字符串（人类可读标签 / 符号名）唯一合法用途是 **构建期查表校验**：在构建期生成或静态断言 `func_id ↔ 名称` 的映射一致性，如同 signal 的编译期 X-macro 表在构建期展开（`include/zcsr/signal.h` 的 `ZCSR_DEFINE_ROUTER` X-macro）。
@@ -58,15 +58,15 @@
 
 ---
 
-## 2. 注册表形态
+## 2. Registry shape
 
-### 2.1 目标形态：编译期 `static const` 表 【TARGET(CONTRACT)】
+### 2.1 Target shape: compile-time `static const` table 【TARGET(CONTRACT)】
 
 - 准入注册表是一张 **编译期构建的只读常量表**：`static const` 条目数组，条目至少包含 `func_id`、固定签名的函数指针、级别声明（L1/L2/L3，见 §5）与 ABI 版本标记。
 - 表由 X-macro 列表或显式静态初始化在编译期展开；运行期只做固定遍历 / 数值检索，不申请、不修改表项。形态参照现有 `zcsr_conn` 表与 `ZCSR_DEFINE_ROUTER` 展开方式（`include/zcsr/signal.h` 的 `zcsr_conn` / `ZCSR_DEFINE_ROUTER`）。
 - 当前树中 **不存在** 注册表头文件与表定义（见 §7）；本节是目标契约，不是现有实现描述。
 
-### 2.2 动态加载被拒绝的契约冲突 【CURRENT + TARGET(CONTRACT)】
+### 2.2 Contract conflict: dynamic loading is rejected 【CURRENT + TARGET(CONTRACT)】
 
 动态注册 / 动态加载（`dlopen`、运行期注册 API、可执行文件自登记）在本仓库被拒绝；其与以下既有契约直接冲突。
 
@@ -85,7 +85,7 @@
 5. **破坏确定性回放的可复现性。**
    动态加载 / 动态注册的结果受加载顺序、环境变量、插件目录、进程内登记时序影响；同一输入在两次运行中可能解析到不同实现或不同表序，确定性回放无法复现。编译期常量表在相同源码与构建配置下产出固定、有序、可复现的条目集合。
 
-### 2.3 注册表本身是只读常量表，不引入堆 【TARGET(CONTRACT)】
+### 2.3 Registry is a read-only constant table with no heap 【TARGET(CONTRACT)】
 
 - 注册表条目存放在只读常量段（rodata）：`static const` 初始化，运行期不可变，不经过堆分配，不依赖模块级可变数组在启动时填充。
 - 表本身不持有任何 zcsr 自有的堆状态；条目指向的实现若需要私有状态，按 §4 使用 caller-provided buffer 或固定存储。
@@ -93,21 +93,21 @@
 
 ---
 
-## 3. 外部实现如何编入
+## 3. How external implementations are compiled in
 
-### 3.1 编入模型：CMake target 编入 + 静态链接 【CURRENT 机制 + TARGET(CONTRACT) 准入形态】
+### 3.1 Compilation model: CMake target plus static linking 【CURRENT 机制 + TARGET(CONTRACT) 准入形态】
 
 - 引擎现有模块均以独立 CMake `STATIC` 目标编入，只链接共享契约头：`zcsr_module()` 生成 `zcsr_<name>` 静态库并 `PUBLIC zcsr_contracts`（`CMakeLists.txt` 的 `zcsr_module()`）；契约面由 `zcsr_contracts` INTERFACE 目标暴露（`CMakeLists.txt` 的 `zcsr_contracts` INTERFACE target）。
 - 外部实现沿用同一模型：以独立 CMake target（`STATIC` 库或 `INTERFACE` 聚合）进入构建，在链接期静态编入消费方；条目经编译期常量表（§2.1）挂到准入路径。
 - 工具层消费引擎的既有模型：`zcsr_tools` 通过引擎 CMake target 消费引擎，不把引擎模块 `.c` 编译进工具可执行文件（`zcsr_tools/CMakeLists.txt` 的 engine-target consumption）。外部实现对引擎的反向依赖也遵守同一方向。
 
-### 3.2 头文件边界：只暴露 ABI 声明 【TARGET(CONTRACT)】
+### 3.2 Header boundary: ABI declarations only 【TARGET(CONTRACT)】
 
 - 引擎对外头文件（`include/zcsr/`）只暴露 ABI 声明：固定签名的函数指针类型、`func_id` 段常量、级别 / 判据常量、表条目结构声明。
 - 实现函数体属于模块翻译单元或静态 target；**不在头文件内写实现逻辑**。头文件中允许编译期宏展开与 `static inline` 的纯转发（沿用 `include/zcsr/signal.h` 的 `ZCSR_DEFINE_ROUTER` 形态），但不允许把可被准入的实现逻辑内联进头文件。
 - 零耦合约束继续有效：模块源码只能包含 `include/zcsr/` 下的共享契约头，不得跨模块包含其它模块头（`docs/ARCHITECTURE.md §"Zero-Coupling Policy"`，构建期由 `tools/check_no_cross_includes.sh` 校验）。
 
-### 3.3 接受清单 / 拒绝清单 【TARGET(CONTRACT)】
+### 3.3 Accepted list / rejected list 【TARGET(CONTRACT)】
 
 **可接受：**
 
@@ -131,14 +131,14 @@
 
 ---
 
-## 4. Zero-Heap 例外边界（准入侧）
+## 4. Zero-heap exception boundary (admission side)
 
-### 4.1 纯函数实现必须无堆 【TARGET(CONTRACT)】
+### 4.1 Pure function implementations must be heap-free 【TARGET(CONTRACT)】
 
 - 申报准入的纯函数实现（L1 级，见 §5.1）属于 zcsr 自有源码 / 其静态编入的实现，不得直接调用 `malloc/free/calloc/realloc`，也不得经自定义包装函数间接执行分配；判定标准沿用 `docs/ARCHITECTURE.md §"Third-Party Allocation Boundary"`。
 - 其私有状态、暂存区、环形缓冲等 zcsr 自有的数据存储，必须使用 caller-provided buffer、模块级固定存储或预声明容量的静态池；把 zcsr 分配的指针传给系统库不改变分配归属（`docs/ARCHITECTURE.md §"Third-Party Allocation Boundary"`）。
 
-### 4.2 例外沿用权威定义，不按模块名或路径扩大 【CURRENT 引用】
+### 4.2 Exceptions follow the authoritative definition, not module names or paths 【CURRENT 引用】
 
 - 第三方分配边界 **完全沿用** `docs/ARCHITECTURE.md` §"Third-Party Allocation Boundary"：仅包括系统 / 第三方库在其 API 实现内部的分配，以及 OS API 创建管理的原生资源。
 - 准入侧不得新增豁免类别：不得凭模块名、文件路径、「平台后端」「适配层」「系统库桥接」标签把 zcsr 自有存储判为例外；代码审查与 CI 按直接分配调用与间接分配包装检查（`docs/ARCHITECTURE.md §"Third-Party Allocation Boundary"`）。
@@ -146,11 +146,11 @@
 
 ---
 
-## 5. L1 / L2 / L3 声明与容差定义
+## 5. L1/L2/L3 declarations and tolerance definitions
 
 准入级别描述「实现与参照实现之间在什么域上一致」。判据常量由引擎侧提供（§6），runner 按常量执行比较。
 
-### 5.1 L1 — 纯 CPU 数学 / 行为一致 【TARGET(CONTRACT)，容差口径参考 CURRENT 测试】
+### 5.1 L1 — pure CPU math / behavior match 【TARGET(CONTRACT)，容差口径参考 CURRENT 测试】
 
 - **判定对象**：同一 CPU 参照实现与被准入实现的标量 CPU 数学结果（投影、变换、颜色换算、排序键等纯计算），以及结构性行为（条目顺序、枚举取值、拓扑 / 计数不变量）。
 - **数值判据**：标量浮点比较采用绝对 + 相对混合容差
@@ -171,7 +171,7 @@
   `camera3d_test`）；`tests/test_scene_submit.c` quad 往返量用
   `1e-5f`（相机桥接 ppu/shear/center 用 `1e-4f`）。
 
-### 5.2 L2 — CPU 与 GPU 同式一致 【TARGET(CONTRACT)】
+### 5.2 L2 — CPU and GPU use the same formula 【TARGET(CONTRACT)】
 
 - **判定对象**：同一公式在 CPU 路径与 GPU 路径上的结果一致；GPU 侧按 **float32** 计算口径比较。L2 只要求同式一致，不要求位级相同。
 - **数值判据**（归一化颜色 / 线性值域，`[0,1]`）：
@@ -187,14 +187,14 @@
 - 颜色管线测试侧容差：`tests/test_color_pipeline.c` 在 sRGB/linear 换算上使用 `0.002f` 量级容差，与 `ε_abs2` 同量级。
 - 申报 L2 的实现必须在条目上声明其 GPU carrier 与适用域；无 GPU carrier 的实现不得申报 L2。
 
-### 5.3 L3 — 像素级闸门 【TARGET(CONTRACT)，比较域归属 DETERMINISM.md】
+### 5.3 L3 — pixel gate 【TARGET(CONTRACT)，比较域归属 DETERMINISM.md】
 
 - **判定对象**：渲染路径最终像素输出的闸门比较。
 - **归属声明**：L3 的比较域（通道范围、alpha / 覆盖率、分辨率、帧序号）与平台分层（路径 A / 路径 B、后端、GPU 厂商 / 驱动层级）由 `docs/DETERMINISM.md` 负责定义；本文只引用它，**不代为定义域、容差表或分层规则**。
 - **L3 不是无条件精确哈希**：像素比较只在 `docs/DETERMINISM.md` 为该域划定的闸门内进行，带其自身的分层、缺后端跳过规则与域内容差；不得把 L3 表述为跨平台、跨后端、无条件逐像素精确哈希，也不得在本文冻结一个通用精确像素哈希口径。
-- 媒体有损格式既有的像素 ±8 通道容差（`docs/MEDIA_T0_SPEC.md §"6. fixture 规范"`）是既有媒体解码契约，不等同于 L3 闸门口径；L3 口径以 `docs/DETERMINISM.md` 为准。
+- 媒体有损格式既有的像素 ±8 通道容差（`docs/MEDIA_T0_SPEC.md §"6. Fixture specification"`）是既有媒体解码契约，不等同于 L3 闸门口径；L3 口径以 `docs/DETERMINISM.md` 为准。
 
-### 5.4 「准入通过」以哪一级为准 【TARGET(CONTRACT)】
+### 5.4 Which tier governs admission acceptance 【TARGET(CONTRACT)】
 
 - **L1 是准入地板**：任何 `func_id` 条目必须先通过 L1；L1 不通过即不予准入，L2 / L3 不能替代 L1 的数值与结构检查。
 - **L2 按声明适用**：实现申报了 GPU carrier 的，必须在其声明域内通过 L2；纯 CPU 实现不要求 L2。
@@ -203,9 +203,9 @@
 
 ---
 
-## 6. 准入工具归属
+## 6. Admission tool ownership
 
-### 6.1 引擎（本仓库）提供什么 【TARGET(CONTRACT)】
+### 6.1 What the engine (this repository) provides 【TARGET(CONTRACT)】
 
 - ABI 类型签名、`func_id` 段划分与分配规则（§1）；
 - 注册表形态与条目结构契约（§2）；
@@ -214,7 +214,7 @@
 
 引擎 **不** 提供：语料数据集、准入 runner / 执行 harness、结果比较与对照汇总工具。
 
-### 6.2 语料、runner、对照工具归 zcsr_tools 【TARGET(CONTRACT)】
+### 6.2 Corpus, runner and comparison tools belong to zcsr_tools 【TARGET(CONTRACT)】
 
 - 准入语料（输入样本、参照期望、场景定义）、runner harness（加载条目、按级别跑比较、收集结果）、对照 / 汇总工具归属 **zcsr_tools** 仓库。
 - 归属依据：
@@ -222,7 +222,7 @@
   2. **零耦合**：引擎只依赖共享契约头（`docs/ARCHITECTURE.md §"Zero-Coupling Policy"`）；语料与对照工具属于开发期产物，不属于运行时契约面。
   3. **shipping 产物不含 corpus**：发布产物不得携带测试样本与 harness；工具层是独立的开发工具仓库（`zcsr_tools/README.md`（scope/module list）），并通过 CMake target 消费引擎（`zcsr_tools/CMakeLists.txt` 的 engine-target consumption）。
 
-### 6.3 与仓库原生测试的区别 【CURRENT】
+### 6.3 Difference from repository-native tests 【CURRENT】
 
 - 本仓库 `tests/` 是仓库原生 CTest 契约测试，链接真实引擎模块目标（`tests/CMakeLists.txt`（CTest registration）；`tests/engine/CMakeLists.txt`（CTest registration））。
 - CTest 条目数不是注册表规模；条目数由 `ctest -N` 决定，本契约不写死整数。
@@ -241,7 +241,7 @@
 
 ---
 
-## 7. 未实现清单（UNIMPLEMENTED）
+## 7. Unimplemented list (UNIMPLEMENTED)
 
 以下条目在当前树中 **不存在**；在被实现并由测试证明之前，不得写成已实现。
 
@@ -259,7 +259,7 @@
 
 ---
 
-## 8. 交叉引用
+## 8. Cross-references
 
 - `include/zcsr/signal.h` — `zcsr_slot_fn` fixed signature, `zcsr_conn` compile-time table, `ZCSR_DEFINE_ROUTER` X-macro forwarding; header states "No heap, no dynamic registry".
 - `modules/signal/signal.c` — `zcsr_emit`; the module-header comment states no heap and no dynamic registry.
@@ -267,8 +267,8 @@
 - `include/zcsr/version.h` — `ZCSR_VERSION_MAJOR`, `ZCSR_VERSION_MINOR`, `ZCSR_VERSION_PATCH`, `ZCSR_VERSION_STRING`.
 - `CMakeLists.txt` — `zcsr_contracts` INTERFACE target and `zcsr_module()` static-target model.
 - `include/zcsr/space.h` — bundle C shape (single declaration); `docs/SPACE_CONTRACT.md` — semantics; `invariant_set_id` is the test-side registry key, and shipping products do not link test code.
-- `docs/RENDER2D_CONTRACT.md` §"0. 两条渲染路径并存" — status-label definitions.
+- `docs/RENDER2D_CONTRACT.md` §"0. Two render paths coexist" — status-label definitions.
 - `docs/TESTING.md` §"Test inventory" — CTest 条目清单；本契约不写死条目数。
-- 媒体像素容差：`docs/MEDIA_T0_SPEC.md` §"6. fixture 规范"（有损 ±8，属媒体解码契约，不是 L3 闸门）。
+- 媒体像素容差：`docs/MEDIA_T0_SPEC.md` §"6. Fixture specification"（有损 ±8，属媒体解码契约，不是 L3 闸门）。
 - `zcsr_tools/README.md` scope/module list；`zcsr_tools/CMakeLists.txt` 通过 CMake target 消费引擎，不把引擎 `.c` 文件编译进工具可执行文件。
-- L3 比较域与平台分层：`docs/DETERMINISM.md`（并行契约，本文引用不定义）；投影空间 bundle：`docs/SPACE_CONTRACT.md`；默认 2.5D 渲染空间：`docs/RENDER2D_CONTRACT.md`。
+- L3 比较域与平台分层：`docs/DETERMINISM.md`（并行契约，本文引用不定义）；projection-space bundle：`docs/SPACE_CONTRACT.md`；默认 2.5D 渲染空间：`docs/RENDER2D_CONTRACT.md`。

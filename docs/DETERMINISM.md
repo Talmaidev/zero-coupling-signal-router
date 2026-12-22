@@ -1,13 +1,13 @@
-# DETERMINISM.md — 确定性回放契约
+# DETERMINISM.md — deterministic replay contract
 
 本文界定「确定性回放」在 engine / runtime / tools 之间的边界、帧哈希域归属与比较分层；符号与接口行为优先于源码位置。
 
-**交叉引用**
+**Cross-references**
 
 - 渲染路径、颜色空间、G-buffer 事实以 `docs/RENDER2D_CONTRACT.md` 为准；投影 space 分类以 `docs/SPACE_CONTRACT.md` 为准。本文不重复定义它们。
 - 准入等级 L1/L2/L3 的编号、容差数值、判据与判定口径由 `docs/ADMISSION_CONTRACT.md` 负责；其中 **L3 像素闸门的比较域与平台分层委托本文**（§4、§5、§6）。本文只定义比较分层的结构关系，**不复述、不重定义** L1/L2/L3 的编号含义与阈值。
 
-**状态标签**（每条必须挂一个）
+**Status labels**（每条必须挂一个）
 
 - `[CURRENT]`：当前主干已有行为，有实现/测试支撑，但未冻结为跨模块回放承诺。
 - `[TARGET(CONTRACT)]`：公开契约承诺——回放成立时 engine 必须满足的边界；不表示已经跑通。
@@ -15,15 +15,15 @@
 
 ---
 
-## 1. 本文范围与仓库边界
+## 1. Scope and repository boundary
 
 - `[TARGET(CONTRACT)]` engine 只承诺**输入确定性**：在固定输入（按键/指针/提交序列）、固定资产（纹理/字体/工程数据）、宿主提供的 `dt` 与固定步长下，同一 engine 版本的状态推进与渲染提交可复现。录制、回放、时钟拥有、哈希计算、语料存储、准入判定都不属于 engine 契约。
 - `[CURRENT]` 仓库边界：engine（本仓）提供模块与 `include/zcsr/` 共享契约头；runtime 宿主（相邻仓 `zcsr_runtime`）拥有窗口、主循环、时钟与模块调度；tools/编辑器/2.5D 工具与语料 harness 在独立仓库。engine 不包含它们的源码，也不知道产品类型。
 - `[UNIMPLEMENTED]` 回放整条链路（录制 → 语料 → 重放 → 哈希对照）当前不存在；本文是目标边界契约，不是已实现功能说明。
 
-## 2. 时间所有权
+## 2. Time ownership
 
-### 2.1 主循环时钟归 runtime 宿主
+### 2.1 Main-loop clock is owned by the runtime host
 
 - `[TARGET(CONTRACT)]` **主循环时钟由 runtime 宿主拥有**。宿主读取墙钟、计算帧间隔，把 `dt`（秒）作为参数交给帧循环与模块 tick；engine 模块接受 `dt` 推进状态，不自己读墙钟来驱动模拟。
 - `[CURRENT]` 宿主侧接口行为：runtime shell 在循环内用 `zcsr_clock_now_ns()` 取时刻，算出 `dt = (now - frame_start_ns)/1e9`（`dt <= 0` 时钳到 `1/60`），再调用 `zcsr_frame_loop_tick(loop, host, dt)`。帧循环的 tick 回调签名为 `bool (*zcsr_frame_tick_fn)(void* host, double dt, void* user)`，`dt` 是回调入参，不是模块自取。
@@ -37,7 +37,7 @@
   - `modules/core/log/log_platform.c`：`zcsr_log_os_now_ns()` 是日志时间戳，纯诊断用途。
 - `[TARGET(CONTRACT)]` 诊断/配速/音频路径上的时钟读取不参与可复现状态的计算；状态路径若依赖墙钟，按回放缺陷处理。
 
-### 2.2 固定步长宿主 API
+### 2.2 Fixed-step host API
 
 - `[CURRENT]` 固定步长接口（`zcsr_frame_loop_set_fixed_step(loop, seconds)`）语义：
 
@@ -50,7 +50,7 @@
   - 固定步长模式下，下发给模块 tick 的 `dt` 是常量 `fixed_step`；关闭时下发的是原始 `elapsed_seconds`。
 - `[TARGET(CONTRACT)]` engine 不调用这个 API，也不感知步长模式；它只对收到的 `dt` 负责。固定步长选择是宿主配置。
 
-## 3. 已有 fixed-step API 与目标 env/CLI 的关系
+## 3. Existing fixed-step API and target env/CLI relationship
 
 - `[CURRENT]` 现有 fixed-step 能力只是 runtime 库内的函数调用（`zcsr_frame_loop_set_fixed_step`），没有环境变量包装，没有命令行入口，没有录制/回放接线。
 - `[UNIMPLEMENTED]` 以下目标项全部属于 runtime/tools 与 zcsr_tools 侧，**不是 engine 契约**，当前代码中不存在：
@@ -59,22 +59,22 @@
   - replay 录制/回放循环：输入事件录制、时间轴重放、状态播种与对照调度，归属 runtime/tools 与 zcsr_tools 侧。
 - `[TARGET(CONTRACT)]` engine 侧对此能承诺的只有：给定同样的 `dt` 序列、同样的输入序列与同样的资产，状态推进与渲染提交可复现；时钟固定化、步长固定化、录制重放由宿主保证。
 
-## 4. 帧哈希域：linear 与 encoded
+## 4. Frame-hash domains: linear and encoded
 
-### 4.1 域 L — present 前的 linear 帧
+### 4.1 Domain L — linear frame before present
 
-- `[CURRENT]` 两条渲染路径（Path A 立即精灵/实例/UI；Path B Light2D G-buffer + 延迟合成）都写入同一个 **RGBA16F 线性帧目标**（`frame_tex`）。此目标在 `zcsr_gl_frame_encode` 之前，是线性域像素，未经过显示 LUT。
+- `[CURRENT]` Two render paths (Path A immediate sprite/instance/UI; Path B Light2D G-buffer + deferred composition) both write to the same **RGBA16F linear frame target** (`frame_tex`). 此目标在 `zcsr_gl_frame_encode` 之前，是线性域像素，未经过显示 LUT。
 - `[TARGET(CONTRACT)]` 域 L 的边界到函数级：任何 `begin/submit/flush`、Light2D 几何与合成结束、`zcsr_gl_clear*` 之后，`zcsr_gl_present` 与 `zcsr_gl_read_rgba` 触发 encode 之前，帧内容都在域 L。
 - `[UNIMPLEMENTED]` 目前没有公开的线性帧 readback API；harness 要在域 L 取帧，需要离屏 FBO 读回 RGBA16F 目标，该 harness 能力未实现。
 
-### 4.2 域 E — present 后的 encoded 帧
+### 4.2 Domain E — encoded frame after present
 
 - `[CURRENT]` `zcsr_gl_present()` 在目标为默认帧缓冲时，先经 color-pipeline LUT 把线性帧编码一次，再交换缓冲；任何路径都不在此之前写显示域像素。
 - `[CURRENT]` `zcsr_gl_read_rgba()` 属于**域 E**：默认帧缓冲目标下，它按需触发同一次 encode，再以 `GL_RGBA / GL_UNSIGNED_BYTE` 读回紧凑打包的 **encoded RGBA8**（自下而上行序，即 `glReadPixels` 的 GL 窗口行序）。它是编辑器/工具侧的像素 readback。
 - `[CURRENT]` 离屏目标例外：当 `zcsr_gl_set_target()` 绑定了非零纹理时，`zcsr_gl_read_rgba` 直接读回该绑定 FBO 纹理，不做 encode；此时读回内容的域跟随绑定目标自身，不默认归域 E。
 - `[TARGET(CONTRACT)]` 域 E 受显示层因素影响：LUT/传输描述符可被宿主替换（`zcsr_gl_l2d_set_color_pipeline`），8-bit 量化、sRGB 转换与驱动取整都在这一层发生。域 E 的像素差异可能来自显示层配置，不等于场景状态差异。
 
-### 4.3 语料权威域裁定
+### 4.3 Authoritative corpus-domain decision
 
 - `[TARGET(CONTRACT)]` **语料权威域为域 L（present 前 linear RGBA16F）**；域 E 只作为同机显示层对照，不作为跨机语料基准。
 - 裁定理由：
@@ -83,7 +83,7 @@
   3. **对齐 engine 承诺面**：engine 的可复现产物是线性帧上的状态输出；显示编码是之后的一次确定变换，不该进入语料的主比较面。
 - `[UNIMPLEMENTED]` 域 L 的帧摘要（哈希/采样）计算与语料存储均未实现；接入时先定域 L 读回路径，再谈域 E 对照。
 
-### 4.4 scene-only 与含 UI/overlay 子域
+### 4.4 scene-only and UI/overlay subdomains
 
 - `[TARGET(CONTRACT)]` 在域 L 内再分两个哈希子域：
   - **scene-only**：只含游戏/模块提交的场景内容（精灵、quad、实例、Light2D 几何与合成）。
@@ -91,9 +91,9 @@
 - `[CURRENT]` UI/overlay 归属：`zcsr_gl_draw_text`、`fill_rect`、`draw_line` 等原语由 engine 提供，但**engine 不把提交分类为 scene 或 UI**；分类发生在宿主边界。runtime shell 的模块 chrome 与 settings overlay 在模块帧之后、`present` 之前由 shell 绘制；编辑器/2.5D overlay 属于 tools 仓。
 - `[TARGET(CONTRACT)]` **默认语料口径为 scene-only**；UI/overlay 单独记一个子域哈希，除非录制时显式要求，否则不进默认语料。overlay 内容随宿主版本/字体/布局变化，混入场景语料会抬高跨机对照的噪声面。
 
-## 5. Headless 语料范围
+## 5. Headless corpus scope
 
-### 5.1 可在无可见窗口 / 离屏 FBO 下跑的子集
+### 5.1 Subset runnable without a visible window or offscreen FBO
 
 - `[TARGET(CONTRACT)]` 只要存在一个当前 GL 上下文（可见/不可见/宿主提供均可），以下子集可在离屏方式下驱动并取帧：
   - Path A 立即精灵、quad、实例（含 plain/compact 条目）提交与批处理；
@@ -101,7 +101,7 @@
   - 离屏 render-to-texture（`zcsr_gl_set_target` 绑定纹理）及其离屏目标 readback；
   - CPU 侧记录/状态检查（提交序列、实例计数、选择/剔除统计）。
 
-### 5.2 必须真窗口 / 原生 surface 的子集
+### 5.2 Subset requiring a real window or native surface
 
 - `[CURRENT]` 以下路径依赖原生表面，离屏 FBO 替代不了：
   - GL 上下文创建本身：Win32 wgl / X11 GLX / Cocoa NSOpenGL 均在 surface 上建上下文；Android 走 `ANativeWindow` 生命周期绑定。
@@ -109,16 +109,16 @@
   - 基于原生窗口矩形的像素采集；
   - 音频输出设备链路（音频不在图形回放语料内）。
 
-### 5.3 surface 池与 present 前置条件约束
+### 5.3 Surface pool and pre-present constraints
 
 - `[CURRENT]` surface 是不透明原生顶层表面；创建/销毁只支持主线程，非线程安全。surface 走固定池（`ZCSR_SURFACE_POOL`，容量 4），零堆策略下不可动态扩池。
 - `[CURRENT]` 渲染前置条件：渲染器调用前必须 `make_current`；能力探测（vendor/driver/context 能力）必须在活上下文上查询；统一线性帧要求 `(core_33 || gles3) && float_color_buffer`，Light2D 另需 `mrt4`，DISPLAY 离屏目标需要 `srgb8_color_buffer`。不满足时 `zcsr_gl_create` 直接失败，不退回软件路径。
 - `[UNIMPLEMENTED]` engine 没有无头上下文 / EGL pbuffer 创建 API；harness 在无显示环境跑帧需要宿主侧提供不可见窗口、headless 合成器或 pbuffer 上下文，该宿主能力未实现。
 - `[CURRENT]` 软件光栅（llvmpipe/softpipe/swrast）的像素结果不作为跨机/跨驱动验收对象；`zcsr_gl_gpu_info` 中的 software 标记仅用于分类报告。
 
-## 6. 跨平台比较策略
+## 6. Cross-platform comparison strategy
 
-### 6.1 环境分层（与准入等级 L1/L2/L3 正交）
+### 6.1 Environment layering (orthogonal to admission tiers L1/L2/L3)
 
 - `[TARGET(CONTRACT)]` 先区分两条轴，避免混用：准入等级 L1/L2/L3 描述「被准入实现与参照实现之间在什么域上一致」，定义在 `docs/ADMISSION_CONTRACT.md`；本节的环境分层描述「两次比较所处的机器 / 驱动 / 平台接近度」，是 L3 像素闸门的运行背景。两者正交：同一环境层内可以申报不同准入等级，同一准入等级也要在其适用环境层内比较。L1/L2/L3 的编号、epsilon 与通过口径归准入契约，本文不重定义。
 - `[TARGET(CONTRACT)]` 像素比较按环境接近度分三层：
@@ -128,15 +128,15 @@
 - `[TARGET(CONTRACT)]` 闸门关系写死：精确像素哈希的无条件地位仅属于层 A；层 B / 层 C 一律走容差或结构判据。L3 像素闸门**不是**跨平台、跨后端的无条件逐像素精确哈希；不存在「层 C 阈值通过即可无条件验收」的条款，也不存在把精确哈希压到层 B / 层 C 当门的做法。
 - `[TARGET(CONTRACT)]` L3 闸门的比较域、缺后端跳过规则与域内容差由本文划定（§4、§5）；准入侧的等级编号、容差数值与通过/失败口径归 `docs/ADMISSION_CONTRACT.md`。两份文档冲突时，等级与验收以准入契约为准，比较域与环境分层以本文为准。
 
-### 6.2 语料与对照的前置条件
+### 6.2 Preconditions for corpus and comparison
 
 - `[TARGET(CONTRACT)]` 进入任何一层对照前，录制侧必须固定：build 配置、资产版本、字体与纹理质量预设、color-pipeline 描述符、窗口/视口尺寸、提交顺序与 `dt` 序列；这些不固定的差异在分层对照中先排除，不计入渲染偏差。
 
-## 7. 未实现清单
+## 7. Unimplemented list
 
 归属划分：录制/回放接线归 runtime/tools 侧；语料、runner 与对照工具归 zcsr_tools 工具层（与 `docs/ADMISSION_CONTRACT.md` §6.2 一致），不进 engine shipping 产物。engine 自身不提供下列任何一项。
 
-| 项 | 归属侧 | 状态 | 说明 |
+| Item | Owner | Status | Notes |
 | --- | --- | --- | --- |
 | `ZCSR_FIXED_STEP_MS` 环境开关 | runtime/tools | `[UNIMPLEMENTED]` | 预期 runtime 边界解析毫秒→秒；engine 不读环境变量 |
 | `--replay` 命令行 | runtime/tools | `[UNIMPLEMENTED]` | 录制文件选择与重放模式入口，player/shell 均未接线 |
