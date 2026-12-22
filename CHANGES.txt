@@ -360,3 +360,9 @@ Cross-repo / tooling / CI alignment (internal)
   probe and supports `.lib`, `.dll.a`, `.dll` and `ffmpeg.exe`; it remains
   read-only and was checked locally against the win64 prebuilt tree with the
   Git sh.
+- Meta repository build tooling: the AI-introduced Python workspace helpers are
+  removed from the adjacent zcsr meta repository; workspace build management is
+  a pure POSIX sh entry, run from the meta root as `sh tools/zcsr_build.sh ...`
+  (Git Bash, MSYS2, WSL, or another POSIX sh on Windows). Documentation states
+  contracts and behavior only; it does not record self-measurement counts or
+  pass/fail tallies.
