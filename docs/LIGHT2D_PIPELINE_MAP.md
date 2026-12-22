@@ -243,14 +243,14 @@ composite 前后 blend 模式均显式设置。
 
 ```mermaid
 flowchart LR
-  subgraph HOST[host帧]
-    CAM[typed camera活指针 camera_2d / camera_2_5d] --> GEO
-    GEO[geo_begin_2d / begin_2_5d / face / tex_face / end] -->|世界角点+normal+material| GB
+  subgraph HOST[host 帧]
+    CAM[typed camera 活指针 camera_2d / camera_2_5d] --> GEO
+    GEO[geo_begin_2d / begin_2_5d / face / tex_face / end] -->|世界角点 + normal + material| GB
     L2D[zcsr_light2d begin_geometry] --> GB
   end
   GB[G-buffer MRT: Albedo RGBA16F linear / Position RGBA16F 世界 / Normal RGBA8 / Emissive RGBA16F]
-  OCC[occluder footprint+H] --> SH[shadow: point light=FS slab ray / parallel light+属性=2D mask挤出]
-  LIGHTS[zcsr_light 3Dpoint light/parallel light] --> LB[光累积 RGBA16F ADD]
+  OCC[occluder footprint+H] --> SH[shadow: point light=FS slab ray / parallel light + 属性 = 2D mask 挤出]
+  LIGHTS[zcsr_light 3D point light/parallel light] --> LB[光累积 RGBA16F ADD]
   GB --> LB
   SH --> LB
   LB --> COMP[composite: bind 线性 frame → linear G0×(emissive+ΣL_iV_i+L_amb) → x/(x+1) → 线性 vec4]
@@ -283,8 +283,8 @@ flowchart TD
     GRC --> EXTC
     GRH[gl_render.h] --> SPRC
   end
-  C2DC -.2D camera权威.-> GEOC
-  C25C -.2.5D camera权威.-> GEOC
+  C2DC -.2D camera 权威.-> GEOC
+  C25C -.2.5D camera 权威.-> GEOC
   C2DC -.-> LC
   C25C -.-> LC
   C2DC -.-> SPRC

@@ -34,7 +34,7 @@ status labels（每条必须挂一个）：
 - [FROZEN] **LINEAR_HDR 统一线性工作空间**：Path A 和 Path B 都写入
   `zcsr_gl_renderer.frame_tex`（RGBA16F 线性）；`zcsr_gl_present` / `zcsr_gl_read_rgba`
   通过 `zcsr_color_pipeline` LUT 只 encode 一次到显示域。任何 LINEAR_HDR pipeline 都不再直写默认
-  framebuffer，也不在 composite FS 里各自 encode。`DIRECT_SRGB` 是独立的编译期直写装配档，
+  framebuffer，也不在 composite FS 里各自 encode。`DIRECT_SRGB` 是独立的编译期直写 color tier，
   不满足本线性帧 contract，不属于 default/release pipeline，也不是第二套场景颜色公式。
   `glrender_core.c` `zcsr_gl_frame_bind/encode`、`glrender.c`
   `zcsr_gl_present/read_rgba`、`glrender_light2d_ext.c` composite 输出
@@ -188,7 +188,7 @@ boundary 规则：
   `if (is_srgb)`、`u_tint_display`、按对象选择 γ/线性的分支。
 - 新增 tint/常量入口必须声明域；线性入口走 `_linear`/`ZCSR_L2D_TINT_LINEAR`，
   不得让调用方猜测。
-- `ZCSR_COLOR_TIER_DIRECT_SRGB` 是编译期直写默认帧的装配档，不是运行时域分支，
+- `ZCSR_COLOR_TIER_DIRECT_SRGB` 是编译期直写默认帧的 color tier，不是运行时域分支，
   也不是第二套颜色公式；默认是 `LINEAR_HDR`。任何档位都不得在场景着色阶段
   对已 decode 的线性值再 encode。
 - 域规则：`zcsr_gl_instance.r,g,b` 的头文件只写“modulation color
@@ -538,7 +538,7 @@ boundary 规则：
 
 **不要依赖**（不支持或未保证，详见各节标签）：
 
-- parallel light 完整场景运行；2D shadow mask and shadow。
+- parallel light 完整场景运行；2D mask-based shadow。
 - 任意 semi-transparent blending 进入 zcsr_light2d G-buffer。
 - slope/曲面 normal、normal map、切线空间。
 - Sprite 实例直进 G-buffer、atlas 旋转、九宫格、mipmap、premultiplied alpha。
@@ -614,7 +614,7 @@ boundary 规则：
    carrier id（不携带 shader 文本）与 `depth / depth_sort / clip`，host 不满足时
    fail-closed，不得复用本公式静默降级。各 space 的 boundary 见 `docs/SPACE_CONTRACT.md`。
 2. G-buffer 四附件 layout：G0 RGBA16F 线性 albedo / G1 RGBA16F 世界 XYZ /
-   G2 RGBA8 encodenormal / G3 RGBA16F emissive + 清屏值。§7。
+   G2 RGBA8 encoded normal / G3 RGBA16F emissive + 清屏值。§7。
 3. 帧序与 GL 状态配对：begin_geometry→geo→begin_lighting→add_light→end_lighting→HUD；
    geo begin/end 精确保存恢复。§9。
 4. Path A/B boundary：Path A 屏幕像素 straight-alpha 不受光，Path B 世界几何进 G-buffer 受光；

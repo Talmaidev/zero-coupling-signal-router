@@ -133,7 +133,7 @@ linear space 的完整定义（四个 closed render environment，每个环境�
 
 - `zcsr_scene`：x/z 为地面，y 为高度。
 - zcsr_light2d：x/y 为地面，z 为高度。适配为 `(x, z, y)`。
-- 3D orthocamera（`zcsr_camera_3d_ortho`）支持切片：`yaw = 0`、`roll = 0`、`pitch in (0, 90]`。
+- 3D ortho camera（`zcsr_camera_3d_ortho`）支持切片：`yaw = 0`、`roll = 0`、`pitch in (0, 90]`。
 - 桥接到 2.5D 剪切 camera（受限近似适配器，不是精确/等价桥接）：`ppu = view_h / (2 * ortho_size)`；`height_shear = cot(pitch)`；`center_x = target_x`；`center_y = target_z - cot(pitch) * target_y`。该组合只令横向（x 方向）与 3D ortho 一致，地面纵深与高度相对 3D ortho 差 `1 / sin(theta)`（45° 约 1.414，20° 约 2.92）。
 - 2.5D shear camera 只有一个各向同性 ppu，这是当前单标量 `px_per_unit` camera 的能力 boundary（不是代码 bug）；俯视 orthographic camera 的 depth 透视压缩是近似；非零 yaw/roll 必须拒绝，不得静默错投。`pitch = 90°` 为合法端点，`height_shear = 0`（纯顶视）。
 - canonical entity quad 由 `zcsr_scene_entity_world_quad` 唯一生成；Path A、Path B、occluder 不得各写一套 rectangle 展开。

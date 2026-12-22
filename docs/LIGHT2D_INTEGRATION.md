@@ -3,7 +3,7 @@
 zcsr_light2d 是 zcsr_glrender 之上的 2.5D deferred lighting pipeline：host 提交 world coordinates 几何，引擎写
 G-buffer，lighting 与 shadow 在 linear space 累加，最后由统一的 present/read_rgba 做一次
 显示 encode。本文规定接入 contract；projection 分类见 `SPACE_CONTRACT.md`，color domain 见
-`RENDER2D_CONTRACT.md` §1.1。projection formulaownership 四个 strongly typed camera module，CPU forward 由
+`RENDER2D_CONTRACT.md` §1.1。Projection formulas are owned by the four strongly typed camera modules; CPU forward 由
 生成内联头产出（projection source / artifact 见 `docs/PROJECTION_SOURCE_CONTRACT.md` §6）。
 
 ## 1. Render phases
@@ -11,9 +11,9 @@ G-buffer，lighting 与 shadow 在 linear space 累加，最后由统一的 pres
 ```
 zcsr_light2d_begin_geometry
   └─ zcsr_gl_l2d_geo_begin_2d / begin_2_5d / face / tex_face / end
-                                                          （host提交几何）
+                                                          （host 提交几何）
 zcsr_light2d_begin_lighting
-  ├─ zcsr_light2d_add_light × N                        （world coordinates光）
+  ├─ zcsr_light2d_add_light × N                        （world coordinates 光）
   └─ zcsr_light2d_add_occluder × N                     （world coordinates occluder，可选）
 zcsr_light2d_end_lighting
   └─ shadow mask / ray test + N·L + linear compositing
@@ -147,7 +147,7 @@ typedef struct {
     const float* xy;       /* world coordinates，凸序 */
     size_t count;          /* 3..limits.max_occluder_verts */
     float height;          /* 顶面高度，世界单位 */
-    float factor;          /* shadow密度 (0,1] */
+    float factor;          /* shadow 密度 (0,1] */
     float distance;        /* 有限挤出长度；<=0 为无限楔形 */
     bool reverse;
     bool self_shadow;
@@ -179,14 +179,14 @@ typedef struct {
 #include "zcsr/light2d.h"
 #include "zcsr/linear_space/light2d_bridge.h" /* env kind 映射助手 */
 
-zcsr_light2d_limits limits = { 128, 96, 24 }; /* 示例，不是引擎preset */
+zcsr_light2d_limits limits = { 128, 96, 24 }; /* 示例，不是引擎 preset */
 size_t bytes = zcsr_light2d_buffer_bytes_required_ex(&limits);
 void* buffer = malloc(bytes);
 zcsr_light2d_ctx* ctx = zcsr_light2d_create_ex(
     r, ZCSR_LIGHT_QUALITY_HIGH, ZCSR_LIGHT_QUALITY_HIGH,
     &limits, w, h, buffer, bytes);
 
-/* Coordinator 选定封闭环境后，经桥接头映射最小 env kind 并bind input */
+/* Coordinator 选定封闭环境后，经桥接头映射最小 env kind 并 bind input */
 zcsr_light2d_env_input env_in;
 zcsr_light2d_env_input_make(ZCSR_LIGHT2D_ENV_2_5D, &env_in);
 zcsr_light2d_set_env_input(ctx, &env_in);
