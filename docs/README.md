@@ -14,7 +14,7 @@ component relations.
 ## Architecture and ownership
 
 - [ARCHITECTURE](ARCHITECTURE.md) — zero-heap policy target, zero-coupling, system boundary and out-of-contract scope table, component relations, and platform/audio/input backend and thread model.
-- [DECISIONS](DECISIONS.md) — definitions of the `Ruling N` tags referenced in glrender comments.
+- [DECISIONS](DECISIONS.md) — definitions of the `Ruling N` tags referenced in zcsr_glrender comments.
 - [ADMISSION_CONTRACT](ADMISSION_CONTRACT.md) — `func_id` ABI, compile-time registry, how external implementations are compiled in, L1/L2/L3 and tool ownership; the registry header/table and the admission runner are not in this tree.
 - [DEVIATIONS](DEVIATIONS.md) — known syntax and ABI deviations.
 - [RELEASE_POLICY](RELEASE_POLICY.md) — internal test-tree version pin contract.
@@ -24,8 +24,8 @@ component relations.
 ## Rendering, spaces and cameras
 
 - [SPACE_CONTRACT](SPACE_CONTRACT.md) — projection-space classification, bundle fields, implementation state and fail-closed rules.
-- [RENDER2D_CONTRACT](RENDER2D_CONTRACT.md) — default 2.5D render path: coordinates, color space, G-buffer and frozen entries.
-- [GL_BACKEND_CONTRACT](GL_BACKEND_CONTRACT.md) — glrender backend: entry layering, ABI, platform address resolution, persistent instance ring, six-domain state cache and deployment baseline.
+- [RENDER2D_CONTRACT](RENDER2D_CONTRACT.md) — default 2.5D render pipeline: coordinates, color space, G-buffer and frozen entries.
+- [GL_BACKEND_CONTRACT](GL_BACKEND_CONTRACT.md) — zcsr_glrender backend: entry layering, ABI, platform address resolution, persistent instance ring, six-domain state cache and deployment baseline.
 - [LINEAR_SPACE_ARCHITECTURE](LINEAR_SPACE_ARCHITECTURE.md) — linear space and the four closed render environments: identities, shadow/palette/light and formula boundaries.
 - [CAMERA_ARCHITECTURE](CAMERA_ARCHITECTURE.md) — four strong-typed cameras ownership map, projection identities, 2.5D bridge, capacity vs projection and environment × backend stack.
 - [CAMERA_MATH_MODEL](CAMERA_MATH_MODEL.md) — coordinate conventions, projection identities, restricted bridging, clipping/depth, unprojection/picking and acceptance values.

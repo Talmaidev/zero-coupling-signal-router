@@ -20,7 +20,7 @@ system-scope list.
 | glTF import | Asset import beyond the own scene serialization in `scene_io.h`. |
 | Asset cache | Runtime asset/source cache beyond the retain/reload surface in `resource.h`. |
 | Skinned mesh | Skeletal animation and skinned vertex deformation. |
-| Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite path. |
+| Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite pipeline. |
 | IBL | Image-based lighting and irradiance/environment-map sampling. |
 | Post-processing | Screen-space post passes after present. |
 | GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instance path. |
@@ -70,22 +70,22 @@ invariant set id, and the pipeline requirements (`depth`, `depth_sort`,
   `docs/CAMERA_ARCHITECTURE.md` owns module ownership and carrier boundaries.
 - The camera contract has no compatibility shell, no second formula, and no
   shared base struct or parameter-block branch.
-- `glrender` owns the render path. It consumes records, not a scene document,
+- `zcsr_glrender` owns the render pipeline. It consumes records, not a scene document,
   and does not own camera selection. A space that needs depth or a different
   sort policy must be rejected by a host that cannot satisfy those needs; do
   not degrade silently.
 
 `RENDER2D_CONTRACT.md` freezes the default 2.5D space used by the shipped
-2D/2.5D paths. Alternate spaces are legal only as bundles with their own GPU
-source and pipeline declaration. The registered `zcsr_scene` 3D ortho path is
+2D/2.5D pipelines. Alternate spaces are legal only as bundles with their own GPU
+source and pipeline declaration. The registered `zcsr_scene` 3D ortho pipeline is
 painter-order and does not claim depth-correct rasterization. The separate
-`gl_render3d` Tier 0 baseline owns the depth attachment, shadow pass, and pixel
+`gl_render3d.h` Tier 0 baseline owns the depth attachment, shadow pass, and pixel
 gate; it is not a `zcsr_space` carrier.
 
 ## Render architecture: 2D and 3D are one control surface
 
 `ARCHITECTURE.md` is the control surface for both the 2D/2.5D and 3D render
-paths. "2D" and "3D" are not two engines, and they are not two scene
+pipelines. "2D" and "3D" are not two engines, and they are not two scene
 semantics. They share the camera/space contract headers, material and shader
 identity, the culling/LOD facilities compiled into the active build, and the
 RHI adapter contract. Scene/ECS and a Render Graph are not shared shipped
@@ -100,9 +100,9 @@ selection.
 
 | layer | state | reserved slots |
 |---|---|---|
-| 2D / 2.5D | GL 3.3 Core path; Light2D forward/deferred | — |
+| 2D / 2.5D | GL 3.3 Core pipeline; Light2D forward/deferred | — |
 | 3D orthographic / perspective | GL/GLES 3D linear pipeline: depth frame, binding-provided view/projection MVP, directional shadow map, immutable mesh slots, linear directional/point/spot lights, linear exposure and palette grade, optional metallic-roughness direct-light PBR-lite (`zcsr/gl_render3d.h`); fixed-capacity instances, per-instance tint, sorted opacity, and AABB culling (`zcsr/gl_render3d_scene.h`) | Asset/feature areas outside the contract are listed in the System boundary and out-of-contract scope section above |
-| native backends | DEFERRED: adapter slot only; GL is the implemented path | D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
+| native backends | DEFERRED: adapter slot only; GL is the implemented pipeline | D3D12 (Windows), VK (Linux/SteamOS/Android), Metal (macOS) |
 | consoles | DEFERRED: no slot in this tree | GNM/GNMX, D3D12, NVN after platform access |
 | Web | DEFERRED: separate track | WebGL2/WebGPU |
 
@@ -113,12 +113,12 @@ texture, and both passes write the existing RGBA16F linear frame before
 caller-owned, fixed-capacity instance list over the same draws: per-instance
 column-major model, linear RGB tint, cast-shadow flag, opacity/blend intent, up
 to three distance LOD meshes, and CPU clip-space AABB culling for the main and
-shadow passes. The 3D material path decodes DISPLAY/SRGB textures in the
+shadow passes. The 3D material pipeline decodes DISPLAY/SRGB textures in the
 sampler and leaves LINEAR textures untouched; base color, tint, lights, ambient,
 clear color, grade, and exposure are linear inputs. The frame exposes a bounded
 directional/point/spot light list and a linear palette grade. Meshes may opt
-into a metallic-roughness direct-light PBR-lite path; the default remains the
-legacy Lambert path. Transparent instances are blended after opaque instances
+into a metallic-roughness direct-light PBR-lite pipeline; the default remains the
+legacy Lambert pipeline. Transparent instances are blended after opaque instances
 and sorted back-to-front by view depth; this is per-instance sorting, not
 per-triangle order-independent transparency. The one shadow map is directional;
 point and spot lights are unshadowed in Tier 0. The pipeline does not include
@@ -130,10 +130,10 @@ boundary and out-of-contract scope section above.
 
 | platform | primary native backend | baseline | state |
 |---|---|---|---|
-| Windows 10+ | D3D12 | GL | DEFERRED: diagram/adapter slot only; GL is the implemented path |
+| Windows 10+ | D3D12 | GL | DEFERRED: diagram/adapter slot only; GL is the implemented pipeline |
 | macOS 15+ | Metal | GL (deprecated by Apple) | DEFERRED: diagram/adapter slot only; no native Metal and no MoltenVK performance claim |
 | Linux / SteamOS | VK | GL | DEFERRED: diagram/adapter slot only; SteamOS stable remains the curated Linux target |
-| Android 13+ (API 33+) | VK | GLES | DEFERRED: diagram/adapter slot only; GLES is the implemented path |
+| Android 13+ (API 33+) | VK | GLES | DEFERRED: diagram/adapter slot only; GLES is the implemented pipeline |
 | PS5 / Xbox / Switch | GNM/GNMX, D3D12, NVN | none | DEFERRED until platform access |
 | Web | WebGL2/WebGPU | none | DEFERRED; separate maintenance track |
 
@@ -269,7 +269,7 @@ This table is the current 1.0 shipping path. D3D12, VK, and Metal are DEFERRED
 design slots described in "Render architecture"; they are not implemented in
 this tree and must not be cited as shipped. Web is DEFERRED.
 
-The Linux render path is the same GL 3.3 Core code for Intel `iris`, AMD
+The Linux render pipeline is the same GL 3.3 Core code for Intel `iris`, AMD
 `radeonsi`, NVIDIA, and software Mesa. GPU vendor/driver/backend is classified
 at runtime from `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION` for diagnostics only;
 there is no vendor macro and no application call required to enable an iGPU.
