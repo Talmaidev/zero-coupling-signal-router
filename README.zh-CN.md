@@ -1,5 +1,7 @@
 # ZCSR
 
+[English](README.md)
+
 ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。
 引擎只接收调用方传入的 record 数组与 count，不读取游戏对象结构，也不推断 batch
 size；window surface（`zcsr_surface`）、输入泵与主循环属于 runtime host。游戏逻辑、可见性策略、批

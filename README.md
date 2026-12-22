@@ -1,5 +1,7 @@
 # ZCSR
 
+[简体中文](README.zh-CN.md)
+
 ZCSR is a cross-platform C17 render and scene kernel delivered as a static library with public contract headers. It creates no window: the window, native window surface, input pump and main loop belong to the runtime host. The kernel receives the caller-owned record array and count; it does not read game object structures or infer a batch size. Game logic, visibility policy and batching grouping are outside the kernel.
 
 ## Features
