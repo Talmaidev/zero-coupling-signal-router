@@ -14,8 +14,8 @@ path and is not registered as a `zcsr_space` carrier.
 |---|---|---|---|---|---|---|
 | `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | similarity (uniform scale + translation) | angles, length ratios | `zcsr_camera_2d` (`world_to_px`, `px_to_world`, `world_to_px_size`, own View) | path A screen-space quad; `zcsr_sprite_draw` maps on CPU. Light2D geo 2D carrier (`glrender_l2d_geo.c`, 2D 3 programs) consumes the 2D View uniforms `u_cam / u_ppu / u_view`; 2D programs do not declare `u_k` | shipped; 2D formula case |
 | `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | affine; similarity on ground `z=0`, linear lift off-plane | parallelism, ground metric | `zcsr_camera_2_5d` (own View, known-height and ground inverse) | Light2D geometry shader with `u_k`; sprite path also maps on CPU | shipped; 2.5D formula case |
-| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_camera_3d_ortho` (own View, ground/plane inverse) | path A projected screen quad; path B converts to the Light2D shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader in the scene path | math + `scene_render` projected-quad path + editor authoring; separate `gl_render3d` + `gl_render3d_scene` baseline; no depth-correct raster in `zcsr_scene` |
-| `perspective` | `ZCSR_SPACE_PERSPECTIVE` | central projection (finite eye) | cross-ratio, not length ratios | `zcsr_camera_3d_persp` (own View, look_at, ground/plane inverse, billboard) | no scene shader; CPU point/billboard feeds path A screen quads | CPU point/billboard projection + separate `gl_render3d` + `gl_render3d_scene` baseline; `zcsr_scene` is not a perspective scene |
+| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_camera_3d_ortho` (own View, ground/plane inverse) | path A projected screen quad; path B converts to the Light2D shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader in the scene path | math + `scene_render` projected-quad path + editor authoring; separate `gl_render3d.h` + `gl_render3d_scene.h` baseline; no depth-correct raster in `zcsr_scene` |
+| `perspective` | `ZCSR_SPACE_PERSPECTIVE` | central projection (finite eye) | cross-ratio, not length ratios | `zcsr_camera_3d_persp` (own View, look_at, ground/plane inverse, billboard) | no scene shader; CPU point/billboard feeds path A screen quads | CPU point/billboard projection + separate `gl_render3d.h` + `gl_render3d_scene.h` baseline; `zcsr_scene` is not a perspective scene |
 
 These classes are not values of one formula. The four strong-typed cameras
 `zcsr_camera_2d` / `zcsr_camera_2_5d`, `zcsr_camera_3d_ortho`, and
@@ -112,7 +112,7 @@ axis from whether the `cpu_map` adapters are attached.
   populating the adapter table are distinct facts.
 - `MATH_ONLY`: the CPU math exists, and the registered scene path has no
   depth-correct raster for it. It is usable through CPU projection or
-  billboards, not as a `zcsr_scene` raster. The separate `gl_render3d` baseline
+  billboards, not as a `zcsr_scene` raster. The separate `gl_render3d.h` baseline
   is not registered here and does not change this status.
 - `DECLARED`: only the name exists. `zcsr_space_can_attach` refuses it with
   `"space is declared, not implemented"`, whatever the host can do.
@@ -125,11 +125,11 @@ preconditions only.
 ## 3. Registry scope and the Tier 0 baseline
 
 The table describes `zcsr_scene` and the `zcsr_space` registry. The separate
-`gl_render3d` Tier 0 linear pipeline consumes the neutral 3D runtime binding
+`gl_render3d.h` Tier 0 linear pipeline consumes the neutral 3D runtime binding
 and owns a depth frame, a directional shadow map, a bounded
 directional/point/spot light list, linear exposure/grade, optional
 metallic-roughness PBR-lite, and an sRGB/linear 3D texture gate. Its
-`gl_render3d_scene` layer adds caller-owned instances, per-instance tint,
+`gl_render3d_scene.h` layer adds caller-owned instances, per-instance tint,
 opacity with a sorted transparent pass, up to three distance LOD meshes, and
 AABB culling for the main and shadow passes. It does not register a space bundle
 and is not a perspective scene.
@@ -138,8 +138,8 @@ and is not a perspective scene.
 |---|---|---|---|---|---|
 | `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | `zcsr_camera_2d`; ground inverse only | path A screen-space quad; sprite maps on CPU; Light2D geo 2D carrier consumes the 2D View uniforms (`u_cam / u_ppu / u_view`), 2D programs declare no `u_k` | no depth; painter order | 2D sprite path (`zcsr_sprite_draw`) |
 | `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | `zcsr_camera_2_5d`; known-height/ground inverse | Light2D geometry shader with `u_k`; sprite maps on CPU | no depth; painter order | 2.5D path |
-| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | `zcsr_camera_3d_ortho`; ground and plane inverse | path A projected screen quad; path B converts to Light2D shear shader, yaw=0/roll=0, depth approximated; no dedicated 3D shader in the scene path | depth + depth sort | projected-quad path; no depth-correct raster in `zcsr_scene`; separate `gl_render3d` + `gl_render3d_scene` 3D linear pipeline |
-| `perspective` | `ZCSR_SPACE_PERSPECTIVE` | `zcsr_camera_3d_persp`; ground/plane inverse, forward depth, billboard size | no scene shader; CPU point/billboard feeds path A screen quads | depth + depth sort | no in `zcsr_scene`; CPU point/billboard utility; separate `gl_render3d` + `gl_render3d_scene` 3D linear pipeline |
+| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | `zcsr_camera_3d_ortho`; ground and plane inverse | path A projected screen quad; path B converts to Light2D shear shader, yaw=0/roll=0, depth approximated; no dedicated 3D shader in the scene path | depth + depth sort | projected-quad path; no depth-correct raster in `zcsr_scene`; separate `gl_render3d.h` + `gl_render3d_scene.h` 3D linear pipeline |
+| `perspective` | `ZCSR_SPACE_PERSPECTIVE` | `zcsr_camera_3d_persp`; ground/plane inverse, forward depth, billboard size | no scene shader; CPU point/billboard feeds path A screen quads | depth + depth sort | no in `zcsr_scene`; CPU point/billboard utility; separate `gl_render3d.h` + `gl_render3d_scene.h` 3D linear pipeline |
 
 `zcsr_camera_3d_persp` is the perspective camera: central projection with
 perspective division, near/far clip, and a billboard size query. It has no
@@ -161,7 +161,7 @@ the host must fail closed when the renderer cannot satisfy those needs.
 
 The `zcsr_scene` 3D orthographic and perspective classes are utility
 spaces: the registered scene path has no depth attachment, depth sort, or pixel
-gate for them. The separate `gl_render3d` Tier 0 linear pipeline has those
+gate for them. The separate `gl_render3d.h` Tier 0 linear pipeline has those
 attachments, explicit linear lights, exposure/grade, and a cube/shadow
 and sRGB/linear texture gate, but it is not a `zcsr_space` carrier and does not
 upgrade these registry statuses. The registered `zcsr_scene` path does not

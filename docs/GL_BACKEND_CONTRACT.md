@@ -27,7 +27,7 @@ policy rather than a GL requirement, the text says so explicitly.
 ### 0.1 How to read the labels
 
 - Solid-border boxes and arrows describe the module structure: the public
-  header, the `glrender` module split, the platform leaves, and the lifecycle
+  header, the `zcsr_glrender` module split, the platform leaves, and the lifecycle
   order in `glrender.c`.
 - Dashed-border boxes and arrows mark contract-required mechanisms described
   normatively in sections 1 to 13: the per-slot fence ring
@@ -50,7 +50,7 @@ flowchart LR
 ### 0.2 Layering and ownership
 
 The stack is five bands: consumers of the public header, the public header
-itself, the `glrender` core, one platform leaf per target, and the GL driver.
+itself, the `zcsr_glrender` core, one platform leaf per target, and the GL driver.
 Each band is thinner than the one above it and owns exactly one kind of thing.
 
 ```mermaid
@@ -125,7 +125,7 @@ object lives in a caller-owned, properly aligned buffer whose size is reported b
 per process and it is not thread-safe, because backend slots are translation-unit
 statics (sections 4 and 7.2); and the buffer is never heap-allocated by the
 backend. The driver owns the context's command stream and GPU memory; the
-platform leaf owns the native handles and the resolver; `glrender` owns the GL
+platform leaf owns the native handles and the resolver; `zcsr_glrender` owns the GL
 objects, while each entry-point slot is owned by the module that consumes it (section 4).
 
 The caller-owned buffer must also satisfy the fundamental/extended alignment
@@ -134,11 +134,11 @@ precondition of section 7.3. The public header states that precondition
 
 | Resource | Owner | Declaration |
 |---|---|---|
-| Renderer object `struct zcsr_gl_renderer` | Caller allocates the buffer; `glrender` initialises it in place | Header declaration; section 7.3; `zcsr_gl_create` rejects an undersized buffer |
+| Renderer object `struct zcsr_gl_renderer` | Caller allocates the buffer; `zcsr_glrender` initialises it in place | Header declaration; section 7.3; `zcsr_gl_create` rejects an undersized buffer |
 | GL context and native surface handles | The renderer owns its context exclusively and shares it with nobody; the leaf stores the native handles inside the renderer | Section 8.8; `glrender_internal.h` context block; `glrender_platform_*.c` |
-| GL buffers, VAOs, programs, FBOs, textures | `glrender`, released by the module destroy paths | `glrender.c` destroy order; `zcsr_gl_core_destroy`, `zcsr_gl_instanced_destroy` |
-| Persistent mapping `inst_persist_map` | `glrender`; created at admission, unmapped and deleted at teardown, buffer deleted on degrade | Sections 8.1 and 8.8 |
-| Per-slot fences `inst_slot_fence` | `glrender`; deleted on a satisfied wait or at teardown; reclaimed with the context when GL cleanup is skipped | Sections 8.3, 8.4 and 8.8 |
+| GL buffers, VAOs, programs, FBOs, textures | `zcsr_glrender`, released by the module destroy paths | `glrender.c` destroy order; `zcsr_gl_core_destroy`, `zcsr_gl_instanced_destroy` |
+| Persistent mapping `inst_persist_map` | `zcsr_glrender`; created at admission, unmapped and deleted at teardown, buffer deleted on degrade | Sections 8.1 and 8.8 |
+| Per-slot fences `inst_slot_fence` | `zcsr_glrender`; deleted on a satisfied wait or at teardown; reclaimed with the context when GL cleanup is skipped | Sections 8.3, 8.4 and 8.8 |
 | Entry-point slots | The module that consumes them; translation-unit statics, re-resolved per renderer creation | Sections 3, 4 and 7.2 |
 | Instance arrays and game assets passed in by the caller | The caller | Header declarations; section 8.7 |
 
@@ -656,8 +656,8 @@ creation fails.
 | Tier | Owner | On missing | May grow the floor |
 |---|---|---|---|
 | Frozen floor | backend | context creation fails | it *is* the floor |
-| Module-required | owning `glrender` module | that module's init fails; the rest of the renderer is unaffected | no |
-| Engine optional | `glrender` | documented fallback | no |
+| Module-required | owning `zcsr_glrender` module | that module's init fails; the rest of the renderer is unaffected | no |
+| Engine optional | `zcsr_glrender` | documented fallback | no |
 | Downstream | game code | downstream defect | no |
 
 The frozen floor is still exactly the set loaded by `ZCSR_LOAD` in the vendored
@@ -1852,7 +1852,7 @@ independent of the six-domain cache.
 Invalidation:
 
 - `zcsr_gl_state_cache_invalidate` clears all six bits. Every pass inside
-  `glrender` that binds its own program, VAO, texture unit or viewport calls it
+  `zcsr_glrender` that binds its own program, VAO, texture unit or viewport calls it
   before returning; that obligation is internal to the module.
 - Any pass that changes the `GL_VIEWPORT` rectangle must clear `st_vp_valid`,
   regardless of whether the drawable dimensions changed. The cached engine

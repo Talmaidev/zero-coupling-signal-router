@@ -1,25 +1,25 @@
 # LINEAR_SPACE_ARCHITECTURE.md — linear space and four render environments
 
-本文定义linear space的架构与公式boundary。它不是“一个线性公式管所有路径”，也不是
+本文定义linear space的架构与公式boundary。它不是“一个线性公式cover all pipelines”，也不是
 把projection class和shadow/palette/lighting拆成可交叉选择的表；它是：
 
-- **一条共享的外部线性contract**：输入解码 `D` → 线性域 → 最终显示编码 `Q`。
-- **四个封闭的render environment（render environment）**：`2D`、`2.5D`、`3D 正交`、
-  `3D 透视`。每个环境自带projection identity和shadow/palette/lighting三套公式；环境之间不交叉
+- **一条共享的外部线性contract**：输入decode `D` → 线性域 → 最终显示encode `Q`。
+- **Four closed render environments**: `2D`、`2.5D`、`3D ortho`、
+  `3D perspective`。每个环境自带projection identity和shadow/palette/lighting三套公式；环境之间不交叉
   选择子系统。
-- **environment internals的实现可替换性**：外部只调用环境暴露的稳定函数槽；公式内部从
-  `a+b` 改成 `a*b`，外部合成式不变。
+- **render environment internals的实现可替换性**：外部只调用环境暴露的稳定函数槽；公式内部从
+  `a+b` 改成 `a*b`，external composition式不变。
 
 ## 0. Terminology: what “render environment” means
 
 “环境”在这里不是进程环境，也不是运行时的画质档位。本文的
-**render environment（render environment，简称 env）** 是一组**closed binding**的渲染公式：
+**render environment (env)** 是一组**closed binding**的渲染公式：
 
 ```text
-env = projection identity + shadow S + palette P + lighting L + environment internals的特效集合
+env = projection identity + shadow S + palette P + lighting L + render environment internals的特效集合
 ```
 
-**closed binding（closed binding）** 指同一环境内的公式不可拆开与其他环境拼装；
+**closed binding** 指同一环境内的公式不可拆开与其他环境拼装；
 与并发语境的线程死锁无关。
 
 它的约束是：
@@ -40,10 +40,10 @@ env = projection identity + shadow S + palette P + lighting L + environment inte
 
 | 符号 | 含义 | 域 |
 |---|---|---|
-| `C_disp` | 显示编码的输入颜色 | display |
+| `C_disp` | 显示encode的输入颜色 | display |
 | `C_lin` | 线性光颜色 | linear |
-| `D(x)` | display → linear 解码 | 逐通道 |
-| `Q(x)` | linear frame → display 的最终编码 | 逐通道 + HDR shoulder |
+| `D(x)` | display → linear decode | 逐通道 |
+| `Q(x)` | linear frame → display 的最终encode | 逐通道 + HDR shoulder |
 | `A_lin` | palette/material albedo | linear |
 | `E_self` | 自发光 | linear |
 | `L_i` | 第 i 个光的线性贡献 | linear |
@@ -53,22 +53,22 @@ env = projection identity + shadow S + palette P + lighting L + environment inte
 | `p` | 受光点 | 对应环境的world coordinates |
 | `e` | exposure | scalar |
 
-`alpha` 是 coverage，不参与 `D`/`Q` 的颜色解码。
+`alpha` 是 coverage，不参与 `D`/`Q` 的颜色decode。
 
 ## 2. Architecture diagram
 
 ```mermaid
 flowchart TB
     SRC["输入：texture / palette索引 / tint / 光颜色 / occluder"]
-    DEC["① 外部解码 D(x)<br/>display → linear"]
+    DEC["① 外部decode D(x)<br/>display → linear"]
     ENV["② 锁定一个render environment<br/>2D / 2.5D / 3D ortho / 3D perspective<br/>四选一，帧内不可切换"]
     PROJ["env.project<br/>该环境的projection identity"]
     SH["env.shadow<br/>S_env(p,i) → V_i"]
     PAL["env.palette<br/>P_env(...) → A_lin"]
     LGT["env.light<br/>L_env(...) → L_i"]
-    COMP["③ 外部线性合成<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
+    COMP["③ 外部linear compositing<br/>C = A_lin ⊙ (E_self + Σ L_i V_i + L_amb)"]
     TONE["④ 曝光缩放与 tonemap<br/>C_exp = C·e；tonemap 按各自contract：3D 前向单输出按最大通道归一，Light2D 逐通道 Reinhard"]
-    ENC["⑤ 外部最终编码 Q(C_tm)<br/>一次 LUT / sRGB"]
+    ENC["⑤ 外部最终encode Q(C_tm)<br/>一次 LUT / sRGB"]
 
     SRC --> DEC --> ENV
     ENV --> PROJ
@@ -81,15 +81,15 @@ flowchart TB
     COMP --> TONE --> ENC
 ```
 
-`①⑤` 是四个环境共用的唯一解码/编码点；`③` 是共用的线性合成，`④` 的 tonemap 公式随contract分别实现（3D 前向按最大通道归一，Light2D 逐通道 Reinhard），不是同一个共享 Reinhard。
-`②` 是一个environment module，不是三个可独立勾选的子系统。`env.project` 是environment identity，
-`env.shadow`/`env.palette`/`env.light` 是同一environment internals的三个公式槽。
+`①⑤` 是四个环境共用的唯一decode/encode点；`③` 是共用的linear compositing，`④` 的 tonemap 公式随contract分别实现（3D 前向按最大通道归一，Light2D 逐通道 Reinhard），不是同一个共享 Reinhard。
+`②` 是一个environment module，不是三个可独立勾选的子系统。`env.project` 是render environment identity，
+`env.shadow`/`env.palette`/`env.light` 是同一render environment internals的三个公式槽。
 
 ## 3. External linear contract: decode and encode
 
 ### 3.1 Input decode `D`
 
-DISPLAY/SRGB 输入按 sRGB EOTF 解码：
+DISPLAY/SRGB 输入按 sRGB EOTF decode：
 
 \[
 D(x)=
@@ -100,13 +100,13 @@ D(x)=
 \]
 
 - DISPLAY texture以 `GL_SRGB8_ALPHA8` 存储，由采样器执行同一个 `D`。
-- SRGB texture由 sRGB sampler 解码；LINEAR texture直通。
+- SRGB texture由 sRGB sampler decode；LINEAR texturepassthrough。
 - DISPLAY tint、flat albedo 在 CPU 提交boundary调用 `D`；shader 只接收线性值。
-- 每个颜色通道只解码一次；禁止在 shader 内再按对象选择 γ/线性。
+- 每个颜色通道只decode一次；禁止在 shader 内再按对象选择 γ/线性。
 
 ### 3.2 Final encode `Q`
 
-所有 Path A/Path B 先写同一个 RGBA16F 线性帧。`present/read_rgba` 只做一次最终编码：
+所有 Path A/Path B 先写同一个 RGBA16F 线性帧。`present/read_rgba` 只做一次最终encode：
 
 \[
 \begin{aligned}
@@ -122,11 +122,11 @@ C_{out} &= \operatorname{clamp}\bigl(\operatorname{LUT}(x''), 0, 1\bigr).
 \]
 
 `LUT` 由 `zcsr_color_pipeline` 的 `to_display` 生成；默认是 sRGB OETF。
-`Q` 是唯一的显示编码点；`DIRECT_SRGB` 是编译期直写档，不参与这条线性帧链。
+`Q` 是唯一的显示encode点；`DIRECT_SRGB` 是编译期直写档，不参与这条线性帧链。
 
 ## 4. Projection identities of the four environments
 
-projection不是公共下拉框；它属于environment identity。以下四段分别属于四个 env，不能互相
+projection不是公共下拉框；它属于render environment identity。以下四段分别属于四个 env，不能互相
 注入。
 
 ### 4.1 `2D` environment: similarity transform
@@ -138,7 +138,7 @@ s_y=\frac{H}{2}+(y-c_y)\,p.
 
 - 不读取 `z`；没有真实depth。
 - 三视图立体感来自分层、occlusionsorting和美术绘制，不是几何depth计算。
-- sorting key：宿主 painter order；没有depth attachment。
+- sorting key：host painter order；没有depth attachment。
 
 ### 4.2 `2.5D` environment: height-shear
 
@@ -174,7 +174,7 @@ s_y=\frac{H}{2}(1-y_c).
 \]
 
 - `w=1`；parallel light在orthographic projection下没有近大远小。
-- depth `d=z_c` 或视空间depth，由具体正交矩阵定义。
+- depth `d=z_c` 或视空间depth，由具体orthographic matrix定义。
 - geometric projection；shadow/lighting可以按 3D depth计算。
 
 ### 4.4 `3D perspective` environment: central projection
@@ -189,9 +189,9 @@ s_x=\frac{W}{2}\left(1+\frac{x_c}{w_c}\right),\quad
 s_y=\frac{H}{2}\left(1-\frac{y_c}{w_c}\right).
 \]
 
-- `w_c` 来自视空间depth；透视除法是真实计算，不是拟合。
-- NDC depth `z_ndc = z_c / w_c` 不是视depth `depth = −z_v`，也不是depth缓冲值；透视shadow、拾取与depth映射使用 `z_ndc` 并在backend profile 中声明裁剪depth区间与视口depth范围映射。
-- 与 3D 正交同属真实depth，但projection matrix、shadow map、lighting model属于不同 env，
+- `w_c` 来自视空间depth；perspective divide是真实计算，不是拟合。
+- NDC depth `z_ndc = z_c / w_c` 不是视depth `depth = −z_v`，也不是depth缓冲值；perspective shadow、拾取与depth映射使用 `z_ndc` 并在backend profile 中声明裁剪depth区间与视口depth范围映射。
+- 与 3D ortho同属真实depth，但projection matrix、shadow map、lighting model属于不同 env，
   不共享选择入口。
 
 ## 5. Three formula sets inside an environment
@@ -209,14 +209,14 @@ V_i(p)=1-S_i(p),\qquad S_i(p)\in[0,1].
 
 #### `S_2D` (`2D` environment only)
 
-2D occluder挤出为屏幕空间掩码：
+2D occluder挤出为屏幕空间mask：
 
 \[
 S_{2D}(p)=\max_j M_j(p),
 \]
 
-`M_j` 是第 j 个occluder在 2D 掩码上的 coverage。没有depth，occlusion次序由 painter
-order 决定；`reverse`、`distance`、`self_shadow` 是 2D 掩码的参数，不是 3D
+`M_j` 是第 j 个occluder在 2D shadow mask上的 coverage。没有depth，occlusion次序由 painter
+order 决定；`reverse`、`distance`、`self_shadow` 是 2D shadow mask的参数，不是 3D
 depth参数。
 
 #### `S_2.5D` (`2.5D` environment only)
@@ -260,7 +260,7 @@ S_{3P}(p)=\operatorname{PCF}\bigl(M_{persp}(p),d(p)\bigr).
 可见性实现按环境ownership，不得混用：`S_2D` 是对地面足迹 AABB 取 max 的二维判定
 （`linear_env_2d.c`），`S_2.5D` 是线段-棱柱 slab rayocclusion判定
 （`linear_env_2_5d.c`），`S_3O` 与 `S_3P` 共用同一个 `zcsr_shadow_pcf`
-shadow map核，仅各自传入正交/透视projection matrix。不得把 2D 的 painter-key depth当成
+shadow map核，仅各自传入orthographic/perspectiveprojection matrix。不得把 2D 的 painter-key depth当成
 3D shadowdepth。
 
 ### 5.2 Palette `P`
@@ -278,7 +278,7 @@ A_{2D}=D\bigl(\operatorname{Pal}_{2D}[idx(p)]\bigr)
 A_{2D}=D\bigl(\operatorname{Ramp}_{2D}(t(p))\bigr).
 \]
 
-`idx`/`t` 来自 2D 美术或 tile；解码一次后进入线性域。
+`idx`/`t` 来自 2D 美术或 tile；decode一次后进入线性域。
 
 #### `P_2.5D` (`2.5D` environment only)
 
@@ -288,7 +288,7 @@ palette带 + 高度/面朝向的 tint：
 A_{2.5D}=D\bigl(\operatorname{Ramp}_{2.5D}(t(p),z(p))\bigr)\odot D(\text{tint}).
 \]
 
-height-shear只改变屏幕位置，不改变palette的线性解码；palette函数可以选择按 `z`
+height-shear只改变屏幕位置，不改变palette的线性decode；palette函数可以选择按 `z`
 选择不同 ramp 层。
 
 #### `P_3O` (`3D ortho` environment only)
@@ -299,7 +299,7 @@ material albedo + tint：
 A_{3O}=D\bigl(T_{albedo}(uv)\bigr)\odot D(\text{tint}).
 \]
 
-normal、粗糙度、金属度是数据通道，不是颜色；不得做 sRGB 解码。
+normal、粗糙度、金属度是数据通道，不是颜色；不得做 sRGB decode。
 
 #### `P_3P` (`3D perspective` environment only)
 
@@ -315,8 +315,8 @@ A_{3P} = (1-g)\,[D(T_{albedo}(uv))\odot D(\text{tint})] + g\,C_{grade},
 `Grade` 在线性域执行；`linear_env_3d_perspective` 与 GL 3D frame 仅实现
 常量颜色线性混合，没有按距离/大气调制的 `Grade(…, d)` 实现。距离/大气
 `Grade(…, d)` 为 `OUT_OF_CURRENT_CONTRACT`（不新增参数/公共 API/Uniform/
-承诺）。它属于透视环境的palette/大气控制，不是最终显示编码。3D 正交与 3D
-透视可以在内部共享material解码工具，但透视多出的 grade 仍是该环境自己的实现项，
+承诺）。它属于perspective environment的palette/大气控制，不是最终显示encode。3D ortho与 3D
+透视可以在内部共享materialdecode工具，但透视多出的 grade 仍是该环境自己的实现项，
 不构成公共选择。
 
 ### 5.3 Lighting `L`
@@ -350,11 +350,11 @@ L_{2.5D,i}(p)=C_i\,g_i\,
 d_i=p_i-p,\qquad r_i=\|d_i\|_3,\qquad \hat d_i=d_i/\max(r_i,\epsilon).
 \]
 
-`N(p)` 为表面normal；2.5D 的normal支持域由 G-buffer 定义，斜面/曲面属于受限范围。
+`N(p)` 为表面normal；2.5D 的normal支持域由 G-buffer 定义，slope/曲面属于受限范围。
 
 #### `L_3O` (`3D ortho` environment only)
 
-正交parallel light：
+orthographic parallel light：
 
 \[
 L_{3O,i}(p)=C_i\,g_i\,
@@ -365,7 +365,7 @@ L_{3O,i}(p)=C_i\,g_i\,
 
 #### `L_3P` (`3D perspective` environment only)
 
-透视point light/spot light：
+perspective point light/spot light：
 
 \[
 L_{3P,i}(p)=C_i\,g_i\,
@@ -377,7 +377,7 @@ L_{3P,i}(p)=C_i\,g_i\,
 
 ## 6. External composition: formula replacement does not affect callers
 
-外部合成式不接收“projection class”参数，也不接收三个子系统的独立选择。它接收一个
+external composition式不接收“projection class”参数，也不接收三个子系统的独立选择。它接收一个
 已锁定的 env：
 
 \[
@@ -404,13 +404,13 @@ C_{exp}=C_B\,e.
 Tonemap 按各自contract分别实现，不混写：3D 前向单颜色输出只能对最大通道归一；
 Light2D 的逐通道 Reinhard 作用在其独立 G-buffer 目标上。两者不在同一contract下。
 
-最终编码：
+最终encode：
 
 \[
 C_{out}=Q(C_{tm}).
 \]
 
-Path A 的无光/texture路径：
+Path A 的无光/texture pipeline：
 
 \[
 C_A=A_{lin}\odot D(\text{tint})\quad\text{(线性域)},\qquad
@@ -425,9 +425,9 @@ S = ? + ? + \operatorname{func}()
 \]
 
 `func` 内部从 `a+b` 改成 `a*b`，只要仍返回同一域、同一量纲的线性值，外部
-`S` 的式子、调用点、合成顺序都不变。公式实现可以换，函数名和contract不能换。
+`S` 的式子、调用点、compositing order都不变。公式实现可以换，函数名和contract不能换。
 
-`Q` 是唯一显示编码点；`C_tm` 的 tonemap 在合成阶段完成，不写进
+`Q` 是唯一显示encode点；`C_tm` 的 tonemap 在compositing phase完成，不写进
 `to_display` LUT 之外的另一套 gamma。Path A/B 共享 `D` 与 `Q`，但不共享
 shadow、palette、光的求值公式。
 
@@ -435,7 +435,7 @@ shadow、palette、光的求值公式。
 
 | 环境（strongly typed枚举） | projection identity（space 枚举） | shadow `S` | palette `P` | lighting `L` | carrier / env×backend 状态 |
 |---|---|---|---|---|---|
-| `ZCSR_LINEAR_ENV_2D` | `ZCSR_SPACE_2D_ORTHO`：similarity transform，无depth | `S_2D` 2D 掩码/挤出 | `P_2D` 索引palette/ramp | `L_2D` 径向光，无 N·L | GL carrier：Light2D deferred；Coordinator `GL` 格 `IMPLEMENTED`；Light2D 仅接收最小 `env_input`，不接收整个environment object |
+| `ZCSR_LINEAR_ENV_2D` | `ZCSR_SPACE_2D_ORTHO`：similarity transform，无depth | `S_2D` 2D shadow mask/挤出 | `P_2D` 索引palette/ramp | `L_2D` 径向光，无 N·L | GL carrier：Light2D deferred；Coordinator `GL` 格 `IMPLEMENTED`；Light2D 仅接收最小 `env_input`，不接收整个render environment object |
 | `ZCSR_LINEAR_ENV_2_5D` | `ZCSR_SPACE_2_5D_SHEAR`：height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | GL carrier：Light2D deferred；Coordinator `GL` 格 `IMPLEMENTED`；同上最小输入boundary |
 | `ZCSR_LINEAR_ENV_3D_ORTHO` | `ZCSR_SPACE_3D_ORTHO`：parallel projection，真实depth | `S_3O` directional shadow map / PCF | `P_3O` material albedo + tint | `L_3O` parallel light，无距离decay | GL 3D carrier（`glrender_3d` + `glrender_3d_scene`）消费中性 3D runtime binding；Coordinator `GL` 格 `IMPLEMENTED`；Vulkan/D3D12/Metal 格 `TARGET_UNIMPLEMENTED`（仅架构slot） |
 | `ZCSR_LINEAR_ENV_3D_PERSPECTIVE` | `ZCSR_SPACE_PERSPECTIVE`：central projection，真实depth | `S_3P` shadow map / PCF；point/spot 在 Tier 0 does not cast shadow | `P_3P` material + tint + 线性 grade | `L_3P` point light/spot light，平方反比 | GL 3D carrier 消费中性 3D runtime binding；Coordinator `GL` 格 `IMPLEMENTED`；Vulkan/D3D12/Metal 格 `TARGET_UNIMPLEMENTED` |
@@ -446,14 +446,14 @@ shadow、palette、光的求值公式。
 - `2D`/`2.5D` 的shadow和lighting必然不同：一个没有真实depth，一个高度棱柱近似。
 - `3D ortho`/`3D perspective` 的shadowprojection matrix不同；lighting一个是parallel light，一个是
   平方反比point light/spot light。
-- `P_3O` 与 `P_3P` 可以在内部共享material解码工具，但透视的 `Grade` 是该环境
+- `P_3O` 与 `P_3P` 可以在内部共享materialdecode工具，但透视的 `Grade` 是该环境
   自己的实现项；共享工具不等于共享环境入口。
-- 所有环境共享 `D`、`Q`、`③` 的合成结构；`④` 的 tonemap 公式按各自contract分别实现
+- 所有环境共享 `D`、`Q`、`③` 的compositing structure；`④` 的 tonemap 公式按各自contract分别实现
   （3D 前向按最大通道归一，Light2D 逐通道 Reinhard），不共享三个子系统的具体代数。
 
 ## 8. Carrier and boundaries
 
-- 四个strongly typedcamera：`zcsr_camera_2d` / `zcsr_camera_2_5d` / `zcsr_camera_3d_ortho` /
+- 四个strongly typed camera：`zcsr_camera_2d` / `zcsr_camera_2_5d` / `zcsr_camera_3d_ortho` /
   `zcsr_camera_3d_persp`，各自独立公开头、module、View 与正反演，不共享内部基类或
   参数块分支。projection generation mechanism（生成脚本 + `projection/*.proj.json` + 入树
   `include/zcsr/generated/*`）见 `docs/PROJECTION_SOURCE_CONTRACT.md`。
@@ -465,20 +465,20 @@ shadow、palette、光的求值公式。
   `TARGET_UNIMPLEMENTED`（仅架构slot）。`zcsr_linear_space_select`
   仅在该格 `IMPLEMENTED` 时写 `out`；未知 env/backend 或未实现格返回 false 且
   `out` 保持不变。
-- 3D 中性运行时绑定：`include/zcsr/linear_space/runtime_binding.h` +
-  `modules/linear_space/linear_binding.c`。绑定结构 `zcsr_linear_space_3d_binding`
+- 3D 中性运行时bind：`include/zcsr/linear_space/runtime_binding.h` +
+  `modules/linear_space/linear_binding.c`。binding struct `zcsr_linear_space_3d_binding`
   携带 env 身份（`env_id` + Coordinator 选出的 `env`）、camera派生的
   `view`/`projection`/`camera_position`/视口，以及中性 `shadow`/`palette` 与
-  最多 8 盏显式灯。builder：`zcsr_linear_space_bind_3d_ortho`（正交camera + 显式
-  near/far）、`zcsr_linear_space_bind_3d_persp`（透视camera）、
+  最多 8 盏显式灯。builder：`zcsr_linear_space_bind_3d_ortho`（orthographic camera + 显式
+  near/far）、`zcsr_linear_space_bind_3d_persp`（perspective camera）、
   `zcsr_linear_space_bind_light_ortho`（shadow光机矩阵）、
   `zcsr_linear_binding_light_default_parallel`。
 - 每个 builder 先经 Coordinator `select`，再把 tagged 3D config 交给 env 自身
   `config_valid` 校验；任一步失败都不写 `out`、不触碰调用方 binding。view/proj
-  由strongly typedcamera的 `view_make` 提供 View 参数，binding 层是唯一组装 OpenGL
+  由strongly typed camera的 `view_make` 提供 View 参数，binding 层是唯一组装 OpenGL
   列主序 view/projection 矩阵的位置（GL 约定：Y-up NDC、Clip `[-1,1]`、
   DepthRange `[0,1]`、Normal-Z / `GL_LESS` / ClearDepth=1）。
-- 绑定出厂为中性默认：shadow disabled、bias 0、`map_size=0`；palette
+- binding starts为中性默认：shadow disabled、bias 0、`map_size=0`；palette
   exposure=1、clear_alpha=1、其余 0；`light_count=0`。S/P/L 由调用方在 begin 前
   按所选环境回填，并由 `zcsr_linear_binding_3d_is_valid` / `_light_is_valid`
   （`runtime_binding.h` 内 static inline，carrier可不链接 env/camera module即可校验）。
@@ -493,52 +493,52 @@ shadow、palette、光的求值公式。
   3D_ORTHO（parallel + albedo*tint + PCF）；3D_PERSPECTIVE（point/spot
   1/r² + spot smoothstep + grade + PCF）。非法 binding 在修改任何 GL 状态前
   fail-closed。GL 是唯一已实现carrier；Vulkan/D3D12/Metal 仅slot。
-- GPU Light2D：2D/2.5D 的 forward 与 deferred 路径；3D 不经过 Light2D
+- GPU Light2D：2D/2.5D 的 forward 与 deferred pipeline；3D 不经过 Light2D
   G-buffer。3D 走独立的 GL 3D depth帧（见上条）。Light2D 自身不选环境、不调
-  environment factory、不持有整个environment object；environment identity由 Coordinator 选出后经最小输入
+  render environment factory、不持有整个render environment object；render environment identity由 Coordinator 选出后经最小输入
   `zcsr_light2d_env_input` 映射进来。
 - `LOW/MEDIUM` 是 forward，`HIGH/ULTRA` 是 deferred；四个 quality 档不等于
-  四个环境。quality 只选择lightingalgorithm/分辨率/bloom，不改变environment identity。
-- 统一颜色链：`zcsr_color_pipeline` 管 `D`/`Q`；`present/read_rgba` 只编码一次。
+  四个环境。quality 只选择lightingalgorithm/分辨率/bloom，不改变render environment identity。
+- 统一颜色链：`zcsr_color_pipeline` 管 `D`/`Q`；`present/read_rgba` 只encode一次。
 
 ### 8.1 GPU binding (2D / 2.5D)
 
 外部协调层先经 Coordinator 选出封闭环境，再把所需最小输入通过
-`zcsr_light2d_set_env_input(ctx, in)` 交给 Light2D，将environment identity写进 GPU lighting
+`zcsr_light2d_set_env_input(ctx, in)` 交给 Light2D，将render environment identity写进 GPU lighting
 pass。规则：
 
-- Light2D 内部禁止直接调用 env 工厂或自行选择环境；environment selection由外部协调层完成，
+- Light2D 内部禁止直接调用 env 工厂或自行选择环境；render environment selection由外部协调层完成，
   只通过最小输入 `zcsr_light2d_env_input`（`kind, allow_point, allow_parallel,
-  allow_spot, require_ray_shadows, require_normals`）传入，不把整个environment object
+  allow_spot, require_ray_shadows, require_normals`）传入，不把整个render environment object
   塞给 Light2D。`allow_spot` 仅保留为 ABI/JSON 往返字段：SPOT 在 Tier 0 已关闭，
   该标志恒为 false，置 true 会被 `zcsr_light2d_env_input_is_valid` 拒绝。
-- environment identity到 Light2D kind 的映射助手 `zcsr_light2d_env_kind_from_linear_env`
+- render environment identity到 Light2D kind 的映射助手 `zcsr_light2d_env_kind_from_linear_env`
   声明在 `include/zcsr/linear_space/light2d_bridge.h`；`light2d.h` 不 include
   任何 linear_space 头。只有 2D→`ENV_2D`、2.5D→`ENV_2_5D` 映射；3D id 返回
   false 且 `out` 不变。
-- 仅接受 `ENV_2D`、`ENV_2_5D` 绑定（且要求 `HIGH`/`ULTRA`，deferred G-buffer）。
+- 仅接受 `ENV_2D` and `ENV_2_5D` binding（且要求 `HIGH`/`ULTRA`，deferred G-buffer）。
   `ENV_3D_ORTHO` / `ENV_3D_PERSPECTIVE` 直接拒绝；Light2D 的 G-buffer/composite
   是 2D/2.5D carrier，3D 的depth attachment和 shadow map 属于独立的 GL 3D carrier，
   不能拿 2.5D 的height-shearpipeline冒充。
-- 绑定后写入 shader 的环境模式：`1` = `ENV_2D`，`2` = `ENV_2_5D`；未知/非法
+- after binding写入 shader 的环境模式：`1` = `ENV_2D`，`2` = `ENV_2_5D`；未知/非法
   kind 在boundary拒绝（fail-closed，该光贡献为 0）。不存在旧 Light2D LEGACY
-  公式分支，也不存在 `u_env_kind=0` 的旧路径。
+  公式分支，也不存在 `u_env_kind=0` 的legacy branch。
 - `ENV_2D`：二维距离、无 `N·L`、径向 `pow(1-d/r, decay)/(d+1)`；关闭
-  `ray_shadows` 与 `normals`，shadow回落到 2D 掩码。允许 point/parallel，
+  `ray_shadows` 与 `normals`，shadow回落到 2D shadow mask。允许 point/parallel，
   不允许 spot。
 - `ENV_2_5D`：三维距离、`N·L`、同一径向分母；开启 `ray_shadows` 与
   `normals`，ray 测试是线段对高度棱柱。只允许 point。
-- `set_options` / `set_quality` / `add_light` 会校验上述约束，绑定不是装饰性
-  标签；未绑定或错配在lighting阶段 fail-closed，无内建兜底公式。非法输入保留上一
+- `set_options` / `set_quality` / `add_light` 会校验上述约束，binding is not decorative
+  标签；unbound或错配在lighting阶段 fail-closed，无内建兜底公式。非法输入保留上一
   有效输入。
 
 GL 3D 线性pipeline落在 `include/zcsr/gl_render3d.h` / `gl_render3d_scene.h`：统一
 RGBA16F 线性帧带depth attachment；主 pass 用 binding 的 view/projection，shadow pass
 用 binding 的 shadow light_view_projection；有界显式灯列表、线性 exposure 与
-palette grade。`gl_render3d_scene` 在同一帧上做实例、逐实例 tint、opacity/透明
+palette grade。`gl_render3d_scene.h` 在同一帧上做实例、逐实例 tint、opacity/透明
 sorting、最多 3 级距离 LOD 与 AABB 剔除；mesh 可选 metallic-roughness 直接光
-PBR-lite，默认 Lambert 路径。3D material的 DISPLAY/SRGB texture由采样器解码，LINEAR
-texture直通；base color/tint/light/ambient/clear/grade/exposure 都按线性输入。
+PBR-lite，默认 Lambert lighting branch。3D material的 DISPLAY/SRGB texture由采样器decode，LINEAR
+texturepassthrough；base color/tint/light/ambient/clear/grade/exposure 都按线性输入。
 
 **未纳入当前contract的扩展**：glTF/资产导入、骨骼动画、
 IBL/environment map、后处理链路；Vulkan/D3D12/Metal carrier格全部 `TARGET_UNIMPLEMENTED`。
@@ -547,24 +547,24 @@ IBL/environment map、后处理链路；Vulkan/D3D12/Metal carrier格全部 `TAR
 
 **严格模式**是五条域纪律：
 
-1. 每个颜色进入pipeline时只解码一次，之后只在线性域运算。
-2. 每个缓冲有唯一域：G-buffer、lighting buffer、合成帧是线性；swapchain/readback
-   才做显示编码。
+1. 每个颜色进入pipeline时只decode一次，之后只在线性域运算。
+2. 每个缓冲有唯一域：G-buffer、lighting buffer、composite frame是线性；swapchain/readback
+   才做显示encode。
 3. shadow/可见性是标量通道，不塞进颜色 alpha，也不参与 `D/Q`。
-4. 合成只做一次 tonemap，最终只编码一次。
+4. composite只做一次 tonemap，最终只encode一次。
 5. 没有隐式跨域转换、没有隐藏魔数、没有把 2D 的艺术近似升级成通用公式。
 
 ### 9.1 Adopted writing
 
 - **类型化线性颜色**：颜色在存储层就标记为线性，不让 `float4` 在
-  “display/linear”之间靠命名猜。环境interface用 `zcsr_linear_rgb`，解码入口单独命名，
-  避免把“packing”误写成“解码”。
-- **texture输入先解码**：颜色texture默认 sRGB sampler；normal/遮罩等数据标记为
-  linear，不能走颜色解码。
+  “display/linear”之间靠命名猜。环境interface用 `zcsr_linear_rgb`，decode入口单独命名，
+  避免把“packing”误写成“decode”。
+- **texture输入先decode**：颜色texture默认 sRGB sampler；normal/mask等数据标记为
+  linear，不能走颜色decode。
 - **G-buffer 分通道**：albedo、自发光、视空间位置、视空间normal分开；lighting
   缓冲单独存在，且是线性 HDR（本仓库用 RGBA16F）。
-- **shadow独立**：shadow结果只产生 `V_i`/`S_i` 标量，合成阶段才与 `L_i` 相乘。
-- **固定 pass 顺序**：shadow → G-buffer → lighting → 合成；合成只做一次
+- **shadow独立**：shadow结果只产生 `V_i`/`S_i` 标量，compositing phase才与 `L_i` 相乘。
+- **固定 pass 顺序**：shadow → G-buffer → lighting → composite；composite只做一次
   `C = A ⊙ (E_self + Σ L_i V_i + L_amb)`、一次 tonemap、一次 `Q`。
 - **稳定的公式入口**：`shadow`/`palette`/`light` 函数名和输入输出contract不变，
   内部代数可替换；这正好对应“`a+b` 改成 `a*b`，外部调用不变”。
@@ -575,16 +575,16 @@ IBL/environment map、后处理链路；Vulkan/D3D12/Metal carrier格全部 `TAR
 
 | 2D 艺术选择 | 问题/boundary | contract约束 |
 |---|---|---|
-| 合成里硬编码 `+0.03` 环境项 | 隐藏魔数，改变黑位，不能由美术/环境控制 | 环境项必须为显式 `L_amb` 参数；默认值可取 0.03，不得埋在 shader |
-| `hdr = mixed / (mixed + 1)` 无曝光 | Reinhard 会压高光，且没有曝光控制；不是唯一 tonemap | 可选默认；`e` 曝光显式；`Q` 是唯一编码点 |
+| composite里硬encode `+0.03` 环境项 | 隐藏魔数，改变黑位，不能由美术/环境控制 | 环境项必须为显式 `L_amb` 参数；默认值可取 0.03，不得埋在 shader |
+| `hdr = mixed / (mixed + 1)` 无曝光 | Reinhard 会压高光，且没有曝光控制；不是唯一 tonemap | 可选默认；`e` 曝光显式；`Q` 是唯一encode点 |
 | G-buffer albedo 用 RGBA8 | 线性 albedo 只有 8 位，暗部/高光有量化带；与 16F 光缓冲不匹配 | 严格环境用 RGBA16F 线性 albedo；LDR 只能是显式降级 |
 | ShadowBuffer 的 painter key | 2D 前后关系，不是物理depth；不能投 3D/2.5D shadow | 仅 `ENV_2D` 可保留；`S_2.5D`/`S_3O`/`S_3P` 各自实现 |
-| Light2D shadow掩膜：中心 + 4 对角采样取 MAX 膨胀（5 样本，非 PCF 平均） | 硬编码采样核，换分辨率/projection会漂；与 3D 前向的 4 对角 tap PCF 是两个不同algorithm | 只作为 2D 的默认掩膜；2.5D/3D 各自定义可见性核与 bias |
+| Light2D shadow掩膜：中心 + 4 对角采样取 MAX 膨胀（5 样本，非 PCF 平均） | 硬encode采样核，换分辨率/projection会漂；与 3D 前向的 4 对角 tap PCF 是两个不同algorithm | 只作为 2D 的默认掩膜；2.5D/3D 各自定义可见性核与 bias |
 | point light `1/(fgdistance+1)` + UV 径向 fade | 2D 艺术decay，不是平方反比；不能当 3D 物理光 | 只进 `L_2D`；`L_2.5D` 用三维距离，`L_3P` 用平方反比 |
 | parallel light `normal_z_offset` 调normal | 用常量压 Z 来伪造 2D normal，3D 会破坏 N·L | 只允许 `ENV_2D` 作为显式艺术参数；3D 用真实normal |
 | `Forward2D` 用 `mat3(MV)` transformnormal | 非均匀缩放下normal矩阵错误，应使用逆转置 | 3D/2.5D 用逆转置normal矩阵；2D 显式记录该限制 |
 | 每个light source一块 ShadowBuffer，按窗口尺寸、每个摄像机清空重画 | 多摄像机/大目标下分辨率与内容会互相干扰 | shadow资源按环境/light source/摄像机显式拥有；不复用单缓冲假设 |
-| 合成最后乘摄像机 `JE_COLOR` | 这是摄像机调色，不是环境lighting；会与环境 tint 混淆 | 作为独立 camera grade，放在环境合成之外，不参与 `S/P/L` |
+| composite最后乘摄像机 `JE_COLOR` | 这是摄像机调色，不是环境lighting；会与环境 tint 混淆 | 作为独立 camera grade，放在环境composite之外，不参与 `S/P/L` |
 
 ### 9.3 Conclusion
 
@@ -595,8 +595,8 @@ IBL/environment map、后处理链路；Vulkan/D3D12/Metal carrier格全部 `TAR
 ## 10. Module interface definition (contract boundary)
 
 interface不是按子系统拆成可拼装 shader，也不是运行时可改的 `S/P/L` 选择器，而是四个
-environment factory + 一个外部合成器。每个环境头文件只暴露一个工厂；三个公式函数是
-environment internals的稳定实现，不单独导出给调用方拼装。
+render environment factory + 一个external composition器。每个环境头文件只暴露一个工厂；三个公式函数是
+render environment internals的稳定实现，不单独导出给调用方拼装。
 
 ```c
 /* include/zcsr/linear_space/env_2d.h */
@@ -654,12 +654,12 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 
 规则：
 
-- `zcsr_linear_env_2_5d()` 返回的 descriptor 绑定 `2.5D` 的 `project`、`shadow`、
+- `zcsr_linear_env_2_5d()` 返回的 descriptor bind `2.5D` 的 `project`、`shadow`、
   `palette`、`light`；调用方不能把其中任一槽替换成别的环境。
 - 公式实现改名/改代数时，只改 `env_2_5d.c` 内部；工厂名、descriptor 槽名、
-  输入/输出contract不变。外部合成式 `zcsr_linear_compose` 不需要改。
+  输入/输出contract不变。external composition式 `zcsr_linear_compose` 不需要改。
 - 共享的 `D/Q`、线性类型、采样和数学工具放在公共层；它们不携带
-  `S/P/L` 的environment selection。`zcsr_shadow_pcf` 只被 3D 环境调用，2D/2.5D 不用它。
+  `S/P/L` 的render environment selection。`zcsr_shadow_pcf` 只被 3D 环境调用，2D/2.5D 不用它。
 - 特效注册在 env 内部；一个 env 可以有多个特效，但都在该 env 的工厂返回后
   一起运行。调用方不逐项挑选，也不跨 env 混用。
 - 帧内切换 env 是未定义行为；需要换环境时结束当前场景，重新取另一个工厂。
@@ -676,12 +676,12 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 
 | 环境 | 工厂 | projection | shadow | palette | lighting |
 |---|---|---|---|---|---|
-| `2D` | `zcsr_linear_env_2d()` | similarity transform，忽略 z | AABB 掩码 + height decay | ramp / tint | 径向decay，无 `N·L` |
+| `2D` | `zcsr_linear_env_2d()` | similarity transform，忽略 z | AABB mask + height decay | ramp / tint | 径向decay，无 `N·L` |
 | `2.5D` | `zcsr_linear_env_2_5d()` | height-shear，sorting key `k(y-c_y)+z` | 线段 vs 高度棱柱 slab | ramp + 高度 tint | 三维距离 + `N·L` |
-| `3D 正交` | `zcsr_linear_env_3d_ortho()` | `view*projection`，`w=1` | 3D PCF | albedo*tint | parallel light |
-| `3D 透视` | `zcsr_linear_env_3d_perspective()` | 透视除法 `w` | 3D PCF | albedo*tint + 常量线性 grade（距离/大气 grade 为 `OUT_OF_CURRENT_CONTRACT`） | point light/spot light平方反比 |
+| `3D ortho` | `zcsr_linear_env_3d_ortho()` | `view*projection`，`w=1` | 3D PCF | albedo*tint | parallel light |
+| `3D perspective` | `zcsr_linear_env_3d_perspective()` | perspective divide `w` | 3D PCF | albedo*tint + 常量线性 grade（距离/大气 grade 为 `OUT_OF_CURRENT_CONTRACT`） | point light/spot light平方反比 |
 
-公共层只保留：`zcsr_linear_compose`（外部合成）、`zcsr_shadow_pcf`（仅 3D 用）、
+公共层只保留：`zcsr_linear_compose`（external composition）、`zcsr_shadow_pcf`（仅 3D 用）、
 `zcsr_mat4_*`（列主序transform）、`zcsr_env_config_*`（tagged config 构造）。
 
 2D 和 2.5D env 层各自调用对应camera的生成正演：`linear_env_2d` module调
@@ -689,7 +689,7 @@ env->light(env, &light_query, &surface, &normal, &light_linear);
 `zcsr_generated_camera_2_5d_forward`；2.5D painter sorting key调 `zcsr_camera_2_5d_sort_key`
 这一camera唯一实现，env 不持有手写 sort_key 副本。两侧还共用一个
 **公共代数工具module** `linear_env_2d_common`（env 侧采样 / 校验工具，不是camera
-projection实现）。它不是 environment，不参与environment selection，也不持有projection formula（2D 与
+projection实现）。它不是 environment，不参与render environment selection，也不持有projection formula（2D 与
 2.5D 是四个独立camera type中的两个，各有自己的完整计算过程与 View；cameraprojection
 公式分别归 `zcsr_camera_2d` / `zcsr_camera_2_5d`）。公共module只留：
 
@@ -700,24 +700,24 @@ projection实现）。它不是 environment，不参与environment selection，�
   2.5D 用三维距离。
 - `zcsr_linear_2d_view_valid` 与 `zcsr_linear_clamp01`：共享校验/钳制。
 
-2D 的 AABB 掩码shadow和 2.5D 的线段-棱柱 slab 不相交，所以shadow不合并；
+2D 的 AABB maskshadow和 2.5D 的线段-棱柱 slab 不相交，所以shadow不合并；
 2D 无 `N·L`、2.5D 有 `N·L`，所以lighting只共享decay，不共享normal项。
 
 CTest 符号名：
 
 - `linear_env`：四个工厂、四套projection、错 config 拒绝、2D mask、2.5D slab、
-  3D 明暗 shadow map、palette/高度 tint/常量线性 grade、四套lighting与共享合成、
+  3D 明暗 shadow map、palette/高度 tint/常量线性 grade、四套lighting与共享composite、
   2.5D env sorting key与 `zcsr_camera_2_5d_sort_key`；公共采样/
   decay/钳制工具。
 - `zcsr_linear_space_test`：Coordinator env×backend 状态与 2D/2.5D 最小输入
   boundary。
 - `zcsr_linear_space_production`：Coordinator select → Light2D 几何 +
-  lighting（2D 与 2.5D）→ 3D binding → `zcsr_gl_3d_begin` / `draw_scene` / `end`
-  的生产路径；无可用 GL 上下文时退出码 77（SKIP），不伪造上下文。
+  lighting（2D 与 2.5D）→ 3D bindinging → `zcsr_gl_3d_begin` / `draw_scene` / `end`
+  的production pipeline；无可用 GL 上下文时退出码 77（SKIP），不伪造上下文。
 - scene_submit 的 3D 生产入口为 `zcsr_scene_submit_3d_begin_ortho` /
   `zcsr_scene_submit_3d_begin_persp`：先经 `zcsr_linear_space_bind_3d_ortho` /
-  `bind_3d_persp` 组装 3D binding（中性 S/P/L，调用方在 begin 前回填），再调用
-  `zcsr_gl_3d_begin`；绑定或 begin 失败不写成功状态。2.5D sorting key由
+  `bind_3d_persp` 组装 3D bindinging（中性 S/P/L，调用方在 begin 前回填），再调用
+  `zcsr_gl_3d_begin`；bind或 begin 失败不写成功状态。2.5D sorting key由
   `zcsr_camera_2_5d_sort_key` 提供（`camera_2_5d` 唯一 CPU ownership）。
 - 固定 CTest 名：`zcsr_light2d_test_a`、`zcsr_light2d_test_b`、
   `zcsr_glrender_3d_scale_test`、`camera3d_test`（`zcsr_camera_3d_persp`）、
