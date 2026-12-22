@@ -228,7 +228,7 @@
 - CTest 条目数不是注册表规模；条目数由 `ctest -N` 决定，本契约不写死整数。
 - 生产路径审计入口（CTest 条目，非准入 runner）：
   - `zcsr_linear_space_production`（`tests/audit/test_linear_space_production.c`）：
-    经 Coordinator select → Light2D geometry + lighting （2D 与 2.5D）→ 3D binding →
+    经 Coordinator select → zcsr_light2d geometry + lighting （2D 与 2.5D）→ 3D binding →
     `zcsr_gl_3d_begin` / `draw_scene` / `end`；无可用 GL 上下文时跳过，
     不伪造上下文。scene_submit 3D 生产入口
     `zcsr_scene_submit_3d_begin_ortho` / `_persp` 先 bind 3D binding 再
@@ -269,6 +269,6 @@
 - `include/zcsr/space.h` — bundle C shape (single declaration); `docs/SPACE_CONTRACT.md` — semantics; `invariant_set_id` is the test-side registry key, and shipping products do not link test code.
 - `docs/RENDER2D_CONTRACT.md` §"0. Two render paths coexist" — status-label definitions.
 - `docs/TESTING.md` §"Test inventory" — CTest 条目清单；本契约不写死条目数。
-- 媒体像素容差：`docs/MEDIA_T0_SPEC.md` §"6. Fixture specification"（有损 ±8，属media decode contract，不是 L3 闸门）。
+- 媒体像素容差：`docs/MEDIA_T0_SPEC.md` §"6. Fixture specification"（有损 ±8，属 media decode contract，不是 L3 闸门）。
 - `zcsr_tools/README.md` scope/module list；`zcsr_tools/CMakeLists.txt` 通过 CMake target 消费引擎，不把引擎 `.c` 文件编译进工具可执行文件。
 - L3 比较域与平台分层：`docs/DETERMINISM.md`（并行契约，本文引用不定义）；projection-space bundle：`docs/SPACE_CONTRACT.md`；默认 2.5D 渲染空间：`docs/RENDER2D_CONTRACT.md`。

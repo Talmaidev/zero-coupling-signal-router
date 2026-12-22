@@ -26,7 +26,7 @@
 ### 2.1 Main-loop clock is owned by the runtime host
 
 - `[TARGET(CONTRACT)]` **主循环时钟由 runtime host 拥有**。host 读取墙钟、计算帧间隔，把 `dt`（秒）作为参数交给帧循环与模块 tick；engine 模块接受 `dt` 推进状态，不自己读墙钟来驱动模拟。
-- `[CURRENT]` host-side interface行为：runtime shell 在循环内用 `zcsr_clock_now_ns()` 取时刻，算出 `dt = (now - frame_start_ns)/1e9`（`dt <= 0` 时钳到 `1/60`），再调用 `zcsr_frame_loop_tick(loop, host, dt)`。帧循环的 tick 回调签名为 `bool (*zcsr_frame_tick_fn)(void* host, double dt, void* user)`，`dt` 是回调入参，不是模块自取。
+- `[CURRENT]` host-side interface 行为：runtime shell 在循环内用 `zcsr_clock_now_ns()` 取时刻，算出 `dt = (now - frame_start_ns)/1e9`（`dt <= 0` 时钳到 `1/60`），再调用 `zcsr_frame_loop_tick(loop, host, dt)`。帧循环的 tick 回调签名为 `bool (*zcsr_frame_tick_fn)(void* host, double dt, void* user)`，`dt` 是回调入参，不是模块自取。
 - `[TARGET(CONTRACT)]` engine 侧禁止进入模拟状态路径的三类输入：
   1. **隐藏的墙钟读取**：任何读取单调钟/墙钟并用于推进游戏状态、动画计时、物理或 UI 时序的路径；回放时时间轴必须由 host 按录制时间轴重放 `dt`。
   2. **随机源**：状态推进不得依赖未播种/隐藏的随机数；如需随机，种子与序列必须由 host 在录制中固定并随回放重放。
@@ -63,8 +63,8 @@
 
 ### 4.1 Domain L — linear frame before present
 
-- `[CURRENT]` Two render paths (Path A immediate sprite/instance/UI; Path B Light2D G-buffer + deferred composition) both write to the same **RGBA16F linear frame target** (`frame_tex`). 此目标在 `zcsr_gl_frame_encode` 之前，是线性域像素，未经过显示 LUT。
-- `[TARGET(CONTRACT)]` 域 L 的边界到函数级：任何 `begin/submit/flush`、Light2D geometry and compositing finish、`zcsr_gl_clear*` 之后，`zcsr_gl_present` 与 `zcsr_gl_read_rgba` 触发 encode 之前，帧内容都在域 L。
+- `[CURRENT]` Two render paths (Path A immediate sprite/instance/UI; Path B zcsr_light2d G-buffer + deferred compositing) both write to the same **RGBA16F linear frame target** (`frame_tex`). 此目标在 `zcsr_gl_frame_encode` 之前，是线性域像素，未经过显示 LUT。
+- `[TARGET(CONTRACT)]` 域 L 的边界到函数级：任何 `begin/submit/flush`、zcsr_light2d geometry and compositing finish、`zcsr_gl_clear*` 之后，`zcsr_gl_present` 与 `zcsr_gl_read_rgba` 触发 encode 之前，帧内容都在域 L。
 - `[UNIMPLEMENTED]` 目前没有公开的 linear frame readback API；harness 要在域 L 取帧，需要离屏 FBO 读回 RGBA16F 目标，该 harness 能力未实现。
 
 ### 4.2 Domain E — encoded frame after present
@@ -79,17 +79,17 @@
 - `[TARGET(CONTRACT)]` **语料权威域为域 L（present 前 linear RGBA16F）**；域 E 只作为同机显示层对照，不作为跨机语料基准。
 - 裁定理由：
   1. **隔离 display encode 污染**：LUT、显示传输曲线、色管描述符是 host/显示层配置；切换 pipeline 会改变域 E 像素而不改变场景状态。用域 L 比较，避免把显示层差异误判为回放偏差。
-  2. **隔离位深与取整差异**：域 E 是 8-bit encoded result，跨驱动/跨平台的 gamma 取整、量化路径不同；域 L 的半浮点帧直接对照几何、提交顺序、混合与lighting compositing 结果。
-  3. **对齐 engine 承诺面**：engine 的可复现产物是linear frame 上的状态输出；display encode 是之后的一次确定变换，不该进入语料的主比较面。
+  2. **隔离位深与取整差异**：域 E 是 8-bit encoded result，跨驱动/跨平台的 gamma 取整、量化路径不同；域 L 的半浮点帧直接对照几何、提交顺序、混合与 lighting compositing 结果。
+  3. **对齐 engine 承诺面**：engine 的可复现产物是 linear frame 上的状态输出；display encode 是之后的一次确定变换，不该进入语料的主比较面。
 - `[UNIMPLEMENTED]` 域 L 的帧摘要（哈希/采样）计算与语料存储均未实现；接入时先定域 L 读回路径，再谈域 E 对照。
 
 ### 4.4 scene-only and UI/overlay subdomains
 
 - `[TARGET(CONTRACT)]` 在域 L 内再分两个哈希子域：
-  - **scene-only**：只含游戏/模块提交的场景内容（精灵、quad、实例、Light2D geometry and compositing）。
+  - **scene-only**：只含游戏/模块提交的场景内容（精灵、quad、实例、zcsr_light2d geometry and compositing）。
   - **含 UI/overlay**：在 scene-only 之上叠加 HUD 文字、设置浮层、编辑器/2.5D overlay 等 host 界面内容。
 - `[CURRENT]` UI/overlay 归属：`zcsr_gl_draw_text`、`fill_rect`、`draw_line` 等原语由 engine 提供，但**engine 不把提交分类为 scene 或 UI**；分类发生在 host 边界。runtime shell 的模块 chrome 与 settings overlay 在模块帧之后、`present` 之前由 shell 绘制；编辑器/2.5D overlay 属于 tools 仓。
-- `[TARGET(CONTRACT)]` **默认语料口径为 scene-only**；UI/overlay 单独记一个子域哈希，除非录制时显式要求，否则不进默认语料。overlay 内容随 host 版本/字体/布局变化，混入场景语料会抬高跨机对照的噪声面。
+- `[TARGET(CONTRACT)]` **默认语料口径为 scene-only**；UI/overlay 单独记一个子域哈希，除非录制时显式要求，否则不进默认语料。overlay 内容随 host 版本/字体/layout 变化，混入场景语料会抬高跨机对照的噪声面。
 
 ## 5. Headless corpus scope
 
@@ -97,7 +97,7 @@
 
 - `[TARGET(CONTRACT)]` 只要存在一个当前 GL 上下文（可见/不可见/host-provided 均可），以下子集可在离屏方式下驱动并取帧：
   - Path A 立即精灵、quad、实例（含 plain/compact 条目）提交与批处理；
-  - Path B Light2D G-buffer、lighting compositing；
+  - Path B zcsr_light2d G-buffer、lighting compositing；
   - 离屏 render-to-texture (`zcsr_gl_set_target` binds a texture) 及其离屏目标 readback；
   - CPU 侧记录/状态检查（提交序列、实例计数、选择/剔除统计）。
 
@@ -106,14 +106,14 @@
 - `[CURRENT]` 以下路径依赖原生表面，离屏 FBO 替代不了：
   - GL 上下文创建本身：Win32 wgl / X11 GLX / Cocoa NSOpenGL 均在 surface 上建上下文；Android 走 `ANativeWindow` 生命周期绑定。
   - 默认帧缓冲的 `present`/交换、OS 事件泵、vsync 行为；
-  - 基于原生窗口矩形的像素采集；
+  - 基于原生窗口 rectangle 的像素采集；
   - 音频输出设备链路（音频不在图形回放语料内）。
 
 ### 5.3 Surface pool and pre-present constraints
 
 - `[CURRENT]` surface 是不透明原生顶层表面；创建/销毁只支持主线程，非线程安全。surface 走固定池（`ZCSR_SURFACE_POOL`，容量 4），零堆策略下不可动态扩池。
-- `[CURRENT]` 渲染前置条件：渲染器调用前必须 `make_current`；能力探测（vendor/driver/context 能力）必须在活上下文上查询；统一 linear frame 要求 `(core_33 || gles3) && float_color_buffer`，Light2D 另需 `mrt4`，DISPLAY 离屏目标需要 `srgb8_color_buffer`。不满足时 `zcsr_gl_create` 直接失败，不退回软件路径。
-- `[UNIMPLEMENTED]` engine 没有无头上下文 / EGL pbuffer 创建 API；harness 在无显示环境跑帧needs the host to provide an invisible window, headless compositor, or pbuffer context; this host capability is not implemented。
+- `[CURRENT]` 渲染前置条件：渲染器调用前必须 `make_current`；能力探测（vendor/driver/context 能力）必须在活上下文上查询；统一 linear frame 要求 `(core_33 || gles3) && float_color_buffer`，zcsr_light2d 另需 `mrt4`，DISPLAY 离屏目标需要 `srgb8_color_buffer`。不满足时 `zcsr_gl_create` 直接失败，不退回软件路径。
+- `[UNIMPLEMENTED]` engine 没有无头上下文 / EGL pbuffer 创建 API；harness 在无显示环境跑帧 needs the host to provide an invisible window, headless compositor, or pbuffer context; this host capability is not implemented。
 - `[CURRENT]` 软件光栅（llvmpipe/softpipe/swrast）的像素结果不作为跨机/跨驱动验收对象；`zcsr_gl_gpu_info` 中的 software 标记仅用于分类报告。
 
 ## 6. Cross-platform comparison strategy
@@ -122,9 +122,9 @@
 
 - `[TARGET(CONTRACT)]` 先区分两条轴，避免混用：准入等级 L1/L2/L3 描述「被准入实现与参照实现之间在什么域上一致」，定义在 `docs/ADMISSION_CONTRACT.md`；本节的环境分层描述「两次比较所处的机器 / 驱动 / 平台接近度」，是 L3 pixel gate 的运行背景。两者正交：同一环境层内可以申报不同准入等级，同一准入等级也要在其适用环境层内比较。L1/L2/L3 的编号、epsilon 与通过口径归准入契约，本文不重定义。
 - `[TARGET(CONTRACT)]` 像素比较按环境接近度分三层：
-  - **层 A 同机 · 同驱动 · 同架构 · 同 build**：可做位级精确哈希（优先域 L linear frame摘要；域 E 仅作同机显示层对照）。**只有在这一层，精确像素哈希是无条件门。**
-  - **层 B 同厂跨驱动，或同厂跨 OS**：做容差比较（逐通道 epsilon / 差分掩码类指标）；不要求位级一致，精确哈希不是这一层的门。
-  - **层 C 跨厂 / 跨平台 / 移动 GLES / 软件光栅**：只做结构性比较（尺寸、提交/绘制调用计数、非零/alpha 掩码、包围区域），或最宽口径容差；**精确像素哈希在这一层从来不是无条件门。**
+  - **层 A 同机 · 同驱动 · 同架构 · 同 build**：可做位级精确哈希（优先域 L linear frame 摘要；域 E 仅作同机显示层对照）。**只有在这一层，精确像素哈希是无条件门。**
+  - **层 B 同厂跨驱动，或同厂跨 OS**：做容差比较（逐通道 epsilon / difference mask metric）；不要求位级一致，精确哈希不是这一层的门。
+  - **层 C 跨厂 / 跨平台 / 移动 GLES / 软件光栅**：只做结构性比较（尺寸、提交/绘制调用计数、non-zero / alpha coverage mask、包围区域），或最宽口径容差；**精确像素哈希在这一层从来不是无条件门。**
 - `[TARGET(CONTRACT)]` 闸门关系写死：精确像素哈希的无条件地位仅属于层 A；层 B / 层 C 一律走容差或结构判据。L3 pixel gate**不是**跨平台、cross-backend 的无条件逐像素精确哈希；不存在「层 C 阈值通过即可无条件验收」的条款，也不存在把精确哈希压到层 B / 层 C 当门的做法。
 - `[TARGET(CONTRACT)]` L3 闸门的比较域、missing backend 跳过规则与域内容差由本文划定（§4、§5）；准入侧的等级编号、容差数值与通过/失败口径归 `docs/ADMISSION_CONTRACT.md`。两份文档冲突时，等级与验收以准入契约为准，比较域与环境分层以本文为准。
 

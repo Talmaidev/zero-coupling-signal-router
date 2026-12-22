@@ -73,7 +73,7 @@ flowchart TB
 
   subgraph CAR["Carrier layer"]
     C1["Path A CPU quad / sprite"]
-    C2C["Light2D geo VS + deferred"]
+    C2C["zcsr_light2d geo VS + deferred"]
     C3["Path A projected quad / gl_render3d.h"]
     C4["CPU point / billboard / gl_render3d.h"]
   end
@@ -192,7 +192,7 @@ The formulas of the four projection identities are each implemented independentl
 
 - The 2D similarity formulas belong to `modules/camera_2d` (`zcsr_camera_2d`), and the 2.5D height shear formulas belong to `modules/camera_2_5d` (`zcsr_camera_2_5d`); both describe only the scalar mapping of `s_x`, `s_y` and do not go through 3D basis vectors, clip/NDC, or the perspective divide.
 - The 3D orthographic formulas belong to `modules/camera_3d_ortho` (`zcsr_camera_3d_ortho`), and the 3D perspective formulas belong to `modules/camera_3d_persp` (`zcsr_camera_3d_persp`); these two may use matrices, homogeneous coordinates, and the perspective divide.
-- The carrier (GL 2D/2.5D geometry, GL 3D path) consumes the camera's own View parameters or the neutral 3D bindinging `zcsr_linear_space_3d_binding`, and does not rebuild matrices on the fly via an environment selector or factory. CPU inverse mapping belongs to the above strong-typed camera modules; CPU forward is called by `camera_2d` / `camera_2_5d` to generate inline headers (`include/zcsr/generated/`). The GL 2D/2.5D carrier `modules/glrender/glrender_l2d_geo.c` has 6 programs (2D / 2.5D × flat color / texture / normal map); each program's VS embeds the generated GLSL macros of the corresponding camera: the 3 2D programs do not declare `u_k`, and the 3 2.5D programs declare `u_k`; `begin_2d` binds only 2D programs, and `begin_2_5d` binds only 2.5D programs, fed per camera through the View uniforms `u_cam / u_ppu / u_k / u_view`. Generation source / artifact ownership is in `docs/PROJECTION_SOURCE_CONTRACT.md`. Public entries: `zcsr_gl_l2d_geo_begin_2d(renderer, const zcsr_camera_2d*)` and `zcsr_gl_l2d_geo_begin_2_5d(renderer, const zcsr_camera_2_5d*)`; the carrier does not select an environment, does not call a factory, and does not hard-code shear constants.
+- The carrier (GL 2D/2.5D geometry, GL 3D path) consumes the camera's own View parameters or the neutral 3D binding `zcsr_linear_space_3d_binding`, and does not rebuild matrices on the fly via an environment selector or factory. CPU inverse mapping belongs to the above strong-typed camera modules; CPU forward is called by `camera_2d` / `camera_2_5d` to generate inline headers (`include/zcsr/generated/`). The GL 2D/2.5D carrier `modules/glrender/glrender_l2d_geo.c` has 6 programs (2D / 2.5D × flat color / texture / normal map); each program's VS embeds the generated GLSL macros of the corresponding camera: the 3 2D programs do not declare `u_k`, and the 3 2.5D programs declare `u_k`; `begin_2d` binds only 2D programs, and `begin_2_5d` binds only 2.5D programs, fed per camera through the View uniforms `u_cam / u_ppu / u_k / u_view`. Generation source / artifact ownership is in `docs/PROJECTION_SOURCE_CONTRACT.md`. Public entries: `zcsr_gl_l2d_geo_begin_2d(renderer, const zcsr_camera_2d*)` and `zcsr_gl_l2d_geo_begin_2_5d(renderer, const zcsr_camera_2_5d*)`; the carrier does not select an environment, does not call a factory, and does not hard-code shear constants.
 
 > Source boundary: projection generation uses the `tools/gen_camera_projection.py` + `projection/*.proj.json` sources + tree-landed `include/zcsr/generated/*` artifacts; see `docs/PROJECTION_SOURCE_CONTRACT.md` for details.
 
@@ -204,7 +204,7 @@ The following sections unfold in this dependency order. When a preceding layer i
 
 2. Vectors: points, directions, length, normalization, dot product, cross product.
 
-3. Matrices and homogeneous coordinates: translation, rotation, scaling, composition order, inverse.
+3. Matrices and homogeneous coordinates: translation, rotation, scaling, compositing order, inverse.
 
 4. Camera basis and View: `eye`, `target`, `up`, `right`, `forward`, `V = C^{-1}`; Euler angles, quaternions, and Orbit parameterization. Note that each camera type defines its own View within its own computation; this layer gives the 3D camera basis and general derivation, and the 2D/2.5D 2D Views are defined in §5.1 and §5.2.
 
@@ -655,9 +655,9 @@ R_y(\alpha) =
 \end{bmatrix}
 \]
 
-Trigonometric identities give composition rules such as `R_x(α) R_x(β) = R_x(α + β)`; rotation matrices satisfy `R^{-1} = R^T`, `det(R) = 1`. `R_x, R_y, R_z` do not commute with each other; for example `R_x(α) R_y(β) ≠ R_y(β) R_x(α)` (unless the angles are 0 or special values).
+Trigonometric identities give compositing rules such as `R_x(α) R_x(β) = R_x(α + β)`; rotation matrices satisfy `R^{-1} = R^T`, `det(R) = 1`. `R_x, R_y, R_z` do not commute with each other; for example `R_x(α) R_y(β) ≠ R_y(β) R_x(α)` (unless the angles are 0 or special values).
 
-Model composition order:
+Model compositing order:
 
 \[
 M = T(t)\,R\,S(s)
@@ -687,7 +687,7 @@ This rule matters more than memorizing matrix elements. When you see a matrix, r
 
 ### 3.6 Matrix multiplication order
 
-With column vectors, composition is written as:
+With column vectors, compositing is written as:
 
 \[
 p_{clip} = P_{proj} V M p_{local}
@@ -1275,7 +1275,7 @@ b = -\text{ortho\_size},\quad t = +\text{ortho\_size}
 
 where `halfWidth = ortho_size · W / H`. `l, r, b, t` are the camera view-space coordinate boundaries; a negative `z_v` denotes in front of the camera.
 
-**near/far and orthographic matrix ownership (camera module vs binding layer):** `zcsr_camera_3d_ortho` itself **does not hold** `near` / `far` fields (see `include/zcsr/camera_3d_ortho.h`); the near clip `n > 0` and far clip `f_c > n` are supplied by the binding layer when binding through `zcsr_linear_space_bind_3d_ortho(camera, near_z, far_z, out)`. The orthographic projection matrix `P_ortho` is generated by `ortho_projection` in the binding layer `modules/linear_space/linear_binding.c` and enters the neutral 3D bindinging via `include/zcsr/linear_space/runtime_binding.h`; the camera module owns only its own basis vectors, View, and forward/inverse mapping, and does not generate a clipping matrix. If the caller supplies a full height `h`, first convert `ortho_size = h / 2` before using this group of formulas.
+**near/far and orthographic matrix ownership (camera module vs binding layer):** `zcsr_camera_3d_ortho` itself **does not hold** `near` / `far` fields (see `include/zcsr/camera_3d_ortho.h`); the near clip `n > 0` and far clip `f_c > n` are supplied by the binding layer when binding through `zcsr_linear_space_bind_3d_ortho(camera, near_z, far_z, out)`. The orthographic projection matrix `P_ortho` is generated by `ortho_projection` in the binding layer `modules/linear_space/linear_binding.c` and enters the neutral 3D binding via `include/zcsr/linear_space/runtime_binding.h`; the camera module owns only its own basis vectors, View, and forward/inverse mapping, and does not generate a clipping matrix. If the caller supplies a full height `h`, first convert `ortho_size = h / 2` before using this group of formulas.
 
 Screen mapping:
 
@@ -2431,7 +2431,7 @@ For the dependency graph of the four environments × backends and the backend sw
 | Parameter | Definition / formula | Unit and scope | Current status and contract |
 |---|---|---|---|
 | Constant Window-depth Bias (currently the only supported item) | `b ∈ [0,1]` and finite; Normal-Z: `z_ref = clamp(z_receiver − b, 0, 1)`; unoccluded condition `z_ref <= z_shadow`. Positive value reduces self-shadowing; too large causes Peter Panning; negative/out-of-range is handled as an API error | Window depth domain `[0,1]` scalar constant offset, not a world length, Normal Bias, or Slope Bias | The `glrender_3d.c` shader uses `sc=(light_clip.xyz/w)*0.5+0.5`, `z_ref=clamp(sc.z-u_shadow_bias,0,1)`, and 4 diagonal taps with `texture(...).r >= z_ref` (equivalent to `z_ref<=z_shadow`); the public validator `zcsr_gl_3d_validate_shadow_bias()` checks `isfinite && 0<=b<=1` (0 is legal) before any GL state change in `zcsr_gl_3d_begin()`/`zcsr_gl_3d_begin_shadow()`; invalid returns `false` + `ZCSR_LOG_ERROR`, no clamp, no fallback to default, no change to the previous valid state; the `>0 ? :0.0015` fallback is not retained. The shader has only one layer of `u_shadow_bias` depth offset; the 4 diagonal `sc.xy ± u_shadow_texel` are PCF sample position offsets, not a second depth bias layer. The CPU oracle `linear_env_common.c` uses `surface_depth=(ndc_z+1)*0.5`, `sample < surface_depth − bias` (strictly less than, no clamp), an independent CPU path |
-| Normal Bias (normal offset) | At the receiver, lift the sample position along the surface normal: `P' = P + b_N · N` (`N` is the unit normal, `b_N` is a world length), then transform to light space for comparison | World length (e.g. meters/world units), independent of shadow map resolution | `TARGET_UNIMPLEMENTED`: no normal-offset implementation found in 3D Tier 0 or the CPU oracle; the Light2D 2D mask 5-tap is another path, not a normal offset |
+| Normal Bias (normal offset) | At the receiver, lift the sample position along the surface normal: `P' = P + b_N · N` (`N` is the unit normal, `b_N` is a world length), then transform to light space for comparison | World length (e.g. meters/world units), independent of shadow map resolution | `TARGET_UNIMPLEMENTED`: no normal-offset implementation found in 3D Tier 0 or the CPU oracle; the zcsr_light2d 2D mask 5-tap is another path, not a normal offset |
 | Slope Scale Bias (slope-scaled offset) | Scale by the slope of depth relative to shadow-map coordinates: `slope = max(|∂d/∂x|, |∂d/∂y|)`, `bias_slope = slope_scale · slope` (may be clamped per contract); combined with the constant term as `bias_total = b_c + bias_slope` | Per-texel window/NDC depth change; unit follows the depth-space definition | `TARGET_UNIMPLEMENTED`: no `dFdx/dFdy` or slope formula implementation found in 3D GL or the CPU oracle |
 | Reverse-Z Shadow | Whole-set handling of shadow comparison and bias signs under reverse-Z | Reverse-Z depth domain | `TARGET_UNIMPLEMENTED`: Reverse-Z is currently not supported (Normal-Z fixed); Reverse-Z Shadow comparison/bias is not implemented; its compare predicate/sign must not be inferred from ordinary Z |
 
@@ -2462,28 +2462,28 @@ For the dependency graph of the four environments × backends and the backend sw
 |---|---|---|
 | Scalar base color / tint, explicit directional/point/spot lights, directional light single shadow map, instance sorting/LOD/AABB culling, transparent per-instance depth sorting | Implemented | Existing paths in `glrender_3d.h` / `glrender_3d.c` / `glrender_3d_scene.c` |
 | PBR-lite direct light with scalar metallic / roughness | Implemented | `zcsr_gl_3d_mesh_desc` in `gl_render3d.h` provides `pbr`, `metallic`, `roughness` scalars; `pbr=false` uses the Lambert path, `pbr=true` adds GGX direct light; `roughness <= 0` falls to 0.5, metallic/roughness are clamped to `[0,1]` in the shader; the `u_pbr` switch controls GGX direct light |
-| Emissive (3D forward) | `TARGET_UNIMPLEMENTED` | The 3D shader has no `u_emissive`; final `lit = base*(ambient + light_sum)`; the G3 emissive of Path B Light2D belongs to another path |
+| Emissive (3D forward) | `TARGET_UNIMPLEMENTED` | The 3D shader has no `u_emissive`; final `lit = base*(ambient + light_sum)`; the G3 emissive of Path B zcsr_light2d belongs to another path |
 | IBL / environment map | `TARGET_UNIMPLEMENTED` | The 3D shader has only the constant `u_ambient` and albedo sampling, no irradiance/environment sampler |
 | Metallic map / Roughness map | `TARGET_UNIMPLEMENTED` | mesh_desc has only one albedo `texture`; no `u_metallic_tex` / `u_roughness_tex` |
 | AO map | `TARGET_UNIMPLEMENTED` | The 3D shader has no AO sampling; `u_ambient` is a constant |
-| Tangent-space normal map | `TARGET_UNIMPLEMENTED` (3D Tier 0 forward path) | The 3D GL forward path has no tangent-space normal map (normal passed directly as a vertex attribute only), no tangent/bitangent attribute and normal sampler; see the limitation note in §9. The Light2D geo normal map entry `zcsr_gl_l2d_geo_nmap_face` belongs to the 2D/2.5D G-buffer path, outside the 3D scope of this table; see `RENDER2D_CONTRACT.md` §5 |
+| Tangent-space normal map | `TARGET_UNIMPLEMENTED` (3D Tier 0 forward path) | The 3D GL forward path has no tangent-space normal map (normal passed directly as a vertex attribute only), no tangent/bitangent attribute and normal sampler; see the limitation note in §9. The zcsr_light2d geo normal map entry `zcsr_gl_l2d_geo_nmap_face` belongs to the 2D/2.5D G-buffer path, outside the 3D scope of this table; see `RENDER2D_CONTRACT.md` §5 |
 | Distance / Atmospheric Grade | `OUT_OF_CURRENT_CONTRACT` | Final ruling: not included in the current contract; no new parameters / public C API / Uniform / capability commitment; the current 3D FS has no fog/atmosphere uniform; `grade_amount/grade_color` are constant palette linear blending, not a distance atmosphere term; semantics to be defined in the future |
-| Scalar exposure | Implemented | 3D GL takes the value from `zcsr_linear_space_3d_binding.palette.exposure` (non-finite or ≤0 falls back to 1.0) as a linear multiplication; the Light2D scene lighting parameter defaults to 1.0 |
+| Scalar exposure | Implemented | 3D GL takes the value from `zcsr_linear_space_3d_binding.palette.exposure` (non-finite or ≤0 falls back to 1.0) as a linear multiplication; the zcsr_light2d scene lighting parameter defaults to 1.0 |
 | Constant palette grade | Implemented; consumed by the neutral binding | 3D GL reads `grade_amount` / `grade_color` from `zcsr_linear_space_3d_binding.palette`, doing per-frame constant linear blending on albedo/tint before lighting; the parameter belongs to the P slot of the selected closed environment; the carrier does not choose an environment on its own |
-| Tonemap shoulder | `TARGET_UNIMPLEMENTED` (3D Tier 0) | The current 3D does only linear exposure and writes a linear frame; the `x/(x+1)` shoulder is only in the Light2D deferred path |
+| Tonemap shoulder | `TARGET_UNIMPLEMENTED` (3D Tier 0) | The current 3D does only linear exposure and writes a linear frame; the `x/(x+1)` shoulder is only in the zcsr_light2d deferred path |
 | 1D per-channel LUT / final encode | Implemented | `zcsr_color_pipeline` provides a 1D LUT (not a 3D LUT), applied once at present/readback |
-| G-buffer field completeness | Implemented | 3D is a forward path; the view/projection/camera position fields of the neutral binding `zcsr_linear_space_3d_binding` are all consumed in the begin/upload chain; the Light2D G-buffer four slots (albedo/position/normal/emissive) all have read/write |
+| G-buffer field completeness | Implemented | 3D is a forward path; the view/projection/camera position fields of the neutral binding `zcsr_linear_space_3d_binding` are all consumed in the begin/upload chain; the zcsr_light2d G-buffer four slots (albedo/position/normal/emissive) all have read/write |
 
-**PBR / material / palette parameter attribution.** `metallic` and `roughness` are scalars in the ratio domain `[0,1]`, participating in the direct-light BRDF in linear space; `roughness` is clamped to a valid lower bound in the shader to avoid division by zero; they belong to the material/P slot and are not borrowed across envs. `emission` (self-emission) is a linear HDR color and belongs to the material/output target slot; the 3D Tier 0 currently has no input channel (`TARGET_UNIMPLEMENTED`), and the G3 emissive of Path B Light2D is not equal to supported 3D. Metallic map, roughness map, AO map, IBL, tangent-space normal map (all referring to the 3D Tier 0 forward path) are all `TARGET_UNIMPLEMENTED` target fields.
+**PBR / material / palette parameter attribution.** `metallic` and `roughness` are scalars in the ratio domain `[0,1]`, participating in the direct-light BRDF in linear space; `roughness` is clamped to a valid lower bound in the shader to avoid division by zero; they belong to the material/P slot and are not borrowed across envs. `emission` (self-emission) is a linear HDR color and belongs to the material/output target slot; the 3D Tier 0 currently has no input channel (`TARGET_UNIMPLEMENTED`), and the G3 emissive of Path B zcsr_light2d is not equal to supported 3D. Metallic map, roughness map, AO map, IBL, tangent-space normal map (all referring to the 3D Tier 0 forward path) are all `TARGET_UNIMPLEMENTED` target fields.
 
 **Exposure and grade / LUT attribution table.**
 
 | Parameter | Stage / attribution | Unit and color-space boundary | Current status and contract |
 |---|---|---|---|
-| `exposure` | Linear scaling after linear HDR and before tonemap/encode; env/output parameter | Positive scalar multiplication factor (EV conversion must be specified outside the field), applied only to linear HDR, not in the display domain | 3D GL takes the value from `zcsr_linear_space_3d_binding.palette.exposure` (non-finite or ≤0 falls back to 1.0); the Light2D scene lighting parameter defaults to 1.0 |
+| `exposure` | Linear scaling after linear HDR and before tonemap/encode; env/output parameter | Positive scalar multiplication factor (EV conversion must be specified outside the field), applied only to linear HDR, not in the display domain | 3D GL takes the value from `zcsr_linear_space_3d_binding.palette.exposure` (non-finite or ≤0 falls back to 1.0); the zcsr_light2d scene lighting parameter defaults to 1.0 |
 | `grade_amount` / `grade_color` | Currently per-frame constant linear blending | `grade_amount` ratio `[0,1]` or 0..1 clamped; `grade_color` linear RGB; must not be mixed with the 1D output LUT as the same concept | 3D GL reads `grade_amount` / `grade_color` from `zcsr_linear_space_3d_binding.palette` (applied to pre-lighting albedo/tint); the carrier consumes it per the closed-environment P slot carried by the binding |
 | grade distance/atmosphere term | Not included in the current contract | No distance unit, attenuation function, or parameter defined | `OUT_OF_CURRENT_CONTRACT`: final ruling adds no parameters / public C API / Uniform / capability commitment; semantics to be defined in the future; no implementation evidence in the current source |
-| `LUT` / final encode | Shared output layer, applied once at present/readback | 1D per-channel LUT (not a 3D LUT), mapping linear working space to display encoding; encoded once per frame | The existing `zcsr_color_pipeline` provides a 1D LUT; the Light2D and 3D paths share the linear working space; 3D Tier 0 has no tonemap shoulder (`TARGET_UNIMPLEMENTED`) |
+| `LUT` / final encode | Shared output layer, applied once at present/readback | 1D per-channel LUT (not a 3D LUT), mapping linear working space to display encoding; encoded once per frame | The existing `zcsr_color_pipeline` provides a 1D LUT; the zcsr_light2d and 3D paths share the linear working space; 3D Tier 0 has no tonemap shoulder (`TARGET_UNIMPLEMENTED`) |
 
 ---
 
@@ -2495,7 +2495,7 @@ For the dependency graph of the four environments × backends and the backend sw
 
 - `docs/PROJECTION_SOURCE_CONTRACT.md`: 2D/2.5D projection formula attribution, generation source (`tools/gen_camera_projection.py` + `projection/*.proj.json`), checked-in artifacts, and CPU/GL consumers.
 
-- `docs/LIGHT2D_MATH_MODEL.md`: coordinates, projection, material, and lighting baseline of the 2.5D Light2D path.
+- `docs/LIGHT2D_MATH_MODEL.md`: coordinates, projection, material, and lighting baseline of the 2.5D zcsr_light2d path.
 
 - `docs/LINEAR_SPACE_ARCHITECTURE.md`: overall architecture of linear space, color, and the 3D baseline.
 

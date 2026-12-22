@@ -145,7 +145,7 @@ and `glrender3d` registrations in `tests/engine/CMakeLists.txt`.
   module set itself is the `module`-labeled subset listed by `ctest -L module`.
 - `contract`: compile/header contracts, e.g. `c17_contract`, `header_cxx_smoke`.
 - `guard` / `gate`: scripted source-level guards (listed below).
-- `acceptance` / `audit`: camera, linear-space, Light2D and GL 3D carrier
+- `acceptance` / `audit`: camera, linear-space, zcsr_light2d and GL 3D carrier
   behavioral audits, split into `cpu` and `gl` entries.
 - `fast`: short CPU contract entries; `fuzz`: opt-in libFuzzer entry.
 

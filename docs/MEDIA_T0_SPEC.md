@@ -6,7 +6,7 @@ Status: **frozen**. 本文规定 T0 支持层级、格式接口语义、枚举�
 
 - **T0 = 真支持**。判定三件套缺一不可：真实 fixture + 注册进 CTest 的正向测试 + 像素/帧/PCM 断言。
 - **`caps=false` 即失败**。T0 格式在所有 supported host 上必须是 `caps=true` 且对应断言通过。
-- 不接受 `caps-only`、`not tested`、`stub`、`扩展名驱动`。没有 decode path 的格式不出现在 public enum 里。
+- 不接受 `caps-only`、`not tested`、`stub`、`扩展名驱动`。没有 decode pipeline 的格式不出现在 public enum 里。
 - 不做自研 codec。codec 交给 FFmpeg / 平台 codec / 已有 vendored decoder；只有简单容器、PCM、胶水层手写。
 
 ## 2. T0 matrix (single authority)
@@ -52,7 +52,7 @@ T0：`WEBP`。
 UNKNOWN=0, PNG=1, JPEG=2, BMP=3, GIF=4, WEBP=5, HDR=6, ICO=7, CUR=8, COUNT=9
 ```
 
-`zcsr_image_caps_info` 保持 `bool decode[ZCSR_IMAGE_FMT_COUNT]`，T0 五项（`PNG`、`JPEG`、`BMP`、`GIF`、`WEBP`）在 supported host 上必须为 true（`WEBP` 依赖 libwebp，缺失时按依赖探测规则为 false），`animated` 必须 true（GIF/WebP 动画）。`HDR`、`ICO`、`CUR` 的 `decode` 位只表示该构建保留了 legacy decode path（由对应 legacy 回归测试覆盖），不构成 T0 承诺；`animated` is derived by the compiled multi-frame backend, not unconditionally hard-coded.
+`zcsr_image_caps_info` 保持 `bool decode[ZCSR_IMAGE_FMT_COUNT]`，T0 五项（`PNG`、`JPEG`、`BMP`、`GIF`、`WEBP`）在 supported host 上必须为 true（`WEBP` 依赖 libwebp，缺失时按依赖探测规则为 false），`animated` 必须 true（GIF/WebP 动画）。`HDR`、`ICO`、`CUR` 的 `decode` 位只表示该构建保留了 legacy decode pipeline（由对应 legacy 回归测试覆盖），不构成 T0 承诺；`animated` is derived by the compiled multi-frame backend, not unconditionally hard-coded.
 
 ### 3.2 `include/zcsr/image_animation.h` (new, independent contract)
 
@@ -136,7 +136,7 @@ third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libw
 - 强制 LGPL shared（无 `--enable-gpl`、无 `--enable-nonfree`）：BtbN 的 `*-lgpl-shared` 产物即 LGPL 变体；`third_party/DEPENDENCIES.md` 记录版本、来源 URL、许可证、校验和。
 - CMake 变量：`ZCSR_DEPS_ROOT`（未显式指定时的共同根）、`ZCSR_FFMPEG_ROOT`、`ZCSR_LIBWEBP_ROOT`，默认指向上面路径。
 - 探测规则：The backend is enabled only when **both headers and all required libraries match**——FFmpeg 需要 `libavcodec libavformat libavutil libswscale libswresample`，libwebp 需要 `libwebp libwebpdemux libsharpyuv`；只命中头文件不构成支持，缺项在 configure 输出中逐项列出，失败不会延后为链接期未定义符号。缺失预构建时构建**不失败**，the corresponding backend fails closed: `supported` / `caps` 为 false，decode returns `UNSUPPORTED`。
-- 条件注册：When the backend is absent, the corresponding test target在 CTest 中作为显式 Skipped entry（label `skip`，输出标明缺失依赖）出现，does not build against a missing backend, and does not run to failure。Macros gating the real backend: music FFmpeg 路由 `ZCSR_HAVE_FFMPEG`，视频 FFmpeg 回退另由 `ZCSR_VIDEO_HAVE_FFMPEG` 门控，WebP 为 `ZCSR_HAVE_LIBWEBP`。
+- 条件注册：When the backend is absent, the corresponding test target 在 CTest 中作为显式 Skipped entry（label `skip`，输出标明缺失依赖）出现，does not build against a missing backend, and does not run to failure。Macros gating the real backend: music FFmpeg 路由 `ZCSR_HAVE_FFMPEG`，视频 FFmpeg 回退另由 `ZCSR_VIDEO_HAVE_FFMPEG` 门控，WebP 为 `ZCSR_HAVE_LIBWEBP`。
 - 许可证门：检出的 `ffmpeg -buildconf` / `-version` 报告 `--enable-gpl` 或 `--enable-nonfree` 时，configure 期禁用 FFmpeg backend and emits a noncompliance warning；只读探测器为 `tools/check_media_deps.ps1` / `tools/check_media_deps.sh`（不安装、不改状态）。
 - Per-host verification status: see `docs/PLATFORM_VERIFICATION.md`. A build missing FFmpeg/libwebp leaves the corresponding backend closed and registers skip; skip does not mean the format has already been verified on that host.
 - 第三方头用 `#pragma warning(push/disable:...)` + `#include` + `pop` 局部抑制；不得全局 `-wd`。FFmpeg 头要求 `#define __STDC_CONSTANT_MACROS` 之外的 C 兼容处理按实际编译需要来。

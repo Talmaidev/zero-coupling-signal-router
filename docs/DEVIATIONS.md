@@ -31,7 +31,7 @@
   - **minimp3**：`mp3dec_t` state is embedded in the `zcsr_music` instance; it decodes PCM into the caller-provided/stack buffer；decoder implementation internals 使用其自带分配策略。
   - **stb_vorbis**：经 `stb_vorbis_alloc` 提供固定调用方 scratch（`MUSIC_VORBIS_ALLOC_BYTES = 256 KiB`）；实现内部的余量分配属第三方库行为。
   - **dr_flac**：经 `ma_allocation_callbacks` 挂接调用方 arena（`onMalloc = flac_arena_malloc`、`onFree = flac_arena_free`（no-op）、`onRealloc = NULL`）；arena 不足时由 dr_flac 默认分配器（`DR_FLAC_MALLOC/REALLOC/FREE`）兜底，the decoder releases it on close。
-- 约束：zcsr 侧不得直接调用these decoders 的默认 `malloc`/`free`；vendored 头文件不修改；调用方提供的 arena/scratch 容量不足时应报错，而不是退回默认分配器扩容。
+- 约束：zcsr 侧不得直接调用 these decoders 的默认 `malloc`/`free`；vendored 头文件不修改；调用方提供的 arena/scratch 容量不足时应报错，而不是退回默认分配器扩容。
 
 ## DEV-004 — single renderer / single GL context / single thread
 

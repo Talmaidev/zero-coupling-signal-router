@@ -12,9 +12,9 @@ path and is not registered as a `zcsr_space` carrier.
 
 | id | space enum | algebra | what it preserves | CPU math / camera | GPU carrier | implementation status |
 |---|---|---|---|---|---|---|
-| `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | similarity (uniform scale + translation) | angles, length ratios | `zcsr_camera_2d` (`world_to_px`, `px_to_world`, `world_to_px_size`, own View) | path A screen-space quad; `zcsr_sprite_draw` maps on CPU. Light2D geo 2D carrier (`glrender_l2d_geo.c`, 2D 3 programs) consumes the 2D View uniforms `u_cam / u_ppu / u_view`; 2D programs do not declare `u_k` | shipped; 2D formula case |
-| `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | affine; similarity on ground `z=0`, linear lift off-plane | parallelism, ground metric | `zcsr_camera_2_5d` (own View, known-height and ground inverse) | Light2D geometry shader with `u_k`; sprite path also maps on CPU | shipped; 2.5D formula case |
-| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_camera_3d_ortho` (own View, ground/plane inverse) | path A projected screen quad; path B converts to the Light2D shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader in the scene path | math + `scene_render` projected-quad path + editor authoring; separate `gl_render3d.h` + `gl_render3d_scene.h` baseline; no depth-correct raster in `zcsr_scene` |
+| `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | similarity (uniform scale + translation) | angles, length ratios | `zcsr_camera_2d` (`world_to_px`, `px_to_world`, `world_to_px_size`, own View) | path A screen-space quad; `zcsr_sprite_draw` maps on CPU. zcsr_light2d geo 2D carrier (`glrender_l2d_geo.c`, 2D 3 programs) consumes the 2D View uniforms `u_cam / u_ppu / u_view`; 2D programs do not declare `u_k` | shipped; 2D formula case |
+| `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | affine; similarity on ground `z=0`, linear lift off-plane | parallelism, ground metric | `zcsr_camera_2_5d` (own View, known-height and ground inverse) | zcsr_light2d geometry shader with `u_k`; sprite path also maps on CPU | shipped; 2.5D formula case |
+| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | rank-2 parallel projection (eye at infinity) | parallelism; ground metric is compressed by view pitch | `zcsr_camera_3d_ortho` (own View, ground/plane inverse) | path A projected screen quad; path B converts to the zcsr_light2d shear shader (yaw=0/roll=0, approximate depth); no dedicated 3D shader in the scene path | math + `scene_render` projected-quad path + editor authoring; separate `gl_render3d.h` + `gl_render3d_scene.h` baseline; no depth-correct raster in `zcsr_scene` |
 | `perspective` | `ZCSR_SPACE_PERSPECTIVE` | central projection (finite eye) | cross-ratio, not length ratios | `zcsr_camera_3d_persp` (own View, look_at, ground/plane inverse, billboard) | no scene shader; CPU point/billboard feeds path A screen quads | CPU point/billboard projection + separate `gl_render3d.h` + `gl_render3d_scene.h` baseline; `zcsr_scene` is not a perspective scene |
 
 These classes are not values of one formula. The four strong-typed cameras
@@ -38,7 +38,7 @@ is the unit of selection. The complete definition is
 
 **2D and 2.5D are independent linear-space computations with independent
 carriers.** 2D sprites are mapped by the CPU and submitted as screen-space path
-A quads; that CPU sprite path carries no camera uniform. The Light2D geo 2D
+A quads; that CPU sprite path carries no camera uniform. The zcsr_light2d geo 2D
 carrier (2D 3 programs) instead consumes the 2D View uniforms `u_cam / u_ppu /
 u_view` and declares no `u_k`; the 2.5D geo carrier additionally declares `u_k`.
 Do not infer the same render path from the same camera module. The full formulas
@@ -136,9 +136,9 @@ and is not a perspective scene.
 
 | space | space enum | CPU map | GPU carrier | pipeline needs declared | scene rendering |
 |---|---|---|---|---|---|
-| `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | `zcsr_camera_2d`; ground inverse only | path A screen-space quad; sprite maps on CPU; Light2D geo 2D carrier consumes the 2D View uniforms (`u_cam / u_ppu / u_view`), 2D programs declare no `u_k` | no depth; painter order | 2D sprite path (`zcsr_sprite_draw`) |
-| `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | `zcsr_camera_2_5d`; known-height/ground inverse | Light2D geometry shader with `u_k`; sprite maps on CPU | no depth; painter order | 2.5D path |
-| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | `zcsr_camera_3d_ortho`; ground and plane inverse | path A projected screen quad; path B converts to Light2D shear shader, yaw=0/roll=0, depth approximated; no dedicated 3D shader in the scene path | depth + depth sort | projected-quad path; no depth-correct raster in `zcsr_scene`; separate `gl_render3d.h` + `gl_render3d_scene.h` 3D linear pipeline |
+| `2d_ortho` | `ZCSR_SPACE_2D_ORTHO` | `zcsr_camera_2d`; ground inverse only | path A screen-space quad; sprite maps on CPU; zcsr_light2d geo 2D carrier consumes the 2D View uniforms (`u_cam / u_ppu / u_view`), 2D programs declare no `u_k` | no depth; painter order | 2D sprite path (`zcsr_sprite_draw`) |
+| `2_5d_shear` | `ZCSR_SPACE_2_5D_SHEAR` | `zcsr_camera_2_5d`; known-height/ground inverse | zcsr_light2d geometry shader with `u_k`; sprite maps on CPU | no depth; painter order | 2.5D path |
+| `3d_ortho` | `ZCSR_SPACE_3D_ORTHO` | `zcsr_camera_3d_ortho`; ground and plane inverse | path A projected screen quad; path B converts to zcsr_light2d shear shader, yaw=0/roll=0, depth approximated; no dedicated 3D shader in the scene path | depth + depth sort | projected-quad path; no depth-correct raster in `zcsr_scene`; separate `gl_render3d.h` + `gl_render3d_scene.h` 3D linear pipeline |
 | `perspective` | `ZCSR_SPACE_PERSPECTIVE` | `zcsr_camera_3d_persp`; ground/plane inverse, forward depth, billboard size | no scene shader; CPU point/billboard feeds path A screen quads | depth + depth sort | no in `zcsr_scene`; CPU point/billboard utility; separate `gl_render3d.h` + `gl_render3d_scene.h` 3D linear pipeline |
 
 `zcsr_camera_3d_persp` is the perspective camera: central projection with
@@ -147,7 +147,7 @@ per-fragment depth, no ground-texture vanishing-point correction, and no
 interpenetration handling.
 
 `zcsr_camera_3d_ortho` is the 3D orthographic CPU map used by the editor
-authoring view and by `scene_render`'s projected-quad path. Its Light2D submit
+authoring view and by `scene_render`'s projected-quad path. Its zcsr_light2d submit
 bridge is an adapter, not a second projection: it accepts only yaw=0/roll=0,
 pitch in (0,90], and approximates depth foreshortening with one isotropic PPU.
 
