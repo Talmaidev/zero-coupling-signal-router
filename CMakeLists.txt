@@ -868,6 +868,7 @@ zcsr_module(culling)   # Viewport culling: linear + uniform grid (pure logic, no
 zcsr_module(instance_sort) # Pipeline-stage instance order sort (4 B key / index, pure CPU)
 zcsr_module(space)     # Projection-space bundles + attachment preconditions (pure logic, no GL)
 zcsr_module(mesh_presets) # CPU-only preset mesh generation (no GL, no heap)
+target_link_libraries(zcsr_mesh_presets PUBLIC m)  # sinf/cosf/sqrtf/fminf/fmaxf used by preset generators
 zcsr_module(font)      # TrueType font loader/rasterizer (stb_truetype, no GL dependency)
 # glrender calls surface/font/atlas entry points; declare the dependency so
 # GNU ld orders them after libzcsr_glrender.a instead of reporting undefined

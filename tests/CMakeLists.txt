@@ -145,7 +145,7 @@ foreach(_header IN LISTS ZCSR_PUBLIC_HEADERS)
     set(_probe_body "#include <zcsr/${_rel}>\ntypedef char zcsr_public_header_tu_probe;\n")
     if(_zcsr_refs)
         list(JOIN _zcsr_refs "\n" _zcsr_ref_lines)
-        set(_probe_body "${_probe_body}\nstatic void (*const _zcsr_probe_refs[])(void) = {\n${_zcsr_ref_lines}\n};\n")
+        set(_probe_body "${_probe_body}\n#if defined(__GNUC__) || defined(__clang__)\n__attribute__((unused))\n#endif\nstatic void (*const _zcsr_probe_refs[])(void) = {\n${_zcsr_ref_lines}\n};\n")
     endif()
     # A trailing probe typedef keeps a macro-only header from yielding an
     # empty translation unit (C4206 under /WX); it does not alter the header.
