@@ -63,7 +63,7 @@ G-buffer 对 k 不变（世界数据不随 projection 改写）：Position/Norma
 
 ### 2.1 Face data [CURRENT]
 
-`G = (P0..P3 世界角点boundary序, [UV×4], tint RGBA, N 世界轴normal, E RGBA)`；
+`G = (P0..P3 world-space corner points in boundary order, [UV×4], tint RGBA, N world-axis normal, E RGBA)`；
 四边形拆 (0,1,2)+(0,2,3)。v1 限简单凸平面四边形（contract，`gl_render_l2d_geo.h`）。
 
 ### 2.2 G-buffer attachments [CURRENT]
