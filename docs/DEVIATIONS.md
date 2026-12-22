@@ -1,8 +1,8 @@
-# ZCSR 语法与 ABI 偏差记录
+# ZCSR syntax and ABI deviation record
 
 本文记录明确不采纳或接受为已知偏差的条目：每条给出定义、约束、影响与所需接口变更方向。
 
-## DEV-001 — `##__VA_ARGS__` 零实参日志宏
+## DEV-001 — `##__VA_ARGS__` zero-argument logging macro
 
 - 位置：`include/zcsr/diagnostics.h`
 - 状态：**不采纳“ISO C17 严格零实参变参宏”要求；接受 GNU/MSVC/Clang 扩展**
@@ -11,7 +11,7 @@
 - 编译器接受范围：GNU、MSVC、Clang 的预处理扩展；不在此范围的编译器按约束拒绝。
 - 结论：不按 ISO C17 严格零实参口径；保留可编译、可诊断的扩展实现。
 
-## DEV-002 — FFmpeg 后端经其公共 API 持有的库内部分配
+## DEV-002 — FFmpeg backend in-library allocations held through its public API
 
 - 位置：`modules/music/music_ffmpeg.c`、`modules/video/video_ff.c`
 - 状态：**第三方库内部边界**（按库名登记；不是 zcsr 自有堆）
@@ -23,7 +23,7 @@
 - **不属于第三方边界**：后端状态结构 `zcsr_ffmpeg_backend` 经 `av_mallocz` 分配、`av_free` 释放，只是借用了 FFmpeg 分配器。按 zero-heap policy（见 `docs/ARCHITECTURE.md` “Third-Party Allocation Boundary”），经第三方分配器不改变所有权，仍属自有责任，登记在下方“已知违约 · 所需 API 决策”。
 - 约束：不允许在每帧输出路径新增 FFmpeg 分配；不允许把库上下文长期挂在帧对象上；后端句柄之外不得有随帧增长的留存堆。
 
-## DEV-003 — vendored 单文件解码器的内部默认分配器
+## DEV-003 — default internal allocator of vendored single-file decoders
 
 - 位置：`third_party/minimp3.h`、`third_party/stb_vorbis.c`、`modules/music/third_party/dr_flac.h`（vendored，禁止修改）
 - 状态：**第三方解码器内部边界**（vendored，禁止修改；不是 zcsr 自有堆）
@@ -41,7 +41,7 @@
 - 约束：一个进程只允许一个 `zcsr_gl_renderer`、一个当前 GL context、一个渲染线程；host 不得创建第二个 renderer、离屏第二 context 或并行渲染测试。`zcsr_gl_renderer` 的 caller buffer 归调用方，但上面列出的文件级状态不属于实例。
 - 所需多 context 方向（当前架构未支持）：glad 表按 renderer 实例化；四个 dispatch 指针与 `pos_stage` 搬入 `struct zcsr_gl_renderer`；`ZCSR_GL_RENDERER_BYTES` 按新 `sizeof` 上调；create/destroy 与线程边界按实例重做。
 
-## 已知违约 · 所需 API 决策（未接受为例外）
+## Known violations · Required API decisions (not accepted as exceptions)
 
 下列调用点是 zcsr 自有代码经 libc 或第三方分配器分配/释放自有状态，**不属于** DEV-001/002/003 任一例外，按违约登记。逐条归属、原因与所需 API 决策见下表；可重复清单由 `tools/heap_audit.sh` / `tools/heap_audit.ps1` 生成（`--strict` 模式在存在自有堆调用时退出 1）。
 

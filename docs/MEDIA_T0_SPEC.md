@@ -1,17 +1,17 @@
-# ZCSR 媒体 T0 契约
+# ZCSR media T0 contract
 
-状态：**冻结**。本文规定 T0 支持层级、格式接口语义、枚举冻结值与断言判据；模块头、模块实现、公共 CMake 与测试的责任边界见 §8。
+Status: **frozen**. 本文规定 T0 支持层级、格式接口语义、枚举冻结值与断言判据；模块头、模块实现、公共 CMake 与测试的责任边界见 §8。
 
-## 1. T0 判定原则
+## 1. T0 criteria
 
 - **T0 = 真支持**。判定三件套缺一不可：真实 fixture + 注册进 CTest 的正向测试 + 像素/帧/PCM 断言。
 - **`caps=false` 即失败**。T0 格式在所有受支持宿主上必须是 `caps=true` 且对应断言通过。
 - 不接受 `caps-only`、`not tested`、`stub`、`扩展名驱动`。没有解码路径的格式不出现在 public enum 里。
 - 不做自研 codec。codec 交给 FFmpeg / 平台 codec / 已有 vendored 解码器；只有简单容器、PCM、胶水层手写。
 
-## 2. T0 矩阵（唯一权威）
+## 2. T0 matrix (single authority)
 
-| 域 | T0 格式 | 解码后端 | fixture | 注册测试目标 | 断言要点 |
+| Domain | T0 format | Decode backend | Fixture | Registered test target | Assertion notes |
 |---|---|---|---|---|---|
 | image | PNG | stb_image | `tests/data/t0.png` | `image_png` | 尺寸 + RGBA 像素（已知色块） |
 | image | JPEG | stb_image | `tests/data/t0.jpg` | `image_jpeg` | 尺寸 + 像素容差（有损，±8） |
@@ -36,7 +36,7 @@
 
 Android 13+ / API 33+ 共享上表 T0 格式清单。可移植的 stb_image、minimp3、dr_flac、stb_vorbis、手写 WAV 与字体路径随 Android 壳编译；FFmpeg-backed AAC/M4A/Opus、WebP 与 FFmpeg 视频路径遵循同一 required-backend 探测、fail-closed 与显式 skip 边界。当前 Android CI 壳不链接可选媒体依赖，真机媒体验收尚未记录为已验证。
 
-## 3. public surface 冻结（enum 与 API）
+## 3. public surface freeze (enums and API)
 
 所有 `include/zcsr/*.h` 的 enum 注释写着 ABI。未外发版本：**直接删值并保持编号连续**；已外发（tag/发布产物）的编号不得删除，枚举划分只能随 major 版本升级调整。
 
@@ -54,7 +54,7 @@ UNKNOWN=0, PNG=1, JPEG=2, BMP=3, GIF=4, WEBP=5, HDR=6, ICO=7, CUR=8, COUNT=9
 
 `zcsr_image_caps_info` 保持 `bool decode[ZCSR_IMAGE_FMT_COUNT]`，T0 五项（`PNG`、`JPEG`、`BMP`、`GIF`、`WEBP`）在支持主机上必须 true（`WEBP` 依赖 libwebp，缺失时按依赖探测规则为 false），`animated` 必须 true（GIF/WebP 动画）。`HDR`、`ICO`、`CUR` 的 `decode` 位只表示该构建保留了 legacy 解码路径（由对应 legacy 回归测试覆盖），不构成 T0 承诺；`animated` 由已编译的多帧后端派生，而不是无条件硬编码。
 
-### 3.2 `include/zcsr/image_animation.h`（新建，独立契约）
+### 3.2 `include/zcsr/image_animation.h` (new, independent contract)
 
 不改 `zcsr_image_decode` 的返回类型；单帧契约原样保留。新增 opaque handle + frame sequence：
 
@@ -109,7 +109,7 @@ codec:     UNKNOWN=0, H264=1, VP9=2
 
 只留 TTF/OTF。WOFF/WOFF2 不进 native T0：不新增 enum、不加 decoder。
 
-## 4. memory contract（统一口径）
+## 4. memory contract (shared definition)
 
 统一表述为：
 
@@ -119,7 +119,7 @@ codec:     UNKNOWN=0, H264=1, VP9=2
 - `zcsr_music` 的 AAC/M4A/Opus FFmpeg 后端：解码器上下文（AVCodecContext/AVFrame）在 opaque handle 后持有；每帧不再 malloc。
 - `zcsr_video` 同理。
 
-## 5. 第三方依赖根与 CMake 变量
+## 5. Third-party dependency roots and CMake variables
 
 ```
 third_party/prebuilt/win64/ffmpeg/{bin,lib,include}   # BtbN n8.1 win64 LGPL shared（DLL + .lib + 头）
@@ -141,7 +141,7 @@ third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libw
 - 各宿主验证状态见 `docs/PLATFORM_VERIFICATION.md`。缺少 FFmpeg/libwebp 的构建把对应后端 fail-closed 并注册 skip；skip 不代表该格式已在该宿主验证通过。
 - 第三方头用 `#pragma warning(push/disable:...)` + `#include` + `pop` 局部抑制；不得全局 `-wd`。FFmpeg 头要求 `#define __STDC_CONSTANT_MACROS` 之外的 C 兼容处理按实际编译需要来。
 
-## 5.1 解码器与 seek 边界（T0 内的有意边界，不是故障或 TODO）
+## 5.1 Decoder and seek boundaries (intentional T0 boundaries, not bugs or TODOs)
 
 - MP3 seek：minimp3 无 seek 索引，seek 从首帧重解码到目标帧，代价是 O(n) 解码工作而非 seek 错误；OGG 走 stb_vorbis 采样索引，FFmpeg 后端走 `av_seek_frame`。
 - 帧计数：music/mixer 的已消费帧计数为 64-bit、单调、在现实会话长度内不回绕；后端不报告帧计数时按 0 处理（minimp3 即如此），不用 -1。
@@ -149,14 +149,14 @@ third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libw
 - 视频 seek：`zcsr_video_seek_frame` 重置到起点后按 O(n) 走到目标帧；`zcsr_video_seek_ms` 按最近关键帧向后定位，不是逐帧/逐采样精确；超出时长钳制，越界拒绝。
 - 已知解码偏差（断言口径的一部分）：AAC 编码预填充使时长略长于采样时长；Opus pre-skip 使开头保留跳过样本；WebM 容器不声明 `nb_frames`；H.264 YUV→RGB 存在通道偏差，断言余量大于该偏差；动画 WebP 的 disposal/blend 由 libwebp 处理；压缩 WAV（ADPCM / A-law / μ-law）被解析器拒绝；CFF2 可变字体不受支持。各 fixture 的精确数值以测试断言为准。
 
-## 6. fixture 规范
+## 6. Fixture specification
 
 - 位置：音频/图像/字体 `tests/data/`，视频 `tests/video_data/`。
 - 生成：一律用 `ffmpeg` 可执行（`-c:v libx264 -pix_fmt yuv420p`、`-c:v libvpx-vp9`、`-c:a aac`、`-c:a libopus`）或 libwebp 的 `cwebp/img2webp`；**生成命令登记在 `tests/data/FIXTURES.md`**，可复现。
 - 体积：单文件 <64 KB；画面用纯色块/棋盘，便于像素断言（例如左上 16×16 红、右上绿、下方蓝）。
 - 有损格式（JPEG/WebP/VP9/H.264/AAC/Opus）断言容差：像素 ±8；音频只用"非全零 + 帧数/采样率/声道"级别断言，不做逐样本精确比对。
 
-## 7. 测试与目标命名
+## 7. Tests and target naming
 
 - 图像/音频/字体用 `zcsr_add_engine_test(<name> <source.c>)`；视频同样走该宏（它已预链接 MF 库）。
 - 需要 argv 的（fixture 目录）显式 `add_executable` + `add_test(... "<data_dir>")`，或统一约定设备用环境变量 `ZCSR_TEST_DATA_DIR`。
@@ -164,9 +164,9 @@ third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libw
 - 测试目标名不得与第 2 节新目标重名；不得引用未列入 enum 的格式。
 - 每个域至少一个负向用例：损坏文件、截断、伪装扩展名 → 返回失败码，不崩溃。
 
-## 8. 责任边界
+## 8. Responsibility boundaries
 
-| 归属层 | 范围 |
+| Owner | Scope |
 |---|---|
 | font 模块 | `include/zcsr/font.h`、`modules/font/**`、`tests/test_font*.c`、`tests/data/t0.ttf`、`tests/data/t0.otf` |
 | music 模块 | `include/zcsr/music.h`、`modules/music/**`、`tests/test_music*.c`、`tests/data/t0.*` 音频 |
@@ -176,7 +176,7 @@ third_party/prebuilt/android-<abi>/libwebp/{include,lib} # optional Android libw
 
 模块层不修改公共 CMake 与 docs；新增构建目标由公共构建层统一接入。
 
-## 9. 冻结判据
+## 9. Freeze criteria
 
 1. T0 各格式在支持主机上 `caps`/`supported` 为 true。
 2. 未列入 public enum 的格式在 enum 中不存在，模块内部路径也关闭（image 用 `STBI_NO_TGA/PSD/PIC/PNM`；music/video 内部路径不可被调用）。
