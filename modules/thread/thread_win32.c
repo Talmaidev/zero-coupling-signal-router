@@ -1,4 +1,5 @@
-/* Win32 leaves for zcsr/thread.h. The POSIX file owns the other branch. */
+/* Win32 leaves for zcsr/thread.h. The POSIX file owns the other branch.
+ * zcsr/thread.h 的 Win32 叶子。POSIX 文件拥有另一分支。 */
 #include "zcsr/platform_predicates.h"
 #include "zcsr/thread.h"
 

@@ -5,6 +5,10 @@
  * per-backend leaves (platform_win32.c / platform_android.c / platform_cocoa.m
  * / platform_x11.c / platform_wayland.c / platform_headless.c); this TU
  * contains no OS conditional branches.
+ *
+ * 共享池、DPI、焦点、显示辅助。
+ * 平台抽象的可移植核心。后端特定的 surface 创建、显示枚举、光标和刷新率行为位于各后端
+ * 叶子；本翻译单元不含 OS 条件分支。
  */
 #include "zcsr/platform.h"
 #include "platform_internal.h"
