@@ -1,4 +1,12 @@
-/* glrender_platform_glx.c — Linux / X11 的 Desktop OpenGL 3.3 Core 后端（GLX）。
+/* glrender_platform_glx.c — Linux/X11 Desktop OpenGL 3.3 Core backend (GLX).
+ *
+ * Platform leaf: this file exclusively owns the X11/GLX headers and
+ * GLXContext/GLXFBConfig handles. The shared contract header glrender_internal.h
+ * stores these handles in opaque void* slots; this file casts back to the concrete
+ * types at store/load sites. CMake compiles this leaf only when the X11 backend
+ * (ZCSR_LINUX_BACKEND_X11) is selected.
+ *
+ * glrender_platform_glx.c — Linux / X11 的 Desktop OpenGL 3.3 Core 后端（GLX）。
  *
  * Platform leaf: 本文件独占 X11 / GLX 头与 GLXContext / GLXFBConfig 句柄；共享契约头
  * glrender_internal.h 以 opaque void* 槽位保存这些句柄，本文件在存取处转回具体类型。

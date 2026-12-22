@@ -238,7 +238,9 @@ ZCSR_Result zcsr_node_destroy(ZCSR_UI* ui, ZCSR_NodeId id)
             }
         }
 
-        /* 文本为节点内嵌固定缓冲，随节点压缩一起移动，不需要释放。 */
+        /* Text is an in-node fixed buffer, moved with node compression, and does
+         * not need release.
+         * 文本为节点内嵌固定缓冲，随节点压缩一起移动，不需要释放。 */
         n->text_buf[0] = '\0';
         n->text_cap = 0;
     }
@@ -1198,10 +1200,14 @@ ZCSR_Result zcsr_ui_build_draw_list(ZCSR_UI* ui)
             break;
         }
 
-        /* ---- Image: 有资源键就推真纹理命令，没有才画"缺图"样式 ---- */
+        /* ---- Image: push a real texture command when a resource key exists;
+         * otherwise draw the missing-image style.
+         * ---- Image: 有资源键就推真纹理命令，没有才画"缺图"样式 ---- */
         case ZCSR_COMPONENT_IMAGE: {
             if (n->resource_key != 0u) {
-                /* 未设置 UV 时按整图采样（1,1），避免 0,0 导致全透明 */
+                /* When UV is unset, sample the whole image (1,1), avoiding 0,0
+                 * that would make it fully transparent.
+                 * 未设置 UV 时按整图采样（1,1），避免 0,0 导致全透明 */
                 ZCSR_Rect uv;
                 uv.x = n->uv_x;
                 uv.y = n->uv_y;

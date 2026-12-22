@@ -1,6 +1,12 @@
 /* modules/ui/ui_gl_render_v2.c — OpenGL rendering backend for ZCSR UI v2.
  *
  * Translates the ZCSR_DrawCommand list (ui_draw_v2.h) into gl_render primitives.
+ * Images go through the host resource table (resource_key -> texture); if not
+ * found, draw magenta + border as an explicit "missing resource" signal — no
+ * gray block pretending to have an image. Clip uses a real scissor with an
+ * 8-level nested stack; panels nested inside scroll views do not lose the outer
+ * clip.
+ *
  * Image 走宿主资源表（resource_key -> texture），找不到就画洋红 + 边框作为"缺资源"的
  * 明确可视信号 —— 不再用灰块假装有图。Clip 走真 scissor，带 8 层嵌套栈，滚动视图
  * 里再嵌面板不会丢外层裁剪。
@@ -159,7 +165,8 @@ ZCSR_Result zcsr_ui_gl_render_v2(zcsr_gl_renderer* renderer, const ZCSR_UI* ui,
         }
     }
 
-    /* 绘制结束必须解除裁剪，否则会污染宿主后续的其它渲染 */
+    /* Drawing must unclip at the end; otherwise it pollutes later host rendering.
+     * 绘制结束必须解除裁剪，否则会污染宿主后续的其它渲染 */
     if (clip_depth > 0) zcsr_gl_scissor_off(renderer);
     return ZCSR_OK;
 }

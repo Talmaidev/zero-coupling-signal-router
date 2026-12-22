@@ -510,7 +510,9 @@ zcsr_light2d_ctx* zcsr_light2d_create_ex(zcsr_gl_renderer* renderer,
     ctx->options.bloom = false;
     ctx->options.ray_shadows = false;
     zcsr_light2d_scene_lighting_default(&ctx->scene_lighting);
-    /* ULTRA 起始档：默认全分辨率光/影缓冲 + bloom（与 set_quality 的切档默认一致） */
+    /* ULTRA starting tier: default full-resolution light/shadow buffers +
+     * bloom (consistent with set_quality tier defaults).
+     * ULTRA 起始档：默认全分辨率光/影缓冲 + bloom（与 set_quality 的切档默认一致） */
     if (initial_quality == ZCSR_LIGHT_QUALITY_ULTRA) {
         ctx->options.light_scale_pct = 100;
         ctx->options.bloom = true;
@@ -599,7 +601,12 @@ bool zcsr_light2d_set_quality(zcsr_light2d_ctx* ctx, zcsr_light_quality quality)
         && ctx->gbuffer == ZCSR_GL_L2D_TARGET_INVALID) return false;
     ctx->quality = quality;
     ctx->light_count = 0u;
-    /* 切到 ULTRA 时把重开销项提到该档默认：全分辨率光/影缓冲 + bloom。
+    /* When switching to ULTRA, move expensive items to that tier default:
+     * full-resolution light/shadow buffers + bloom. Switching back to other
+     * tiers does not actively roll back, to avoid overriding caller set_options
+     * results.
+     *
+     * 切到 ULTRA 时把重开销项提到该档默认：全分辨率光/影缓冲 + bloom。
      * 切回其它档不主动回退，避免覆盖调用方 set_options 的结果。 */
     if (quality == ZCSR_LIGHT_QUALITY_ULTRA) {
         ctx->options.light_scale_pct = 100;

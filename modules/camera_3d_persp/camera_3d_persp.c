@@ -119,8 +119,9 @@ bool zcsr_camera_3d_persp_view_make(const zcsr_camera_3d_persp* c,
     uy = rz * fx - rx * fz;
     uz = rx * fy - ry * fx;
 
-    /* Degeneracy guard (docs/CAMERA_MATH_MODEL.md, LookAt 退化处理 + FINAL
-     * RULE): the produced Euler basis must be finite, near-unit and pairwise
+    /* Degeneracy guard (docs/CAMERA_MATH_MODEL.md, LookAt degeneracy handling /
+     * LookAt 退化处理 + FINAL RULE / FINAL 规则): the produced Euler basis must
+     * be finite, near-unit and pairwise
      * orthogonal. A vertical pose (F parallel to +/-Y, h = sqrt(Fx^2+Fz^2)
      * ~ 0) stays accepted: the FINAL RULE retains the previous yaw, and the
      * retained-yaw closed-form R/U remain unit orthonormal and finite. This
