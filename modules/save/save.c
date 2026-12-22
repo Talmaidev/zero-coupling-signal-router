@@ -1,5 +1,6 @@
 /* modules/save/save.c — binary save/load.
- * No file I/O in the contract; caller persists the bytes. */
+ * No file I/O in the contract; caller persists the bytes.
+ * 二进制保存/加载。契约中无文件 I/O；调用方持久化字节。 */
 #include "zcsr/save.h"
 
 #include <stdbool.h>
@@ -7,7 +8,7 @@
 #include <stdint.h>
 
 enum {
-    ZCSR_SAVE_MAGIC = 0x5253435Au, /* "ZCSR" little-endian */
+    ZCSR_SAVE_MAGIC = 0x5253435Au, /* "ZCSR" little-endian / "ZCSR" 小端序 */
     ZCSR_SAVE_HEADER_SIZE = 20
 };
 

@@ -1,4 +1,5 @@
-/* modules/ui/ui_button.c — Button component setters. */
+/* modules/ui/ui_button.c — Button component setters.
+ * 按钮组件 setter。 */
 #include "ui_internal.h"
 #include "zcsr/diagnostics.h"
 

@@ -1,6 +1,8 @@
 /* Core Foundation (stack-only memory manager + read-only state buffer).
  * Constraints: no runtime allocation, string/int/bool only, zero deps, footprint < 256KB.
- * Includes ONLY shared contracts — never another module's source. */
+ * Includes ONLY shared contracts — never another module's source.
+ * 核心基础（仅栈内存管理器 + 只读状态缓冲区）。约束：无运行时分配、仅
+ * string/int/bool、零依赖、占用小于 256KB。仅包含共享契约——从不包含其他模块源码。 */
 #include "zcsr/arena.h"
 #include "zcsr/state_buffer.h"
 
@@ -16,7 +18,7 @@ struct zcsr_arena {
 typedef struct {
     const char* key;
     zcsr_value  value;
-    size_t      value_cap; /* bytes allocated for value.s (when STR); enables in-place reuse */
+    size_t      value_cap; /* bytes allocated for value.s (when STR); enables in-place reuse / value.s 已分配字节（字符串时）；支持原地复用 */
 } zcsr_state_entry;
 
 struct zcsr_state {
@@ -195,10 +197,12 @@ bool zcsr_state_set(zcsr_state* s, const char* key, zcsr_value v) {
             const char* text = v.s ? v.s : "";
             size_t bytes = zcsr_strlen(text) + 1u;
             /* Reuse the existing string slot iff the new value fits its ALLOCATED capacity
-             * (not its current length) — so a slot stays reusable after shrinking. */
+             * (not its current length) — so a slot stays reusable after shrinking.
+             * 仅当新值适合已分配容量（而非当前长度）时复用现有字符串槽，因此收缩后槽
+             * 仍可复用。 */
             if (entry->value.type == ZCSR_STR && entry->value.s && bytes <= entry->value_cap) {
                 zcsr_copy_string((char*)entry->value.s, text, bytes);
-                stored.s = entry->value.s; /* value_cap unchanged */
+                stored.s = entry->value.s; /* value_cap unchanged / value_cap 不变 */
             } else {
                 stored.s = zcsr_state_store_string(s, text);
                 if (!stored.s) return false;

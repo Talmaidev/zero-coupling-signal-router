@@ -3,6 +3,10 @@
  * This is a query, not a switch. Intel/AMD iGPU support and window/input
  * operation never depend on an application reading or forwarding these bits.
  * A feature is set only when the compiled backend implements it today.
+ *
+ * 真实的编译期能力报告。
+ * 这是查询而非开关。Intel/AMD iGPU 支持和窗口/输入操作从不依赖应用读取或转发这些位。
+ * 功能仅在已编译后端当前实现时置位。
  */
 #include "zcsr/platform.h"
 
