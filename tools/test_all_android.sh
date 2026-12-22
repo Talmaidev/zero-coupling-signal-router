@@ -15,6 +15,11 @@
 #   ZCSR_ANDROID_LOG_DIR              output directory (defaults outside repo)
 #   ZCSR_ANDROID_PACKAGE              package [com.zcsr.phase0]
 #   ZCSR_ANDROID_ACTIVITY             activity [android.app.NativeActivity]
+#
+# 中文对照：ZCSR Android arm64 设备验证驱动。需要连接并授权的设备，以及
+# tools/android_pack.sh 生成的签名 APK；脚本安装 APK、启动、触摸与 HOME/resume、
+# 截图和过滤 logcat，并断言证明 texture、batch、atlas、instancing、text、input 和
+# AAudio 初始化的原生 marker。环境变量见上方英文说明。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

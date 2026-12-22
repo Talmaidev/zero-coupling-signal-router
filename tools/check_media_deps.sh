@@ -9,6 +9,12 @@
 # This script NEVER installs anything, NEVER invokes sudo or a package manager,
 # and NEVER changes system state. Detected GPL / nonfree FFmpeg is flagged
 # non-compliant: the ZCSR baseline requires an LGPL shared build.
+#
+# 中文对照：可选 ZCSR 媒体依赖（FFmpeg、libwebp）的只读探测。按依赖报告配置根、头文件
+# 与链接库是否存在、检测版本和许可证类别（LGPL/GPL/nonfree/unknown）。与 configure 期
+# CMake 探测一致：只有头文件和所有必需库都找到，backend 才算 present。脚本绝不安装、
+# 不调用 sudo 或包管理器、不改变系统状态；检测到 GPL/nonfree FFmpeg 标记为不合规，
+# ZCSR 基线要求 LGPL 共享构建。
 
 set -u
 

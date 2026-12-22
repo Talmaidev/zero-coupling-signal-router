@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Zero-coupling guard: a module may include ONLY shared "zcsr/..." contracts,
 # never another module's path or a relative "../" include.
+# 中文对照：零耦合门禁：module 只能 include 共享 `zcsr/...` 契约，不能 include 其他
+# module 路径或相对 `../` 头文件。
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0

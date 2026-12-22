@@ -11,6 +11,8 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Logs and scratch live outside the source tree under a sibling zcsr-build-macos
 # root; the verify_macos binary is read from the out-of-tree build produced by
 # verify_macos_linear.sh (override its location if that build used another dir).
+# 中文对照：日志和 scratch 位于源码树外的同级 zcsr-build-macos 根；verify_macos 二进制
+# 从 verify_macos_linear.sh 产生的 out-of-tree 构建读取，若构建目录不同可覆盖位置。
 BUILD_DIR="${ZCSR_MACOS_LOG_DIR:-$ROOT_DIR/../zcsr-build-macos/logs}"
 case "$BUILD_DIR" in
     "$ROOT_DIR"/*|"$ROOT_DIR")
