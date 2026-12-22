@@ -23,7 +23,7 @@ entry is an explicit skip; the build does not link against the missing backend.
 
 ## Apple source mapping
 
-- `modules/platform/platform_cocoa.m` — NSWindow/surface lifecycle and display
+- `modules/platform/platform_cocoa.m` — NSWindow/native window surface lifecycle and display
   metrics.
 - `modules/glrender/glrender_cocoa.m` — NSOpenGL context and renderer hooks.
 - `modules/input/input_cocoa.m` — NSEvent keyboard pump.

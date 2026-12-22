@@ -1,6 +1,6 @@
 # ZCSR Logging Contract (revision 1)
 
-Status: CURRENT. Implementation: `modules/core/log/`; public surface:
+Status: CURRENT. Implementation: `modules/core/log/`; public API surface:
 `include/zcsr/log.h`.
 
 This document owns one axis: what a caller may rely on when it logs. It does

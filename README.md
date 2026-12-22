@@ -2,7 +2,7 @@
 
 ZCSR 是跨平台的 C17 渲染与场景内核，以静态库和公共契约头交付，不创建窗口。
 引擎只接收调用方传入的 record 数组与 count，不读取游戏对象结构，也不推断 batch
-size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻辑、可见性策略、批
+size；window surface（`zcsr_surface`）、输入泵与主循环属于 runtime host。游戏逻辑、可见性策略、批
 分组不在内核内。
 
 ## Features and non-goals
@@ -15,7 +15,7 @@ size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻�
 
 ## Quick Start
 
-包含 `zcsr/gl_render.h`，链接 `zcsr_glrender`；`surface` 由 runtime host 提供，
+包含 `zcsr/gl_render.h`，链接 `zcsr_glrender`；`zcsr_surface` 由 runtime host 提供，
 renderer state 位于调用方 buffer。
 
 ```c
@@ -65,8 +65,8 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
 
 ## Layering model
 
-- Engine 只接收 record array 与 count；runtime host 拥有单一 OS window、surface、
-  input pump 与 main loop；editor workspace 由 host 承载，不打开第二个 window。
+- Engine 只接收 record array 与 count；runtime host 拥有单一 OS window、native window
+  surface（`zcsr_surface`）、input pump 与 main loop；editor workspace 由 host 承载，不打开第二个 window。
 - 归属与链接图、thread model、backend matrix 见 `docs/ARCHITECTURE.md`。`modules/` 下
   target 独立编译，module 之间不 include 对方 source；module 集合以顶层
   `CMakeLists.txt` 的 `zcsr_module()` 为准，组合发生在 product 层。
@@ -196,7 +196,7 @@ will not enable the backend。
   `docs/API_REFERENCE.md` Rules；公共 API 的库内分配与调用方释放规则见
   `docs/MEMORY_OWNERSHIP.md`，逐条违约见 `docs/DEVIATIONS.md`（known violations，不是
   exceptions）。
-- 一个 process 一个 window；window、surface、input pump 属于 runtime host。
+- 一个 process 一个 window；window、native window surface（`zcsr_surface`）、input pump 属于 runtime host。
 - Single render backend: OpenGL 3.3 Core / GLES 3.x。GPU 不可用时 create 失败，不退回 software。
 - `linear` 为独立 present 轴；`RGBA16F` color attachment 不可用时 renderer 创建失败，
   不静默降级。

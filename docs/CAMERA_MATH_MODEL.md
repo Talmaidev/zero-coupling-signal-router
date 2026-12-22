@@ -40,6 +40,7 @@ Applicable boundary of `CONFIRMED_NORMAL_TRANSFORM_LIMITATION`: only `M_3x3 = sR
 ### 1.1 Layered structure
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   subgraph IN["Input layer"]
     P["World point P"]
@@ -128,6 +129,7 @@ How to read the diagram:
 ### 1.2 Space chain of a single vertex
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart LR
   L["Local coordinates<br/>local"] -->|"M model matrix"| W["World coordinates<br/>world"]
   W -->|"V camera matrix (the View specific to each camera type)"| V["Camera coordinates<br/>view"]
@@ -1877,11 +1879,11 @@ Both must be used under `n > 0`, `f_c > n`; `depth <= n` or `depth > f_c` are re
 
 - `near` too small or `far` too large, `f_c / n` ratio too large; usable depth codes in the distance are squeezed;
 - Depth buffer bit depth limited, or a depth format with coarser quantization used;
-- Two surfaces geometrically too close or coplanar (the same plane drawn repeatedly, offset insufficient);
+- Two geometry surfaces geometrically too close or coplanar (the same plane drawn repeatedly, offset insufficient);
 - Model/camera scale mismatched to floating-point precision (large world coordinates, tiny models);
 - Improper depth compare mode and draw state (transparent objects writing depth, the same depth written twice and the compare function disallowing equality).
 
-**Mitigation directions:** push `near` out to where the scene truly needs it, do not set `far` far beyond the visible range, reduce the `f_c / n` ratio, avoid fully coplanar surfaces (use explicit offset rather than an arbitrary `epsilon`). `reverse-Z` or floating-point depth buffer requires a **whole set** of coordinated changes to projection matrix, depth clear value, depth compare function, and clip range; it is not changing one constant. Whether to adopt it belongs to the backend profile (§12).
+**Mitigation directions:** push `near` out to where the scene truly needs it, do not set `far` far beyond the visible range, reduce the `f_c / n` ratio, avoid fully coplanar geometry surfaces (use explicit offset rather than an arbitrary `epsilon`). `reverse-Z` or floating-point depth buffer requires a **whole set** of coordinated changes to projection matrix, depth clear value, depth compare function, and clip range; it is not changing one constant. Whether to adopt it belongs to the backend profile (§12).
 
 **ClipControl interaction:** when switching `GL_NEGATIVE_ONE_TO_ONE` / `GL_ZERO_TO_ONE` (or an equivalent backend depth range), the following three places must match simultaneously; one cannot change only the shader:
 

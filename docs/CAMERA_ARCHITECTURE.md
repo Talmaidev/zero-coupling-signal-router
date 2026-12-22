@@ -7,6 +7,7 @@ This document is the **module ownership and carrier boundary** documentation for
 The four camera types (2D, 2.5D, 3D orthographic, 3D perspective) are split by **projection identity**: each camera type is an independent type with its own complete computation (parameters -> coordinate convention -> own View -> forward projection -> inverse mapping and constraints -> failure conditions). They do not share one camera distinguished by id or flag, nor do they share one View with patches. An `env` is a matched bundle: **projection identity + shadow S + palette P + lighting L + internal FX**; the four `ENV_*` are four closed environments that cannot be cross-assembled.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   subgraph L0["L0 Product profile (selected once at build/startup; no in-frame switching)"]
     PP["Coordinator selects 1 closed env + 1 backend slot<br/>ENV_2D | ENV_2_5D | ENV_3D_ORTHO | ENV_3D_PERSPECTIVE<br/>Backend slots GL | VK | DX12 | Metal"]
@@ -118,6 +119,7 @@ Status labels: `CONFIRMED_MATH` (math/derivation confirmed), `CONFIRMED_NORMAL_T
 ## 2. Ownership Map
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart LR
   subgraph CAM["Four independent strong-typed cameras (each owns its complete computation and own View)"]
     C2["CAM_2D · zcsr_camera_2d<br/>Independent module/View; 2D similarity formula"]
@@ -278,6 +280,7 @@ This section expands the §0 stack diagram on the two axes of "environment × ba
 Beyond the two axes, **the linear work contract is not env-exclusive**: all envs and backends share the linear workspace, decode-once input, encode-once output, linear RGB types, and the `linear_env_common` math/PCF/sampling utilities. What is exclusive: the selected env's shadow formula `S`, palette formula `P`, lighting model `L`, internal FX, and the projection semantics and own View fed to them.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   subgraph PROFILE["Product profile (selected once at build/startup)"]
     PP["1 closed env<br/>ENV_2D / ENV_2_5D / ENV_3D_ORTHO / ENV_3D_PERSPECTIVE<br/>+ 1 backend slot GL / VK / DX12 / Metal"]
@@ -316,7 +319,7 @@ flowchart TB
 
   subgraph PLAT["Platform leaves"]
     PGL["Win32/WGL, X11/GLX, Wayland/EGL, Cocoa"]
-    PNA["VK/DX12 surface and swapchain leaves (reserved)"]
+    PNA["VK/DX12 native graphics surface and swapchain leaves (reserved)"]
   end
 
   PP --> C2

@@ -18,9 +18,9 @@ system-scope list.
 | Area | Boundary |
 |---|---|
 | glTF import | Asset import beyond the own scene serialization in `scene_io.h`. |
-| Asset cache | Runtime asset/source cache beyond the retain/reload surface in `resource.h`. |
+| Asset cache | Runtime asset/source cache beyond the retain/reload API surface in `resource.h`. |
 | Skinned mesh | Skeletal animation and skinned vertex deformation. |
-| Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite pipeline. |
+| Full PBR material pipeline | Replaceable full PBR material surface; the current lighting boundary is the linear-space render environment and the direct-light PBR-lite pipeline. |
 | IBL | Image-based lighting and irradiance/environment-map sampling. |
 | Post-processing | Screen-space post passes after present. |
 | GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instanced draw path. |
@@ -42,7 +42,7 @@ Build links (compile-time dependencies, not lifecycle):
 editor workspace ──links──> engine static libraries + contract headers
 editor workspace ──links──> UIM
 game module      ──links──> engine static libraries + contract headers
-runtime host     ──links──> selected engine targets (surface/render bridge)
+runtime host     ──links──> selected engine targets (public API surface/render bridge)
 ```
 
 Hosted means lifetime is driven by the host; linked means a compile-time
@@ -82,9 +82,9 @@ painter-order and does not claim depth-correct rasterization. The separate
 `gl_render3d.h` Tier 0 baseline owns the depth attachment, shadow pass, and pixel
 gate; it is not a `zcsr_space` carrier.
 
-## Render architecture: 2D and 3D are one control surface
+## Render architecture: 2D and 3D are one control layer
 
-`ARCHITECTURE.md` is the control surface for both the 2D/2.5D and 3D render
+`ARCHITECTURE.md` is the control layer for both the 2D/2.5D and 3D render
 pipelines. "2D" and "3D" are not two engines, and they are not two scene
 semantics. They share the camera/space contract headers, material and shader
 identity, the culling/LOD facilities compiled into the active build, and the

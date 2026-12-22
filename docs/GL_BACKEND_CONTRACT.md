@@ -38,6 +38,7 @@ policy rather than a GL requirement, the text says so explicitly.
   authoritative wherever a figure label differs.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart LR
   classDef target fill:#fbfbfb,stroke:#555,stroke-width:1px,stroke-dasharray:5 5,color:#111111
   classDef current fill:#ffffff,stroke:#222,stroke-width:1px,color:#111111
@@ -54,6 +55,7 @@ itself, the `zcsr_glrender` core, one platform leaf per target, and the GL drive
 Each band is thinner than the one above it and owns exactly one kind of thing.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   subgraph UPPER["Upper layer: consumers of zcsr/gl_render.h"]
     U_L2D["modules/light2d"]
@@ -156,13 +158,14 @@ The ring's admission gate is a separate decision with exactly three exits:
 persistent ring, degraded `GL_DYNAMIC_DRAW` ring, or failed renderer creation.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   START["zcsr_gl_create: surface, buffer, bytes"] --> SZ{"bytes at least zcsr_gl_renderer_bytes_required"}
   SZ -->|no| NULLRET["return NULL"]
   SZ -->|yes| P0["zcsr_gl_platform_init on the platform leaf"]
   P0 --> TMP["Temporary legacy context becomes current"]
   TMP --> BSC["Resolve bootstrap entries only on WGL<br/>wglCreateContextAttribsARB, wglChoosePixelFormatARB<br/>not part of a renderer slot set, section 7.1"]
-  BSC --> CTX["Final core context on the surface<br/>GL 3.3 core, GLES 3.0, macOS 4.1 core"]
+  BSC --> CTX["Final core context on the native window surface<br/>GL 3.3 core, GLES 3.0, macOS 4.1 core"]
   CTX --> BK["Resolve backend entries after the final context is current<br/>every creation and every slot, section 7.2"]
   BK --> CAP["Classify version and extensions, section 2.1<br/>desktop 3.3 core plus ARB, desktop 4.4 core,<br/>GLES 3.0, GLES 3.1 plus EXT, macOS 4.1 core"]
   CAP --> CORE["zcsr_gl_core_init"]
@@ -204,6 +207,7 @@ answers a different question: which slot is active, how much of it this frame ha
 reserved, and how many same-frame wraps have been spent.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   subgraph RING["r->inst_vbo: one GL buffer object"]
     S0["slot 0<br/>offset 0 to slot_cap"]
@@ -290,6 +294,7 @@ overrides every slot row and has no outgoing transition except destruction by th
 owner.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 stateDiagram-v2
     [*] --> Free : init, fence NULL, not inst_slot
     Free --> Active : frame boundary rotates cursor to this slot
@@ -344,6 +349,7 @@ against a state bug instead of papering over it with a wrap, and the offset is
 committed only after the slot is known writable.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   B["Batch: count, stride, src"] --> V["ring_validate_cursor, section 8.3"]
   V -->|fails or render_failed already set| LATCH["render_failed = true<br/>logged, return false"]
@@ -396,6 +402,7 @@ domains, one validity bit each. Absence of cached knowledge is never treated
 as proof that GL state is as desired.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart LR
   subgraph INV["Invalidation sources"]
     I_ALL["zcsr_gl_state_cache_invalidate<br/>every internal pass that binds its own<br/>program, VAO, texture unit or viewport"]
@@ -466,6 +473,7 @@ drain skips the remaining GL cleanup and goes straight to the platform leaf's
 destroy. Every path ends in the platform context teardown.
 
 ```mermaid
+%%{init: {'theme':'dark', 'themeVariables': {'background':'#0d1117','mainBkg':'#161b22','primaryBorderColor':'#30363d','lineColor':'#8b949e','textColor':'#e6edf3','primaryTextColor':'#e6edf3','clusterBkg':'#0d1117','clusterBorder':'#30363d','edgeLabelBackground':'#161b22'}}}%%
 flowchart TB
   D0["zcsr_gl_destroy"] --> MC["zcsr_gl_make_current"]
   MC --> MCQ{"context made current"}
@@ -2014,7 +2022,7 @@ leaves no current context behind.
     client major/minor where EGL exposes them (`eglQueryContext`; not
     `eglQueryString(EGL_CLIENT_APIS)` as a substitute), and run actual-context
     validation for Desktop family, actual version, Core profile and GLSL >= 3.30.
-  - Manage display, `wl_egl_window`, surface and context lifetimes correctly,
+  - Manage display, `wl_egl_window`, native Wayland surface and context lifetimes correctly,
     including cleanup on every failure path. CMake must probe and link
     `wayland-egl`, `EGL`, `OpenGL` and `dl`, and configure must fail explicitly
     when a required dependency is missing. EGL presence never classifies the
@@ -2107,7 +2115,7 @@ to a platform only when that platform builds the corresponding leaf.
 | 29 | COMPACT build without `glVertexAttribIPointer` | initialisation fails; other layouts unaffected | §3, §8.1 |
 | 30 | Windows 10+ WGL desktop 3.3 without the ARB extension | Windows deployment baseline is Windows 10+. Check `WGL_ARB_create_context` and `WGL_ARB_create_context_profile`; retain traditional PFD + `ChoosePixelFormat` + `SetPixelFormat`; verify final PFD has `PFD_DRAW_TO_WINDOW`, `PFD_SUPPORT_OPENGL`, RGBA colour bits and double buffering; `WGL_ARB_pixel_format` is not required; never re-choose or replace the pixel format on the same window DC after `SetPixelFormat`; reject the Microsoft OpenGL 1.1 generic implementation. After the final context is current and GLAD base entries load, and before capability probing or module init, actual-context validation proves Desktop family, `GL_MAJOR_VERSION`/`GL_MINOR_VERSION` >= 3.3, Core profile set without compatibility, GLSL >= 3.30; a wrong-family context is rejected; a failed parse never guesses the family from a compile macro; `cap_core_33` agrees with validation and gates creation; real shader compile/link remains the final proof. Persistent ring is not admitted and falls back to `GL_DYNAMIC_DRAW`. Default framebuffer depth check: the default window framebuffer is used only for final full-screen composite/present (`frame_encode` disables depth test, blend and scissor); the 3D main pass uses `frame_fbo` with a depth attachment, shadows use a dedicated depth FBO, and 2D/lighting use their own FBOs; depth/stencil 0 in PFD/`EGLConfig`/`NSOpenGLPixelFormat` is intentional; any pass doing depth/stencil on the default framebuffer must update the platform pixel format/`EGLConfig`/`NSOpenGLPixelFormat` and verify the actual config, never silently relying on an absent default depth buffer | §8.1, §10.1, §10.2, §10.3, §10.5 |
 | 31 | Linux X11 GLX desktop 3.3 with the ARB extension (Linux 2026 / SteamOS current PC baseline; no hard-coded kernel-version check) | Check `glXQueryVersion >= 1.3`, `GLX_ARB_create_context` and `GLX_ARB_create_context_profile`; request 3.3 Core with `shareList = NULL`; select and verify the child window's FBConfig/visual; after current + GLAD load actual-context validation proves Desktop family, version >= 3.3, Core profile and GLSL >= 3.30; persistent ring admitted with §8.1 entries; failure path correctly reclaims context, child window, drawable and display; GLES shaders/loader are never used | §8.1, §10.1, §10.2, §10.3 |
-| 32 | Linux Wayland EGL desktop 4.4 core, ARB string absent (Linux 2026 / SteamOS current PC baseline) | `eglBindAPI(EGL_OPENGL_API)`; config requires `EGL_OPENGL_BIT`; request 3.3 Core with `EGL_NO_CONTEXT`; verify EGL 1.5 or `EGL_KHR_create_context`; resolver is the single `eglGetProcAddress` with Desktop GL client-library fallback on EGL < 1.5 without all-addresses (never GLES); after current, `eglQueryContext` checks `EGL_CONTEXT_CLIENT_TYPE` and client major/minor where exposed (not `eglQueryString(EGL_CLIENT_APIS)` as substitute); GL validation verifies actual version/profile/GLSL >= 3.30; CMake probes and links `wayland-egl`/`EGL`/`OpenGL`/`dl` and fails explicitly when missing; display/`wl_egl_window`/surface/context lifecycle and failure cleanup are correct; EGL is never classified as GLES; persistent ring admitted (core 4.4, ARB string not required) | §8.1, §10.1, §10.2, §10.3 |
+| 32 | Linux Wayland EGL desktop 4.4 core, ARB string absent (Linux 2026 / SteamOS current PC baseline) | `eglBindAPI(EGL_OPENGL_API)`; config requires `EGL_OPENGL_BIT`; request 3.3 Core with `EGL_NO_CONTEXT`; verify EGL 1.5 or `EGL_KHR_create_context`; resolver is the single `eglGetProcAddress` with Desktop GL client-library fallback on EGL < 1.5 without all-addresses (never GLES); after current, `eglQueryContext` checks `EGL_CONTEXT_CLIENT_TYPE` and client major/minor where exposed (not `eglQueryString(EGL_CLIENT_APIS)` as substitute); GL validation verifies actual version/profile/GLSL >= 3.30; CMake probes and links `wayland-egl`/`EGL`/`OpenGL`/`dl` and fails explicitly when missing; display/`wl_egl_window`/native Wayland surface/context lifecycle and failure cleanup are correct; EGL is never classified as GLES; persistent ring admitted (core 4.4, ARB string not required) | §8.1, §10.1, §10.2, §10.3 |
 | 33 | macOS 15+ Cocoa 4.1 Core | macOS baseline is macOS 15+ with `CMAKE_OSX_DEPLOYMENT_TARGET=15.0`; pixel format requests `NSOpenGLProfileVersion4_1Core`; no 3.3 Core profile option is assumed and Legacy profile never substitutes; shared GLSL 3.30 shaders are used; actual-context validation proves Desktop family, OpenGL >= 4.1, Core profile and GLSL >= 3.30; persistent ring vetoed by §8.1 condition 9 and uses `GL_DYNAMIC_DRAW`; `gladLoadGLLoader` and every failure path clear the current context and release context/view/pixel format | §8.1, §10.1, §10.2, §10.3 |
 | 34 | Android 13+ (API 33+), ES 3.2 context, ES 3.0 floor | Build declaration `minSdkVersion=33` and Manifest `<uses-feature android:glEsVersion="0x00030000" android:required="true" />`; `eglBindAPI(EGL_OPENGL_ES_API)`; `EGLConfig` confirms `EGL_RENDERABLE_TYPE` ES3 Renderable; EGL 1.5 core context creation or EGL 1.4 with verified `EGL_KHR_create_context`; `EGL_OPENGL_ES3_BIT_KHR` header fallback is compile-only; after current, `eglQueryContext` reports `EGL_CONTEXT_CLIENT_TYPE = EGL_OPENGL_ES_API` and client version >= 3 (not `eglQueryString(EGL_CLIENT_APIS)`); actual-context validation after GLAD load proves GLES family, `GL_MAJOR_VERSION`/`GL_MINOR_VERSION` >= 3.0 floor, GLSL ES >= 3.00, never queries Desktop profile state, rejects wrong family, `cap_gles3` agrees and gates creation, shader compile/link remains final proof; the Android render path targets an ES 3.2 context; persistent ring not admitted and uses `GL_DYNAMIC_DRAW`; Android EGL error classification is not mixed with Desktop GL | §2.1, §10.1, §10.2, §10.3, §10.4 |
 | 35 | Android GLES 3.1+ with `EXT_buffer_storage` | `glBufferStorageEXT` and `_EXT` storage/persistent/coherent flags used; admitted only with ES >= 3.1 + current-context `GL_EXT_buffer_storage` advertised + `glBufferStorageEXT` resolved + all other §8.1 conditions | §10, §8.1, §8.1.1 |
