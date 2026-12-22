@@ -31,9 +31,15 @@ to the five API states is:
 | `BUILD_REQUIRED` | `TARGET(CONTRACT)` |
 | `NOT_VERIFIED` | `TARGET(CONTRACT)` |
 | `CONTRACT_REQUIRED` | `TARGET(CONTRACT)` |
-| `TARGET_UNIMPLEMENTED` | `UNIMPLEMENTED` |
+| `TARGET_UNIMPLEMENTED` — non-GL backend/adapter slot | `DEFERRED` (contract slot, no adapter code in this tree) |
+| `TARGET_UNIMPLEMENTED` — other absent target capability | `UNIMPLEMENTED` |
 | `ACCEPTED_LIMITATION` | `CURRENT` (accepted, documented boundary) |
 | `OUT_OF_CURRENT_CONTRACT` | `OUT_OF_CONTRACT` |
+
+The nine-state labels remain the camera/math-model evidence vocabulary; the five
+states above are the only API-level status words. Coordinator backend-slot
+statuses in `coordinator.h` (`ZCSR_LINEAR_BACKEND_TARGET_UNIMPLEMENTED`) are
+code symbols for the env×backend slot state, not a sixth API status.
 
 ## Contract groups
 
@@ -63,8 +69,10 @@ they must not be cited as shipped.
 | glTF import | Asset import beyond the own scene serialization in `scene_io.h`. |
 | Asset cache | Runtime asset/source cache beyond the retain/reload surface in `resource.h`. |
 | Skinned mesh | Skeletal animation and skinned vertex deformation. |
-| Full PBR / IBL | Image-based lighting and a full PBR material pipeline; the current lighting boundary is the linear-space environment surface. |
+| Full PBR material pipeline | Replaceable full PBR surface; the current lighting boundary is the linear-space environment surface and the direct-light PBR-lite path. |
+| IBL | Image-based lighting and irradiance/environment-map sampling. |
 | Post-processing | Screen-space post passes after present. |
+| GPU instancing | Hardware-instanced draw batching beyond the fixed CPU instance path. |
 | Asset streaming | Background or async asset streaming with loading progression. |
 
 ## Rules
