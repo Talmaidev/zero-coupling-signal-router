@@ -27,7 +27,7 @@ void zcsr_audio_platform_backend_play(const char* path) {
 #if ZCSR_PLATFORM_IS_MACOS
     zcsr_cocoa_sound_play(path); /* NSSound, single-stream / NSSound，单流 */
 #else
-    (void)path; /* No dependency-free POSIX desktop audio backend. */
+    (void)path; /* No dependency-free POSIX desktop audio backend. / 无免依赖 POSIX 桌面音频后端。 */
 #endif
 }
 
@@ -55,7 +55,7 @@ void zcsr_audio_platform_report_unsupported(void) {
                 "use zcsr/audio_mix.h (PipeWire/AAudio). Registration/thread state remain available.\n");
     }
 #else
-    /* A real backend exists here; nothing to report. */
+    /* A real backend exists here; nothing to report. 此处存在真实后端，无需报告。 */
 #endif
 }
 
@@ -63,6 +63,7 @@ void zcsr_audio_platform_report_unsupported(void) {
 
 #if ZCSR_PLATFORM_IS_WINDOWS
 /* Keep the translation unit non-empty on Windows; MSVC C4206 is an error
- * under /WX when the guarded body is compiled out. */
+ * under /WX when the guarded body is compiled out.
+ * 保持翻译单元在 Windows 上非空；受保护主体被编译排除时，MSVC C4206 在 /WX 下是错误。 */
 typedef int zcsr_audio_posix_unused_tu_;
 #endif

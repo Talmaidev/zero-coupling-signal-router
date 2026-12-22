@@ -67,14 +67,16 @@ struct zcsr_audio {
 
 typedef void (*zcsr_audio_thread_fn)(void* arg);
 
-/* ------------------------------------------------------- platform leaf API */
+/* ------------------------------------------------------- platform leaf API / 平台叶子 API */
 
-/* Backend playback. The thread and sync primitives live in the core. */
+/* Backend playback. The thread and sync primitives live in the core.
+ * 后端播放。线程和同步原语位于核心。 */
 void zcsr_audio_platform_backend_play(const char* path);
 void zcsr_audio_platform_backend_stop(void);
 bool zcsr_audio_platform_playback_available(void);
 /* One-time advisory message on platforms without a backend; a no-op where a
- * backend exists. */
+ * backend exists.
+ * 无后端平台上的一次性提示消息；存在后端时为空操作。 */
 void zcsr_audio_platform_report_unsupported(void);
 
 #endif /* ZCSR_AUDIO_INTERNAL_H */

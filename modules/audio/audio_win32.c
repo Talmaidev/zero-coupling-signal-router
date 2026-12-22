@@ -36,6 +36,7 @@ void zcsr_audio_platform_report_unsupported(void) {
 
 #if !ZCSR_PLATFORM_IS_WINDOWS
 /* Keep the translation unit non-empty off Windows; MSVC C4206 is an error
- * under /WX when the guarded body is compiled out. */
+ * under /WX when the guarded body is compiled out.
+ * 保持翻译单元在非 Windows 上非空；受保护主体被编译排除时，MSVC C4206 在 /WX 下是错误。 */
 typedef int zcsr_audio_win32_unused_tu_;
 #endif
