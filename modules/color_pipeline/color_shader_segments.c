@@ -1,6 +1,8 @@
-/* GLSL segment definitions owned by the color pipeline (ruling 8).
+/* GLSL segment definitions owned by the color pipeline (adjudication 8 / 裁决 8).
  * The renderer assembles its fragment shader from these strings; the segment
- * set a build includes is selected by the compile-time color tier. */
+ * set a build includes is selected by the compile-time color tier.
+ * 颜色管线拥有的 GLSL 片段定义（裁决 8）。渲染器从这些字符串组装片元着色器；
+ * 构建包含的片段集合由编译期颜色档位选择。 */
 
 #include "zcsr/color_shader_segments.h"
 
