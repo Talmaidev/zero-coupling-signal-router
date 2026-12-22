@@ -120,8 +120,9 @@ directional/point/spot light list and a linear palette grade. Meshes may opt
 into a metallic-roughness direct-light PBR-lite pipeline; the default remains the
 legacy Lambert pipeline. Transparent instances are blended after opaque instances
 and sorted back-to-front by view depth; this is per-instance sorting, not
-per-triangle order-independent transparency. The one shadow map is directional;
-point and spot lights are unshadowed in Tier 0. The pipeline does not include
+per-triangle order-independent transparency. The one shadow map is shared by the
+3D light list and uses a directional/orthographic projection; when shadows are
+enabled, point and spot lights sample it as well. The pipeline does not include
 open-world streaming, ray tracing, mesh shaders, or a high-end post stack; the
 asset and feature areas outside the current contract are listed in the System
 boundary and out-of-contract scope section above.

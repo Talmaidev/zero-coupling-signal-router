@@ -439,7 +439,7 @@ shadow、palette、光的求值公式。
 | `ZCSR_LINEAR_ENV_2D` | `ZCSR_SPACE_2D_ORTHO`：similarity transform，无 depth | `S_2D` 2D shadow mask/挤出 | `P_2D` 索引 palette/ramp | `L_2D` 径向光，无 N·L | GL carrier：zcsr_light2d deferred；Coordinator `GL` 格 `IMPLEMENTED`；zcsr_light2d 仅接收最小 `env_input`，不接收整个 render environment object |
 | `ZCSR_LINEAR_ENV_2_5D` | `ZCSR_SPACE_2_5D_SHEAR`：height shear 仿射拟合 | `S_2.5D` 高度棱柱 ray/mask | `P_2.5D` ramp + 高度 tint | `L_2.5D` 三维距离 + N·L | GL carrier：zcsr_light2d deferred；Coordinator `GL` 格 `IMPLEMENTED`；同上最小输入 boundary |
 | `ZCSR_LINEAR_ENV_3D_ORTHO` | `ZCSR_SPACE_3D_ORTHO`：parallel projection，真实 depth | `S_3O` directional shadow map / PCF | `P_3O` material albedo + tint | `L_3O` parallel light，无距离 decay | GL 3D carrier（`glrender_3d` + `glrender_3d_scene`）消费中性 3D runtime binding；Coordinator `GL` 格 `IMPLEMENTED`；Vulkan/D3D12/Metal 格 `TARGET_UNIMPLEMENTED`（仅架构 slot） |
-| `ZCSR_LINEAR_ENV_3D_PERSPECTIVE` | `ZCSR_SPACE_PERSPECTIVE`：central projection，真实 depth | `S_3P` shadow map / PCF；point/spot 在 Tier 0 does not cast shadow | `P_3P` material + tint + 线性 grade | `L_3P` point light/spot light，平方反比 | GL 3D carrier 消费中性 3D runtime binding；Coordinator `GL` 格 `IMPLEMENTED`；Vulkan/D3D12/Metal 格 `TARGET_UNIMPLEMENTED` |
+| `ZCSR_LINEAR_ENV_3D_PERSPECTIVE` | `ZCSR_SPACE_PERSPECTIVE`：central projection，真实 depth | `S_3P` shadow map / PCF；point/spot 在 shadow 启用时同样采样该 shadow map | `P_3P` material + tint + 线性 grade | `L_3P` point light/spot light，平方反比 | GL 3D carrier 消费中性 3D runtime binding；Coordinator `GL` 格 `IMPLEMENTED`；Vulkan/D3D12/Metal 格 `TARGET_UNIMPLEMENTED` |
 
 这张表是**四个完整环境**，不是可交叉选择的控制表。不能用第一行的 `S_2D` 配
 第四行的 `L_3P`，也不能在帧中间换行；换环境只能换整行。

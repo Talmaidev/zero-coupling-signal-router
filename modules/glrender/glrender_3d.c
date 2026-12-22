@@ -1,6 +1,7 @@
 /* glrender_3d.c — Tier 0 OpenGL/GLES 3D baseline.
  *
- * One depth-correct forward pass, one directional shadow map, and immutable
+ * One depth-correct forward pass, one directional/orthographic shadow map
+ * shared by the light list, and immutable
  * meshes written straight into the unified RGBA16F linear frame. Tier 0 draws
  * each mesh with a plain indexed/array draw; there is no GPU instancing path.
  * Present/readback then applies the existing color pipeline exactly once.

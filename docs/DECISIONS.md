@@ -103,10 +103,10 @@ in the sampler, LINEAR textures pass through, and base color, tint, lights,
 ambient, clear color, grade, and exposure are linear inputs. The frame has a
 bounded directional/point/spot light list, linear palette grade, and linear
 exposure; it writes the shared RGBA16F frame, and present/readback encodes
-exactly once. The only Tier 0 shadow is the directional shadow map; point and
-spot lights are unshadowed. The pixel gate covers sRGB/linear 3D texture
-roundtrip, exposure, tint, grade, point/spot contribution, directional shadow,
-and scene culling.
+exactly once. The only Tier 0 shadow is the single directional/orthographic
+shadow map; when shadows are enabled, point and spot lights sample it as well.
+The pixel gate covers sRGB/linear 3D texture roundtrip, exposure, tint, grade,
+point/spot contribution, shadow sampling, and scene culling.
 
 Tier 0 also includes an optional metallic-roughness direct-light PBR-lite
 material, per-instance opacity with a back-to-front transparent pass, and up to

@@ -160,8 +160,9 @@ working frame and final `Q`:
   modified; there is no 2D/3D cross-assembly.
 - The binding light list is bounded and explicit: parallel (directional),
   point, and spot. Point/spot use squared-inverse distance; spot uses the
-  travel direction as its cone axis. The one Tier 0 shadow map is directional;
-  point/spot lights are unshadowed. The env light policy (3D_ORTHO: parallel
+  travel direction as its cone axis. The one Tier 0 shadow map is directional/
+  orthographic; when shadows are enabled, all active light kinds sample it,
+  including point and spot. The env light policy (3D_ORTHO: parallel
   only; 3D_PERSPECTIVE: point/spot only) is enforced by the binding validator.
 - Exposure is a positive linear multiplier before the single encode. Palette
   grade mixes linear albedo/tint with a linear grade color; it is not a
