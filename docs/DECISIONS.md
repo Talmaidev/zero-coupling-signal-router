@@ -1,6 +1,6 @@
 # ZCSR Decisions
 
-The `Ruling N` labels in glrender comments are shorthand for the constraints
+The `Ruling N` labels in zcsr_glrender comments are shorthand for the constraints
 below. They are recorded here so every reference resolves; the current code and
 public contract headers remain the authority.
 
@@ -85,7 +85,7 @@ a split into two renderers, and it is not a per-map projection switch.
 
 ## Ruling 13 — Tier 0 3D scene layer is fixed-capacity and caller-owned
 
-`gl_render3d_scene.h` is a scene list over `gl_render3d`, not a second renderer
+`gl_render3d_scene.h` is a scene list over `gl_render3d.h`, not a second renderer
 and not a `zcsr_scene` replacement. It owns no heap, no asset cache, and no
 mesh lifetime; the caller owns the fixed 256-instance storage and immutable
 mesh slots. It adds model transforms, per-instance linear RGB tint, an

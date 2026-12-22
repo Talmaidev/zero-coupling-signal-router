@@ -218,7 +218,7 @@ Each guard checks a fixed contract predicate; a violation is a failure:
   (`gl_backend_contract_test`), which supplies the platform entry points and
   GL function-pointer double at link time, so no real display or driver is
   needed.
-- `no_stdio_glrender` — the glrender module must use `ZCSR_LOG_*`, not direct
+- `no_stdio_glrender` — the zcsr_glrender module must use `ZCSR_LOG_*`, not direct
   `printf`/`fprintf`; shader formatting via `snprintf` is not an output call
   and is not matched.
 - `preprocessor_guard` — audits `modules/` conditional preprocessor directives

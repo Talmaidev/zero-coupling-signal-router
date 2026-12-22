@@ -8,7 +8,7 @@ size；窗口、surface、输入泵与主循环属于 runtime host。游戏逻�
 ## Features and non-goals
 
 - 提供：2D orthographic, 2.5D height-shear, 3D orthographic, perspective: four strongly typed cameras' projection math；2D/2.5D
-  有已接通的 GPU 路径；另有一条独立 GL/GLES Tier 0 depth-correct 3D linear pipeline。
+  有已接通的 GPU pipeline；另有一条独立 GL/GLES Tier 0 depth-correct 3D linear pipeline。
 - 系统能力边界、契约外范围与组件关系见 `docs/ARCHITECTURE.md`；projection-space classification、bundle
   字段与 fail-closed 规则以 `docs/SPACE_CONTRACT.md` 为准，函数入口与接口约定见
   `docs/API_REFERENCE.md`。
@@ -73,10 +73,10 @@ GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 
 
 ## Compile-time axes
 
-四个独立编译期选择，不组成 profile bundle，不在 draw path 上引入 runtime bool、
+四个独立编译期选择，不组成 profile bundle，不在 draw pipeline 上引入 runtime bool、
 threshold 或 enum dispatch。`ZCSR_INSTANCE_LAYOUT` / `ZCSR_SORT_TIER` /
 `ZCSR_INST_PERSISTENT_RING` 的合法值表、未知值拒绝规则与守卫见
-`docs/TIER_OPTION_CONTRACT.md`；`ZCSR_COLOR_TIER` 的装配档与域边界见
+`docs/TIER_OPTION_CONTRACT.md`；`ZCSR_COLOR_TIER` values and domain boundaries 见
 `docs/RENDER2D_CONTRACT.md`；record stride 与 entry set 见 `zcsr/render_tier.h`。
 
 Compile-time axes:
@@ -108,12 +108,12 @@ Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symb
 
 ## Records and renderer memory
 
-- Record 类型、字段顺序、stride 与 compact pack 编码：`zcsr/gl_render.h`、
+- Record 类型、字段顺序、stride 与 compact pack encoding：`zcsr/gl_render.h`、
   `zcsr/render_tier.h`；record 语义与 cull/select 规则：`docs/RENDER2D_CONTRACT.md`、
   `docs/GL_BACKEND_CONTRACT.md`。
 - Instance capacity 常量：`zcsr/culling.h`、`modules/glrender/glrender_internal.h`。
   Ring 分配为 `slots × slot_cap`，`slot_cap = ZCSR_GL_MAX_INSTANCES × stride`；
-  persistent 路径 3 slot，degraded 路径 8 slot，见 `docs/GL_BACKEND_CONTRACT.md` §0.4。
+  persistent-mapped ring: 3 slots; degraded ring: 8 slots; 见 `docs/GL_BACKEND_CONTRACT.md` §0.4。
 - Renderer 结构大小不写死：以 `zcsr_gl_renderer_bytes_required()` 返回值为准；
   `ZCSR_GL_RENDERER_BYTES` 是预留上限，不是固定推荐预留。
 
@@ -172,7 +172,7 @@ cmake --build "<build-root>/<repo>/android-arm64" --parallel
 
 GLES 3.0 特性声明由 ES 3.x 运行上下文满足下限；lifecycle、input、AAudio 与 native
 marker 见 `android/README.md`；打包与设备测试脚本见 `docs/TESTING.md`。Android 可选
-FFmpeg/libwebp 走 ABI 专属预置根或 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 覆盖，当前
+FFmpeg/libwebp 走 ABI-specific prebuilt root 或 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 覆盖，当前
 Android CI 壳不链接这些可选 media backend。
 
 ## Optional media dependencies
@@ -182,11 +182,11 @@ build 仍成功，对应 backend fail-closed：WebP 与 FFmpeg 格式报告 `cap
 返回 `UNSUPPORTED`。License 基线：本项目 AGPL-3.0；FFmpeg 必须为 LGPL variant 且
 dynamic link，GPL variant 不可用。安装命令、root override 与版本矩阵见
 `third_party/DEPENDENCIES.md`；格式能力、探测规则与 legacy 边界见 `docs/MEDIA_T0_SPEC.md`。
-各宿主用各自平台/ABI 预置根：Apple 探测可选 `third_party/prebuilt/macos`、Homebrew
-前缀、pkg-config 与系统路径，Android 走 ABI 专属预置根 `third_party/prebuilt/android-<abi>`
+Each host uses its own platform/ABI prebuilt root: Apple 探测可选 `third_party/prebuilt/macos`、Homebrew
+前缀、pkg-config 与系统路径，Android 走 ABI-specific prebuilt root `third_party/prebuilt/android-<abi>`
 （ABI 缺失时为 `android`）；`ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 可显式覆盖。license gate
 只接受 LGPL shared FFmpeg；检出 `--enable-gpl` 或 `--enable-nonfree` 的变体即使被探测到也
-不会启用后端。
+will not enable the backend。
 
 ## Constraints
 
@@ -203,7 +203,7 @@ dynamic link，GPL variant 不可用。安装命令、root override 与版本矩
 
 ## Determinism and pixel comparison
 
-Engine 只承诺**input determinism**：固定输入序列、固定资产、宿主提供的 `dt` 与固定步长下，
+Engine 只承诺**input determinism**：固定输入序列、固定资产、host-provided `dt` 与固定步长下，
 同一 engine 版本的状态推进与渲染提交可复现。Recording、replay、frame hash、corpus storage and comparison tools
 不属于 engine 契约，当前未实现，见 `docs/DETERMINISM.md` §7。comparison tiers：bit-exact
 只在层 A（同机、同驱动、同构建，优先域 L linear 帧）；层 B 走 tolerance comparison，层 C 走 structural comparison；跨平台精确像素哈希不是无条件门，见 `docs/DETERMINISM.md` §6。
@@ -212,15 +212,16 @@ Engine 只承诺**input determinism**：固定输入序列、固定资产、宿�
 
 ## Performance notes
 
-- 对照负载固定为：65,535 instances、1920×1080、nearest filter、alpha 0.75、`direct`
+- The comparison workload is fixed to: 65,535 instances、1920×1080、nearest filter、alpha 0.75、`direct`
   color tier、单 texture、无 cull、无 sort。
-- 指标为每帧 GPU 成本，采用 finish-equivalent frame time；present 不计入帧时间。上传
+- Metric is the per-frame GPU cost, measured with finish-equivalent frame time; present is excluded from frame time. Upload
   记账有两种互斥口径（上传计入 GPU 计时 / GPU-only），两种结果不可互换，引用任一
   数字必须标明口径。
-- Draw count 只是 API 上限造成的提交形状：超过 `ZCSR_GL_MAX_INSTANCES` 时按 capacity
-  分 chunk；分片次数是接口限制的结果，不是性能算法，也不作为对照指标。
-- cross-engine comparison 仅在 simple instanced path 且双方口径一致时成立；linear HDR、complex
-  color stage、Light2D/shadow 路径没有对应 comparison implementation，其数据不能写成跨引擎胜负结论。
+- `Draw count` is bounded by `ZCSR_GL_MAX_INSTANCES`; overflow is split into chunks
+  by capacity. The chunk count is an API-limit result, not a performance algorithm,
+  and not a comparison metric.
+- cross-engine comparison 仅在 simple instanced pipeline 且双方口径一致时成立；linear HDR、complex
+  color stage、Light2D/shadow pipeline 没有对应 comparison implementation，其数据不能写成跨引擎胜负结论。
 
 ## Documentation
 
