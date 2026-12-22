@@ -2454,15 +2454,15 @@ For the dependency graph of the four environments × backends and the backend sw
 | Parameter | Semantics | Current status |
 |---|---|---|
 | depth-buffer neighborhood/texel offset (compare / texel-step offset) | PCF/filter kernel sampling step, not a geometric or depth bias | 3D GL `u_shadow_texel = 1/size`, 4 diagonal taps (no center tap); CPU oracle square kernel radius |
-| shadow map resolution | Shadow map width/height (pixels) | 3D directional light `shadow_map_size`; defaults to 1024 when 0 |
-| PCF kernel | Shadow comparison sampling kernel and weights; only directional light samples shadows, point/spot do not project | 3D GL 4 diagonal taps (no center tap, weight 0.25 each); CPU oracle radius clamped 0..3 |
+| shadow map resolution | Shadow map width/height (pixels) | 3D `shadow_map_size`; defaults to 1024 when 0 |
+| PCF kernel | Shadow comparison sampling kernel and weights; when shadows are enabled, 3D GL samples the shared shadow map for directional, point, and spot lights | 3D GL 4 diagonal taps (no center tap, weight 0.25 each); CPU oracle radius clamped 0..3 |
 | directional bounds | Directional light orthographic projection box left/right/up/down/near/far range | Provided by the caller via `light_view_projection`; automatic directional light Bounds are not promised, no automatic fitting field |
 
 **3D Tier 0 capability table (implemented and unimplemented capabilities in separate columns):**
 
 | Capability | Current status | Evidence / boundary |
 |---|---|---|
-| Scalar base color / tint, explicit directional/point/spot lights, directional light single shadow map, instance sorting/LOD/AABB culling, transparent per-instance depth sorting | Implemented | Existing paths in `glrender_3d.h` / `glrender_3d.c` / `glrender_3d_scene.c` |
+| Scalar base color / tint, explicit directional/point/spot lights, single shared shadow map, instance sorting/LOD/AABB culling, transparent per-instance depth sorting | Implemented | Existing paths in `glrender_3d.h` / `glrender_3d.c` / `glrender_3d_scene.c` |
 | PBR-lite direct light with scalar metallic / roughness | Implemented | `zcsr_gl_3d_mesh_desc` in `gl_render3d.h` provides `pbr`, `metallic`, `roughness` scalars; `pbr=false` uses the Lambert path, `pbr=true` adds GGX direct light; `roughness <= 0` falls to 0.5, metallic/roughness are clamped to `[0,1]` in the shader; the `u_pbr` switch controls GGX direct light |
 | Emissive (3D forward) | `TARGET_UNIMPLEMENTED` | The 3D shader has no `u_emissive`; final `lit = base*(ambient + light_sum)`; the G3 emissive of Path B zcsr_light2d belongs to another path |
 | IBL / environment map | `TARGET_UNIMPLEMENTED` | The 3D shader has only the constant `u_ambient` and albedo sampling, no irradiance/environment sampler |

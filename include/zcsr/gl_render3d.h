@@ -3,8 +3,8 @@
 /* GPU 3D Tier 0 linear pipeline for the OpenGL/GLES renderer.
  *
  * This is the Tier 0 3D path: one depth-correct forward renderer with a
- * directional shadow map, mesh upload (plain indexed/array draw, no GPU
- * instancing), a small explicit light list,
+ * directional/orthographic shadow map shared by the light list, mesh upload
+ * (plain indexed/array draw, no GPU instancing), a small explicit light list,
  * optional metallic-roughness PBR-lite, linear exposure/grade, and a
  * linear-frame output. It is deliberately small. Native explicit backends
  * (D3D12/VK/Metal) are separate adapter slots and are not implemented here.
