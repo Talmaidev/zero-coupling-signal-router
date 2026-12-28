@@ -1016,6 +1016,25 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/modules/video/video.c)
   endif()
 endif()
 zcsr_module(ui)        # Generic UI runtime (node/input/focus/apply/preset/draw-list + GL backend)
+
+# --- Paint pipeline package (C2, DEC-PAINT-ROLES) -----------------------------
+# Neutral Paint command buffer + GL consumer, independent of the legacy widget
+# runtime above. The two sources live under modules/ui per the engine UI scope
+# boundary and are picked up by the zcsr_ui glob like the existing GL backend TU;
+# they are also compiled into the dedicated zcsr_ui_paint static package so other
+# consumers (e.g. the UIM golden target) can link the paint contract directly.
+# This block touches only the paint target and its tests; no other module target
+# is modified.
+# 中立 Paint 命令缓冲 + GL 消费者，独立于上面的旧控件运行时。两个源文件按引擎 UI 边界
+# 放在 modules/ui 下，和既有 GL 后端 TU 一样被 zcsr_ui glob 收录；同时单独编进
+# zcsr_ui_paint 静态包，供 UIM golden 等其他消费方直接链接 paint 契约。本块只改动
+# paint 目标及其测试，不影响其他模块目标。
+add_library(zcsr_ui_paint STATIC
+    modules/ui/ui_paint.c
+    modules/ui/ui_paint_gl.c)
+target_link_libraries(zcsr_ui_paint PUBLIC zcsr_contracts zcsr_core)
+target_link_libraries(zcsr_ui_paint PRIVATE zcsr_glrender)
+set_property(GLOBAL APPEND PROPERTY ZCSR_INSTALL_TARGETS zcsr_ui_paint)
 # Strong-typed cameras own their formulas independently. Each camera's forward
 # projection has a single source under projection/: the generator emits the CPU
 # forward fragment consumed by the matching camera module and the GLSL fragment

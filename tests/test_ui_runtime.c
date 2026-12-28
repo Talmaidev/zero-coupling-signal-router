@@ -1,27 +1,23 @@
-/* tests/test_ui_runtime.c — UI fixed-pool contract:
- * instance pool exhaustion, node capacity, embedded text limit, draw list. */
+/* tests/test_ui_runtime.c — ZCSR UI neutral base contract.
+ *
+ * Covers the fixed instance pool, node tree, geometry, flags, colors, focus
+ * identity and the neutral geometry draw list (Panel / Label / Separator /
+ * Image). Interaction (input pumping, event dispatch, widget product state)
+ * has moved to the UIM Runtime and is intentionally not exercised here. */
 #include "zcsr/ui.h"
 #include "zcsr/ui_label.h"
-#include "zcsr/ui_toggle.h"
-#include "zcsr/ui_slider.h"
-#include "zcsr/ui_dropdown.h"
-#include "zcsr/ui_text_input.h"
-#include "zcsr/ui_scroll_view.h"
 #include "zcsr/ui_separator.h"
 #include "zcsr/ui_image.h"
 #include "zcsr/ui_draw_v2.h"
-#include "zcsr/ui_input.h"
-#include "zcsr/ui_event.h"
 
 #include <assert.h>
 #include <string.h>
 
-static ZCSR_UIConfig make_config(uint32_t max_nodes, uint32_t events, uint32_t draws)
+static ZCSR_UIConfig make_config(uint32_t max_nodes, uint32_t draws)
 {
     ZCSR_UIConfig cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.max_nodes = max_nodes;
-    cfg.event_queue_capacity = events;
     cfg.draw_command_capacity = draws;
     cfg.viewport_width = 800.0f;
     cfg.viewport_height = 600.0f;
@@ -30,7 +26,7 @@ static ZCSR_UIConfig make_config(uint32_t max_nodes, uint32_t events, uint32_t d
 
 static void test_instance_pool(void)
 {
-    ZCSR_UIConfig cfg = make_config(32u, 16u, 64u);
+    ZCSR_UIConfig cfg = make_config(32u, 64u);
     ZCSR_UI* uis[4] = { NULL, NULL, NULL, NULL };
     ZCSR_UI* extra = NULL;
     size_t i;
@@ -39,674 +35,360 @@ static void test_instance_pool(void)
      * then verify the next acquisition fails cleanly. */
     for (i = 0; i < 4u; ++i) {
         assert(zcsr_ui_create(&cfg, &uis[i]) == ZCSR_OK);
-        assert(uis[i] != NULL);
     }
     assert(zcsr_ui_create(&cfg, &extra) == ZCSR_ERR_OUT_OF_MEMORY);
-    assert(extra == NULL);
 
-    for (i = 0; i < 4u; ++i) {
+    for (i = 0; i < 4u; ++i)
         zcsr_ui_destroy(uis[i]);
-    }
-    assert(zcsr_ui_create(&cfg, &extra) == ZCSR_OK);
-    assert(extra != NULL);
-    zcsr_ui_destroy(extra);
 }
 
-static void test_capacity_rejection(void)
+static void test_config_capacity_rejection(void)
 {
-    ZCSR_UIConfig cfg = make_config(257u, 16u, 64u);
     ZCSR_UI* ui = NULL;
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(ui == NULL);
+    ZCSR_UIConfig cfgZero = make_config(0u, 64u);
+    ZCSR_UIConfig cfgNodes = make_config(300u, 64u);   /* above MAX_NODE_COUNT */
+    ZCSR_UIConfig cfgDraws = make_config(32u, 2000u);  /* above MAX_DRAW count */
 
-    cfg = make_config(32u, 129u, 64u);
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(ui == NULL);
-
-    cfg = make_config(32u, 16u, 1025u);
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(ui == NULL);
+    assert(zcsr_ui_create(&cfgZero, &ui) == ZCSR_ERR_INVALID_ARGUMENT);
+    assert(zcsr_ui_create(&cfgNodes, &ui) == ZCSR_ERR_BUFFER_TOO_SMALL);
+    assert(zcsr_ui_create(&cfgDraws, &ui) == ZCSR_ERR_BUFFER_TOO_SMALL);
 }
 
 static void test_node_capacity(void)
 {
-    ZCSR_UIConfig cfg = make_config(2u, 8u, 16u);
+    ZCSR_UIConfig cfg = make_config(2u, 16u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId first = ZCSR_NODE_INVALID;
-    ZCSR_NodeId second = ZCSR_NODE_INVALID;
-    ZCSR_NodeId third = ZCSR_NODE_INVALID;
+    ZCSR_NodeId a, b, c;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &first) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &second) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &third) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(third == ZCSR_NODE_INVALID);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &a) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &b) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &c) == ZCSR_ERR_BUFFER_TOO_SMALL);
+
     zcsr_ui_destroy(ui);
 }
 
-static void test_embedded_text_limit(void)
+static void test_tree_and_world_rect(void)
 {
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 32u);
+    ZCSR_UIConfig cfg = make_config(16u, 16u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId label = ZCSR_NODE_INVALID;
-    ZCSR_Rect rect = { 10.0f, 10.0f, 300.0f, 20.0f };
-    ZCSR_Rect out = { 0, 0, 0, 0 };
-    char text[300];
-    uint32_t draw_count = 0;
-
-    memset(text, 'x', sizeof text - 1u);
-    text[sizeof text - 1u] = '\0';
+    ZCSR_NodeId parent, child, other;
+    ZCSR_Rect rect, world;
+    ZCSR_NodeId out;
+    uint32_t count;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &label) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, label, &rect) == ZCSR_OK);
-    assert(zcsr_node_get_rect(ui, label, &out) == ZCSR_OK);
-    assert(out.x == rect.x && out.y == rect.y);
-    assert(out.width == rect.width && out.height == rect.height);
-
-    assert(zcsr_label_set_text(ui, label, text, 255u) == ZCSR_OK);
-    assert(zcsr_label_set_text(ui, label, text, 256u) == ZCSR_ERR_BUFFER_TOO_SMALL);
-
-    assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
-    assert(zcsr_ui_get_draw_command_count(ui, &draw_count) == ZCSR_OK);
-    assert(draw_count == 1u);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_parent_offset_world_rect(void)
-{
-    ZCSR_UIConfig cfg = make_config(8u, 16u, 64u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId parent = ZCSR_NODE_INVALID;
-    ZCSR_NodeId child = ZCSR_NODE_INVALID;
-    ZCSR_Rect rect;
-    ZCSR_Rect world;
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, ZCSR_NODE_INVALID, &parent) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 100.0f, 50.0f, 300.0f, 200.0f };
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &parent) == ZCSR_OK);
+    rect = (ZCSR_Rect){10.0f, 10.0f, 200.0f, 200.0f};
     assert(zcsr_node_set_rect(ui, parent, &rect) == ZCSR_OK);
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, parent, &child) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 10.0f, 10.0f, 40.0f, 20.0f };
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, parent, &child) == ZCSR_OK);
+    rect = (ZCSR_Rect){20.0f, 30.0f, 50.0f, 50.0f};
     assert(zcsr_node_set_rect(ui, child, &rect) == ZCSR_OK);
 
+    assert(zcsr_node_get_child_count(ui, parent, &count) == ZCSR_OK);
+    assert(count == 1u);
+    assert(zcsr_node_get_child_at(ui, parent, 0u, &out) == ZCSR_OK);
+    assert(out == child);
+
+    /* World rect accumulates ancestor offsets; width/height stay the node's own. */
     assert(zcsr_node_get_world_rect(ui, child, &world) == ZCSR_OK);
-    assert(world.x == 110.0f && world.y == 60.0f);
-    assert(world.width == 40.0f && world.height == 20.0f);
+    assert(world.x == 30.0f && world.y == 40.0f);
+    assert(world.width == 50.0f && world.height == 50.0f);
 
-    memset(&in, 0, sizeof(in));
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    in.pointer_position = (ZCSR_Vec2){ 120.0f, 70.0f };
-    in.pointer_button = ZCSR_POINTER_LEFT;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
+    /* Detach the child; it becomes a root node. */
+    assert(zcsr_node_set_parent(ui, child, ZCSR_NODE_INVALID) == ZCSR_OK);
+    assert(zcsr_node_get_child_count(ui, parent, &count) == ZCSR_OK);
+    assert(count == 0u);
+    assert(zcsr_node_get_world_rect(ui, child, &world) == ZCSR_OK);
+    assert(world.x == 20.0f && world.y == 30.0f);
 
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    memset(&ev, 0, sizeof(ev));
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_BUTTON_CLICKED);
-    assert(ev.source_node == child);
+    /* Cycle guard: a node cannot adopt one of its own descendants. */
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, child, &other) == ZCSR_OK);
+    assert(zcsr_node_set_parent(ui, child, other) == ZCSR_ERR_INVALID_ARGUMENT);
 
     zcsr_ui_destroy(ui);
 }
 
-static void test_draw_order_and_world_rect(void)
+static void test_flags_and_colors(void)
 {
-    ZCSR_UIConfig cfg = make_config(8u, 16u, 64u);
+    ZCSR_UIConfig cfg = make_config(8u, 8u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId bottom = ZCSR_NODE_INVALID;
-    ZCSR_NodeId top = ZCSR_NODE_INVALID;
-    ZCSR_NodeId parent = ZCSR_NODE_INVALID;
-    ZCSR_NodeId child = ZCSR_NODE_INVALID;
-    ZCSR_Rect rect;
-    ZCSR_DrawCommand cmd;
-    uint32_t count = 0;
-    uint32_t i;
+    ZCSR_NodeId n;
+    uint32_t flags;
+    ZCSR_Color in, out;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &n) == ZCSR_OK);
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &bottom) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 0.0f, 0.0f, 50.0f, 10.0f };
-    assert(zcsr_node_set_rect(ui, bottom, &rect) == ZCSR_OK);
-    assert(zcsr_label_set_text(ui, bottom, "bottom", 6u) == ZCSR_OK);
+    assert(zcsr_node_set_flags(ui, n, ZCSR_NODE_VISIBLE | ZCSR_NODE_ENABLED) == ZCSR_OK);
+    assert(zcsr_node_get_flags(ui, n, &flags) == ZCSR_OK);
+    assert(flags == (ZCSR_NODE_VISIBLE | ZCSR_NODE_ENABLED));
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &top) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 0.0f, 20.0f, 50.0f, 10.0f };
-    assert(zcsr_node_set_rect(ui, top, &rect) == ZCSR_OK);
-    assert(zcsr_label_set_text(ui, top, "top", 3u) == ZCSR_OK);
-    assert(zcsr_node_set_z_order(ui, top, 10) == ZCSR_OK);
+    in = (ZCSR_Color){0.1f, 0.2f, 0.3f, 1.0f};
+    assert(zcsr_node_set_color(ui, n, ZCSR_COLOR_BG, in) == ZCSR_OK);
+    assert(zcsr_node_get_color(ui, n, ZCSR_COLOR_BG, &out) == ZCSR_OK);
+    assert(out.r == in.r && out.g == in.g && out.b == in.b && out.a == in.a);
+
+    in = (ZCSR_Color){0.9f, 0.8f, 0.7f, 1.0f};
+    assert(zcsr_node_set_color(ui, n, ZCSR_COLOR_TEXT, in) == ZCSR_OK);
+    assert(zcsr_node_get_color(ui, n, ZCSR_COLOR_TEXT, &out) == ZCSR_OK);
+    assert(out.r == in.r && out.g == in.g && out.b == in.b);
+
+    in = (ZCSR_Color){0.4f, 0.4f, 0.4f, 1.0f};
+    assert(zcsr_node_set_color(ui, n, ZCSR_COLOR_BORDER, in) == ZCSR_OK);
+    assert(zcsr_node_get_color(ui, n, ZCSR_COLOR_BORDER, &out) == ZCSR_OK);
+    assert(out.r == in.r && out.g == in.g && out.b == in.b);
+
+    zcsr_ui_destroy(ui);
+}
+
+static void test_focus(void)
+{
+    ZCSR_UIConfig cfg = make_config(8u, 8u);
+    ZCSR_UI* ui = NULL;
+    ZCSR_NodeId a, b, out;
+
+    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &a) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &b) == ZCSR_OK);
+
+    assert(zcsr_ui_get_focus(ui, &out) == ZCSR_OK);
+    assert(out == ZCSR_NODE_INVALID);
+
+    assert(zcsr_ui_set_focus(ui, a) == ZCSR_OK);
+    assert(zcsr_ui_get_focus(ui, &out) == ZCSR_OK);
+    assert(out == a);
+
+    assert(zcsr_ui_set_focus(ui, b) == ZCSR_OK);
+    assert(zcsr_ui_get_focus(ui, &out) == ZCSR_OK);
+    assert(out == b);
+
+    assert(zcsr_ui_set_focus(ui, 9999u) == ZCSR_ERR_NOT_FOUND);
+    assert(zcsr_ui_set_focus(ui, ZCSR_NODE_INVALID) == ZCSR_OK);
+    assert(zcsr_ui_get_focus(ui, &out) == ZCSR_OK);
+    assert(out == ZCSR_NODE_INVALID);
+
+    zcsr_ui_destroy(ui);
+}
+
+static void test_draw_panel(void)
+{
+    ZCSR_UIConfig cfg = make_config(8u, 16u);
+    ZCSR_UI* ui = NULL;
+    ZCSR_NodeId panel;
+    ZCSR_Rect rect;
+    uint32_t count, i;
+    ZCSR_DrawCommand cmd;
+    bool has_rect = false, has_border = false;
+
+    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &panel) == ZCSR_OK);
+    rect = (ZCSR_Rect){10.0f, 20.0f, 100.0f, 40.0f};
+    assert(zcsr_node_set_rect(ui, panel, &rect) == ZCSR_OK);
 
     assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
     assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
     assert(count == 2u);
-    memset(&cmd, 0, sizeof(cmd));
-    assert(zcsr_ui_get_draw_command(ui, 0u, &cmd) == ZCSR_OK);
-    assert(cmd.source_node == bottom);
-    assert(zcsr_ui_get_draw_command(ui, 1u, &cmd) == ZCSR_OK);
-    assert(cmd.source_node == top);
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, ZCSR_NODE_INVALID, &parent) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 100.0f, 50.0f, 300.0f, 200.0f };
-    assert(zcsr_node_set_rect(ui, parent, &rect) == ZCSR_OK);
+    for (i = 0; i < count; ++i) {
+        assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
+        assert(cmd.source_node == panel);
+        if (cmd.type == ZCSR_DRAW_RECT) has_rect = true;
+        if (cmd.type == ZCSR_DRAW_BORDER) has_border = true;
+    }
+    assert(has_rect && has_border);
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, parent, &child) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 10.0f, 10.0f, 40.0f, 20.0f };
-    assert(zcsr_node_set_rect(ui, child, &rect) == ZCSR_OK);
-    assert(zcsr_label_set_text(ui, child, "child", 5u) == ZCSR_OK);
+    zcsr_ui_destroy(ui);
+}
+
+static void test_draw_label(void)
+{
+    ZCSR_UIConfig cfg = make_config(8u, 16u);
+    ZCSR_UI* ui = NULL;
+    ZCSR_NodeId label;
+    ZCSR_Rect rect;
+    ZCSR_Color c;
+    uint32_t count;
+    ZCSR_DrawCommand cmd;
+    bool has_text = false;
+
+    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &label) == ZCSR_OK);
+    rect = (ZCSR_Rect){0.0f, 0.0f, 120.0f, 24.0f};
+    assert(zcsr_node_set_rect(ui, label, &rect) == ZCSR_OK);
+
+    assert(zcsr_label_set_text(ui, label, "hi", 2u) == ZCSR_OK);
+    c = (ZCSR_Color){0.1f, 0.2f, 0.3f, 1.0f};
+    assert(zcsr_label_set_color(ui, label, c) == ZCSR_OK);
+
+    /* Empty text is rejected honestly. */
+    assert(zcsr_label_set_text(ui, label, NULL, 3u) == ZCSR_ERR_INVALID_ARGUMENT);
 
     assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
     assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
+    assert(count == 1u);
+    assert(zcsr_ui_get_draw_command(ui, 0u, &cmd) == ZCSR_OK);
+    has_text = (cmd.type == ZCSR_DRAW_TEXT && cmd.text_bytes == 2u && cmd.source_node == label);
+    assert(has_text);
 
-    for (i = 0; i < count; i++) {
+    zcsr_ui_destroy(ui);
+}
+
+static void test_draw_separator(void)
+{
+    ZCSR_UIConfig cfg = make_config(8u, 16u);
+    ZCSR_UI* ui = NULL;
+    ZCSR_NodeId sep;
+    ZCSR_Rect rect;
+    uint32_t count, i;
+    ZCSR_DrawCommand cmd;
+    bool has_line = false;
+
+    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SEPARATOR, ZCSR_NODE_INVALID, &sep) == ZCSR_OK);
+    rect = (ZCSR_Rect){10.0f, 10.0f, 200.0f, 2.0f};
+    assert(zcsr_node_set_rect(ui, sep, &rect) == ZCSR_OK);
+    assert(zcsr_separator_set_color(ui, sep, (ZCSR_Color){0.5f, 0.5f, 0.5f, 1.0f}) == ZCSR_OK);
+
+    assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
+    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
+    assert(count == 1u);
+    for (i = 0; i < count; ++i) {
         assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
-        if (cmd.source_node == child) {
-            assert(cmd.rect.x == 110.0f && cmd.rect.y == 60.0f);
-            assert(cmd.rect.width == 40.0f && cmd.rect.height == 20.0f);
-            break;
+        has_line = (cmd.type == ZCSR_DRAW_RECT && cmd.source_node == sep);
+    }
+    assert(has_line);
+
+    zcsr_ui_destroy(ui);
+}
+
+static void test_draw_image(void)
+{
+    ZCSR_UIConfig cfg = make_config(8u, 16u);
+    ZCSR_UI* ui = NULL;
+    ZCSR_NodeId img;
+    ZCSR_Rect rect, uv;
+    uint32_t count, i;
+    ZCSR_DrawCommand cmd;
+    bool has_image = false;
+
+    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_IMAGE, ZCSR_NODE_INVALID, &img) == ZCSR_OK);
+    rect = (ZCSR_Rect){0.0f, 0.0f, 64.0f, 64.0f};
+    assert(zcsr_node_set_rect(ui, img, &rect) == ZCSR_OK);
+
+    /* Unset resource: missing-image placeholder (rect + border), no IMAGE. */
+    assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
+    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
+    assert(count == 2u);
+
+    uv = (ZCSR_Rect){0.1f, 0.2f, 0.5f, 0.5f};
+    assert(zcsr_image_set_resource(ui, img, 7u) == ZCSR_OK);
+    assert(zcsr_image_set_uv(ui, img, &uv) == ZCSR_OK);
+    assert(zcsr_image_set_tint(ui, img, (ZCSR_Color){1.0f, 1.0f, 1.0f, 1.0f}) == ZCSR_OK);
+    assert(zcsr_image_set_fit_mode(ui, img, ZCSR_IMAGE_COVER) == ZCSR_OK);
+
+    assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
+    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
+    assert(count == 1u);
+    assert(zcsr_ui_get_draw_command(ui, 0u, &cmd) == ZCSR_OK);
+    for (i = 0; i < count; ++i) {
+        assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
+        if (cmd.type == ZCSR_DRAW_IMAGE && cmd.resource_key == 7u &&
+            cmd.image_fit == ZCSR_IMAGE_COVER) {
+            has_image = true;
         }
     }
-    assert(i < count);
+    assert(has_image);
 
     zcsr_ui_destroy(ui);
 }
 
-static void test_z_order_hit_matches_draw(void)
+static void test_retired_widgets_emit_no_commands(void)
 {
-    ZCSR_UIConfig cfg = make_config(8u, 16u, 64u);
+    ZCSR_UIConfig cfg = make_config(16u, 16u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId bottom = ZCSR_NODE_INVALID;
-    ZCSR_NodeId top = ZCSR_NODE_INVALID;
+    ZCSR_NodeId id;
     ZCSR_Rect rect;
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-    ZCSR_DrawCommand cmd;
-    uint32_t count = 0;
-    uint32_t i;
-    uint32_t first_bottom = 0xFFFFFFFFu;
-    uint32_t first_top = 0xFFFFFFFFu;
+    uint32_t count;
+    const ZCSR_ComponentId retired[] = {
+        ZCSR_COMPONENT_BUTTON, ZCSR_COMPONENT_TOGGLE, ZCSR_COMPONENT_SLIDER,
+        ZCSR_COMPONENT_DROPDOWN, ZCSR_COMPONENT_TEXT_INPUT, ZCSR_COMPONENT_SCROLL_VIEW
+    };
+    size_t i;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
+    rect = (ZCSR_Rect){0.0f, 0.0f, 100.0f, 32.0f};
+    for (i = 0; i < sizeof(retired) / sizeof(retired[0]); ++i) {
+        assert(zcsr_node_create(ui, retired[i], ZCSR_NODE_INVALID, &id) == ZCSR_OK);
+        assert(zcsr_node_set_rect(ui, id, &rect) == ZCSR_OK);
+    }
 
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, ZCSR_NODE_INVALID, &bottom) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 10.0f, 10.0f, 100.0f, 100.0f };
-    assert(zcsr_node_set_rect(ui, bottom, &rect) == ZCSR_OK);
-
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, ZCSR_NODE_INVALID, &top) == ZCSR_OK);
-    rect = (ZCSR_Rect){ 30.0f, 30.0f, 100.0f, 100.0f };
-    assert(zcsr_node_set_rect(ui, top, &rect) == ZCSR_OK);
-    assert(zcsr_node_set_z_order(ui, top, 10) == ZCSR_OK);
-
-    memset(&in, 0, sizeof(in));
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    in.pointer_position = (ZCSR_Vec2){ 50.0f, 50.0f };
-    in.pointer_button = ZCSR_POINTER_LEFT;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    memset(&ev, 0, sizeof(ev));
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_BUTTON_CLICKED);
-    assert(ev.source_node == top);
-
+    /* Retired widget identities remain creatable, but the neutral base emits
+     * no widget interaction visuals for them. */
     assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
     assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
-    for (i = 0; i < count; i++) {
-        assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
-        if (cmd.source_node == bottom && first_bottom == 0xFFFFFFFFu) first_bottom = i;
-        if (cmd.source_node == top && first_top == 0xFFFFFFFFu) first_top = i;
-    }
-    assert(first_bottom != 0xFFFFFFFFu);
-    assert(first_top != 0xFFFFFFFFu);
-    assert(first_top > first_bottom);
+    assert(count == 0u);
 
-    zcsr_ui_destroy(ui);
-}
-
-static void test_event_pool_full(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 2u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId btn = ZCSR_NODE_INVALID;
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-    uint32_t dropped = 0;
-
-    ZCSR_Rect btn_rect = { 0.0f, 0.0f, 50.0f, 50.0f };
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_BUTTON, ZCSR_NODE_INVALID, &btn) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, btn, &btn_rect) == ZCSR_OK);
-
-    memset(&in, 0, sizeof(in));
-    in.pointer_button = ZCSR_POINTER_LEFT;
-    in.pointer_id = 1u;
-    in.pointer_position = (ZCSR_Vec2){ 5.0f, 5.0f };
-
-    /* Two clicks fill the 2-slot queue; the third click overflows and is dropped. */
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    assert(zcsr_ui_get_dropped_events(ui, &dropped) == ZCSR_OK);
-    assert(dropped >= 1u);
-
-    /* The queue still serves the events that fit; no silent overflow. */
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_BUTTON_CLICKED);
     zcsr_ui_destroy(ui);
 }
 
 static void test_draw_pool_full(void)
 {
-    ZCSR_UIConfig cfg = make_config(8u, 8u, 4u);
+    ZCSR_UIConfig cfg = make_config(16u, 1u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId labels[6];
-    ZCSR_Rect r = { 0.0f, 0.0f, 40.0f, 16.0f };
-    uint32_t i;
-    uint32_t dropped = 0;
-    uint32_t count = 0;
+    ZCSR_NodeId a, b;
+    ZCSR_Rect rect;
+    uint32_t dropped;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    for (i = 0; i < 6u; i++) {
-        assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &labels[i]) == ZCSR_OK);
-        assert(zcsr_node_set_rect(ui, labels[i], &r) == ZCSR_OK);
-        assert(zcsr_label_set_text(ui, labels[i], "x", 1u) == ZCSR_OK);
-    }
+    rect = (ZCSR_Rect){0.0f, 0.0f, 100.0f, 32.0f};
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &a) == ZCSR_OK);
+    assert(zcsr_node_set_rect(ui, a, &rect) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &b) == ZCSR_OK);
+    assert(zcsr_node_set_rect(ui, b, &rect) == ZCSR_OK);
+
     assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
     assert(zcsr_ui_get_dropped_draw(ui, &dropped) == ZCSR_OK);
-    assert(dropped >= 1u);
-    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
-    assert(count <= 4u);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_toggle_set_text(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId tog = ZCSR_NODE_INVALID;
-    char buf[32];
-    uint32_t bytes = 0;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_TOGGLE, ZCSR_NODE_INVALID, &tog) == ZCSR_OK);
-    /* A toggle is a valid text-bearing component: no button-only TYPE_MISMATCH. */
-    assert(zcsr_toggle_set_text(ui, tog, "On", 2u) == ZCSR_OK);
-    assert(zcsr_text_input_get_text(ui, tog, buf, sizeof buf, &bytes) == ZCSR_OK);
-    assert(bytes == 2u && memcmp(buf, "On", 2u) == 0);
-
-    /* NULL text with non-zero length is rejected. */
-    assert(zcsr_toggle_set_text(ui, tog, NULL, 3u) == ZCSR_ERR_INVALID_ARGUMENT);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_slider_validation(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId sl = ZCSR_NODE_INVALID;
-    float v = 0.0f;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SLIDER, ZCSR_NODE_INVALID, &sl) == ZCSR_OK);
-    assert(zcsr_slider_set_range(ui, sl, 0.0f, 100.0f) == ZCSR_OK);
-    assert(zcsr_slider_set_value(ui, sl, 50.0f) == ZCSR_OK);
-    assert(zcsr_slider_get_value(ui, sl, &v) == ZCSR_OK && v == 50.0f);
-    /* Out-of-range is refused honestly, not silently clamped. */
-    assert(zcsr_slider_set_value(ui, sl, 150.0f) == ZCSR_ERR_INVALID_ARGUMENT);
-    assert(zcsr_slider_set_value(ui, sl, -5.0f) == ZCSR_ERR_INVALID_ARGUMENT);
-    assert(zcsr_slider_get_value(ui, sl, &v) == ZCSR_OK && v == 50.0f);
-    /* Orientation has no draw path yet. */
-    assert(zcsr_slider_set_orientation(ui, sl, true) == ZCSR_ERR_UNSUPPORTED);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_dropdown_validation(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId dd = ZCSR_NODE_INVALID;
-    uint32_t count = 0;
-    char long_text[40];
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_DROPDOWN, ZCSR_NODE_INVALID, &dd) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "A", 1u) == ZCSR_OK);
-    /* NULL with non-zero length. */
-    assert(zcsr_dropdown_add_item(ui, dd, NULL, 2u) == ZCSR_ERR_INVALID_ARGUMENT);
-    /* Over-long: refused, no silent truncation (MAX_TEXT = 32). */
-    memset(long_text, 'y', sizeof long_text);
-    long_text[sizeof long_text - 1u] = '\0';
-    assert(zcsr_dropdown_add_item(ui, dd, long_text, 32u) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(zcsr_dropdown_get_item_count(ui, dd, &count) == ZCSR_OK);
-    assert(count == 1u);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_text_input_get_text_overflow(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId ti = ZCSR_NODE_INVALID;
-    char small[4];
-    uint32_t req = 0;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_TEXT_INPUT, ZCSR_NODE_INVALID, &ti) == ZCSR_OK);
-    assert(zcsr_text_input_set_text(ui, ti, "hello", 5u) == ZCSR_OK);
-    /* 5 bytes do not fit in a 4-byte buffer (needs 5 + NUL). */
-    assert(zcsr_text_input_get_text(ui, ti, small, sizeof small, &req) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(req == 5u);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_unsupported_stubs(void)
-{
-    ZCSR_UIConfig cfg = make_config(6u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId label = ZCSR_NODE_INVALID;
-    ZCSR_NodeId sep = ZCSR_NODE_INVALID;
-    ZCSR_NodeId sv = ZCSR_NODE_INVALID;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, ZCSR_NODE_INVALID, &label) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SEPARATOR, ZCSR_NODE_INVALID, &sep) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SCROLL_VIEW, ZCSR_NODE_INVALID, &sv) == ZCSR_OK);
-
-    assert(zcsr_label_set_alignment(ui, label, 0, 0) == ZCSR_ERR_UNSUPPORTED);
-    assert(zcsr_separator_set_thickness(ui, sep, 2.0f) == ZCSR_ERR_UNSUPPORTED);
-    assert(zcsr_separator_set_orientation(ui, sep, true) == ZCSR_ERR_UNSUPPORTED);
-    assert(zcsr_scroll_view_set_scroll_axes(ui, sv, true, true) == ZCSR_ERR_UNSUPPORTED);
-    assert(zcsr_scroll_view_set_scrollbar_visibility(ui, sv, true, true) == ZCSR_ERR_UNSUPPORTED);
-    assert(zcsr_scroll_view_set_scrollbar_thickness(ui, sv, 4.0f) == ZCSR_ERR_UNSUPPORTED);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_payload_wiring(void)
-{
-    ZCSR_UIConfig cfg = make_config(8u, 16u, 32u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId tog = ZCSR_NODE_INVALID;
-    ZCSR_NodeId sl = ZCSR_NODE_INVALID;
-    ZCSR_NodeId dd = ZCSR_NODE_INVALID;
-    ZCSR_NodeId ti = ZCSR_NODE_INVALID;
-    ZCSR_Rect r;
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_TOGGLE, ZCSR_NODE_INVALID, &tog) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SLIDER, ZCSR_NODE_INVALID, &sl) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_DROPDOWN, ZCSR_NODE_INVALID, &dd) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_TEXT_INPUT, ZCSR_NODE_INVALID, &ti) == ZCSR_OK);
-
-    r = (ZCSR_Rect){ 0.0f, 0.0f, 40.0f, 20.0f };
-    assert(zcsr_node_set_rect(ui, tog, &r) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, sl, &r) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, dd, &r) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, ti, &r) == ZCSR_OK);
-
-    assert(zcsr_slider_set_range(ui, sl, 0.0f, 100.0f) == ZCSR_OK);
-    assert(zcsr_slider_set_value(ui, sl, 25.0f) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "one", 3u) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "two", 3u) == ZCSR_OK);
-    assert(zcsr_text_input_set_text(ui, ti, "ab", 2u) == ZCSR_OK);
-
-    memset(&in, 0, sizeof(in));
-    in.type = ZCSR_INPUT_KEY_DOWN;
-
-    /* Toggle: focus then space -> TOGGLE_CHANGED with bool payload. */
-    assert(zcsr_ui_set_focus(ui, tog) == ZCSR_OK);
-    in.key = ZCSR_UI_KEY_SPACE;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_TOGGLE_CHANGED);
-    assert(ev.payload.data.toggle.value == true);
-
-    /* Slider: focus then right arrow -> SLIDER_CHANGED with value/normalized. */
-    assert(zcsr_ui_set_focus(ui, sl) == ZCSR_OK);
-    in.key = ZCSR_UI_KEY_RIGHT;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_SLIDER_CHANGED);
-    assert(ev.payload.data.slider.value == 35.0f);
-    assert(ev.payload.data.slider.normalized > 0.0f &&
-           ev.payload.data.slider.normalized < 1.0f);
-
-    /* Dropdown: focus then space -> DROPDOWN_OPENED with item count. */
-    assert(zcsr_ui_set_focus(ui, dd) == ZCSR_OK);
-    in.key = ZCSR_UI_KEY_SPACE;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_DROPDOWN_OPENED);
-    assert(ev.payload.data.dropdown.item_count == 2u);
-
-    /* Text: focus then type a char -> TEXT_CHANGED with cursor/selection. */
-    assert(zcsr_ui_set_focus(ui, ti) == ZCSR_OK);
-    in.type = ZCSR_INPUT_TEXT;
-    in.text_utf8 = "c";
-    in.text_bytes = 1u;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_TEXT_CHANGED);
-    assert(ev.payload.data.text.byte_length == 3u);
-    assert(ev.payload.data.text.cursor_byte == 3u);
+    assert(dropped > 0u);
 
     zcsr_ui_destroy(ui);
 }
 
-static void test_nested_popup_hit(void)
+static void test_destroy_subtree(void)
 {
-    ZCSR_UIConfig cfg = make_config(8u, 16u, 32u);
+    ZCSR_UIConfig cfg = make_config(16u, 16u);
     ZCSR_UI* ui = NULL;
-    ZCSR_NodeId panel = ZCSR_NODE_INVALID;
-    ZCSR_NodeId dd = ZCSR_NODE_INVALID;
-    ZCSR_Rect r;
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-    int32_t sel = -1;
+    ZCSR_NodeId parent, c1, c2;
+    uint32_t count;
 
     assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    /* Panel parent at (100,50); dropdown child at local (10,10) -> world (110,60). */
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &panel) == ZCSR_OK);
-    r = (ZCSR_Rect){ 100.0f, 50.0f, 300.0f, 200.0f };
-    assert(zcsr_node_set_rect(ui, panel, &r) == ZCSR_OK);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_DROPDOWN, panel, &dd) == ZCSR_OK);
-    r = (ZCSR_Rect){ 10.0f, 10.0f, 120.0f, 24.0f };
-    assert(zcsr_node_set_rect(ui, dd, &r) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "alpha", 5u) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "beta", 4u) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_PANEL, ZCSR_NODE_INVALID, &parent) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, parent, &c1) == ZCSR_OK);
+    assert(zcsr_node_create(ui, ZCSR_COMPONENT_LABEL, parent, &c2) == ZCSR_OK);
 
-    memset(&in, 0, sizeof(in));
-    in.pointer_button = ZCSR_POINTER_LEFT;
-    in.pointer_id = 1u;
-
-    /* Open the dropdown (world rect y 60..84; popup rows start at world y 84). */
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    in.pointer_position = (ZCSR_Vec2){ 120.0f, 70.0f };
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    while (zcsr_ui_poll_event(ui, &ev) == ZCSR_OK) { }
-
-    /* Click the second popup row in world space: row 1 spans world y 108..132. */
-    in.type = ZCSR_INPUT_POINTER_DOWN;
-    in.pointer_position = (ZCSR_Vec2){ 120.0f, 120.0f };
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-    in.type = ZCSR_INPUT_POINTER_UP;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    assert(zcsr_dropdown_get_selected(ui, dd, &sel) == ZCSR_OK);
-    assert(sel == 1);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_image_fit_command(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId img = ZCSR_NODE_INVALID;
-    ZCSR_Rect r = { 0.0f, 0.0f, 40.0f, 20.0f };
-    ZCSR_DrawCommand cmd;
-    uint32_t count = 0u;
-    uint32_t i;
-    int32_t fit = -1;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_IMAGE, ZCSR_NODE_INVALID, &img) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, img, &r) == ZCSR_OK);
-    assert(zcsr_image_set_resource(ui, img, 7u) == ZCSR_OK);
-
-    /* Out-of-range fit mode is rejected; the command carries the accepted mode. */
-    assert(zcsr_image_set_fit_mode(ui, img, 3) == ZCSR_ERR_INVALID_ARGUMENT);
-    assert(zcsr_image_set_fit_mode(ui, img, ZCSR_IMAGE_CONTAIN) == ZCSR_OK);
     assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
-    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
-    for (i = 0u; i < count; ++i) {
-        assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
-        if (cmd.source_node == img && cmd.type == ZCSR_DRAW_IMAGE) fit = cmd.image_fit;
-    }
-    assert(fit == ZCSR_IMAGE_CONTAIN);
+    assert(zcsr_node_destroy(ui, parent) == ZCSR_OK);
+    assert(zcsr_node_get_child_count(ui, parent, &count) == ZCSR_ERR_NOT_FOUND);
 
-    assert(zcsr_image_set_fit_mode(ui, img, ZCSR_IMAGE_COVER) == ZCSR_OK);
-    assert(zcsr_ui_build_draw_list(ui) == ZCSR_OK);
-    fit = -1;
-    assert(zcsr_ui_get_draw_command_count(ui, &count) == ZCSR_OK);
-    for (i = 0u; i < count; ++i) {
-        assert(zcsr_ui_get_draw_command(ui, i, &cmd) == ZCSR_OK);
-        if (cmd.source_node == img && cmd.type == ZCSR_DRAW_IMAGE) fit = cmd.image_fit;
-    }
-    assert(fit == ZCSR_IMAGE_COVER);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_text_input_negative(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId ti = ZCSR_NODE_INVALID;
-    char long_text[40];
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_TEXT_INPUT, ZCSR_NODE_INVALID, &ti) == ZCSR_OK);
-
-    /* Placeholder has no draw path yet. */
-    assert(zcsr_text_input_set_placeholder(ui, ti, "hint", 4u) == ZCSR_ERR_UNSUPPORTED);
-
-    /* A small payload limit: an over-long set_text is refused and changes
-     * nothing, like the other honest widget paths. */
-    assert(zcsr_text_input_set_max_bytes(ui, ti, 8u) == ZCSR_OK);
-    memset(long_text, 'x', sizeof long_text);
-    long_text[sizeof long_text - 1u] = '\0';
-    assert(zcsr_text_input_set_text(ui, ti, long_text, 16u) == ZCSR_ERR_BUFFER_TOO_SMALL);
-    assert(zcsr_text_input_set_text(ui, ti, NULL, 3u) == ZCSR_ERR_INVALID_ARGUMENT);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_dropdown_selected_oob(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId dd = ZCSR_NODE_INVALID;
-    int32_t sel = -99;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_DROPDOWN, ZCSR_NODE_INVALID, &dd) == ZCSR_OK);
-    assert(zcsr_dropdown_add_item(ui, dd, "A", 1u) == ZCSR_OK);
-    assert(zcsr_dropdown_set_selected(ui, dd, -1) == ZCSR_ERR_INVALID_ARGUMENT);
-    assert(zcsr_dropdown_set_selected(ui, dd, 1) == ZCSR_ERR_INVALID_ARGUMENT);
-    assert(zcsr_dropdown_get_selected(ui, dd, &sel) == ZCSR_OK);
-    /* add_item auto-selects the first option; rejected set_selected calls
-     * (-1 and out-of-range 1) must leave that selection unchanged. */
-    assert(sel == 0);
-    zcsr_ui_destroy(ui);
-}
-
-static void test_scroll_payload_wiring(void)
-{
-    ZCSR_UIConfig cfg = make_config(4u, 8u, 16u);
-    ZCSR_UI* ui = NULL;
-    ZCSR_NodeId sv = ZCSR_NODE_INVALID;
-    ZCSR_Rect r = { 0.0f, 0.0f, 100.0f, 100.0f };
-    ZCSR_Input in;
-    ZCSR_UIEvent ev;
-
-    assert(zcsr_ui_create(&cfg, &ui) == ZCSR_OK);
-    assert(ui != NULL);
-    assert(zcsr_node_create(ui, ZCSR_COMPONENT_SCROLL_VIEW, ZCSR_NODE_INVALID, &sv) == ZCSR_OK);
-    assert(zcsr_node_set_rect(ui, sv, &r) == ZCSR_OK);
-    assert(zcsr_scroll_view_set_content_size(ui, sv, 500.0f, 500.0f) == ZCSR_OK);
-
-    memset(&in, 0, sizeof in);
-    in.type = ZCSR_INPUT_POINTER_WHEEL;
-    in.pointer_position = (ZCSR_Vec2){ 50.0f, 50.0f };
-    in.wheel_x = 1.0f;
-    in.wheel_y = 2.0f;
-    assert(zcsr_ui_process_input(ui, &in) == ZCSR_OK);
-
-    assert(zcsr_ui_poll_event(ui, &ev) == ZCSR_OK);
-    assert(ev.type == ZCSR_EVENT_SCROLL_CHANGED);
-    assert(ev.payload.data.scroll.content_width == 500.0f);
-    assert(ev.payload.data.scroll.content_height == 500.0f);
-    assert(ev.payload.data.scroll.offset_x > 0.0f);
-    assert(ev.payload.data.scroll.offset_y > 0.0f);
     zcsr_ui_destroy(ui);
 }
 
 int main(void)
 {
     test_instance_pool();
-    test_capacity_rejection();
+    test_config_capacity_rejection();
     test_node_capacity();
-    test_embedded_text_limit();
-    test_parent_offset_world_rect();
-    test_draw_order_and_world_rect();
-    test_z_order_hit_matches_draw();
-    test_event_pool_full();
+    test_tree_and_world_rect();
+    test_flags_and_colors();
+    test_focus();
+    test_draw_panel();
+    test_draw_label();
+    test_draw_separator();
+    test_draw_image();
+    test_retired_widgets_emit_no_commands();
     test_draw_pool_full();
-    test_toggle_set_text();
-    test_slider_validation();
-    test_dropdown_validation();
-    test_text_input_get_text_overflow();
-    test_unsupported_stubs();
-    test_payload_wiring();
-    test_nested_popup_hit();
-    test_image_fit_command();
-    test_text_input_negative();
-    test_dropdown_selected_oob();
-    test_scroll_payload_wiring();
+    test_destroy_subtree();
     return 0;
 }

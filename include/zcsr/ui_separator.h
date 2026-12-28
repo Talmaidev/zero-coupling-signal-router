@@ -1,16 +1,14 @@
 #ifndef ZCSR_UI_SEPARATOR_H
 #define ZCSR_UI_SEPARATOR_H
+/* Neutral separator primitive: a geometric line derived from the node rect.
+ * The color routes to the node border color; orientation and thickness are
+ * derived at draw time and have no setter storage. */
 #include "zcsr/ui_types.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 typedef struct ZCSR_UI ZCSR_UI;
-/* Orientation is derived from the rect aspect at draw time and thickness is
- * fixed; both setters have no storage and return ZCSR_ERR_UNSUPPORTED. The
- * color setter is supported and routes to the node background color. */
-ZCSR_Result zcsr_separator_set_orientation(ZCSR_UI*, ZCSR_NodeId, bool);
 ZCSR_Result zcsr_separator_set_color(ZCSR_UI*, ZCSR_NodeId, ZCSR_Color);
-ZCSR_Result zcsr_separator_set_thickness(ZCSR_UI*, ZCSR_NodeId, float);
 #ifdef __cplusplus
 }
 #endif

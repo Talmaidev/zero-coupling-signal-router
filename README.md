@@ -37,22 +37,16 @@ The required renderer buffer size is returned by `zcsr_gl_renderer_bytes_require
 
 ## Build
 
-The ZCSR umbrella checkout provides the workspace-level build entry `tools/zcsr_build.sh`, a pure POSIX sh script; run it through a POSIX shell on Linux, macOS, Git Bash, MSYS2 or WSL.
-
-```
-sh tools/zcsr_build.sh --config Release
-```
-
-Useful entry arguments: `--only <component>` to select a component, `--build-root <dir>` for an out-of-tree build root, and `--dry-run` to print the plan without creating a build tree. The build root must stay outside every component checkout; the entry rejects a root inside the workspace.
-
-To build the engine standalone:
+This engine is built standalone with CMake. In-tree builds are blocked by a repository guard; configure into an out-of-tree build root:
 
 ```
 cmake -S <engine-checkout> -B <out-of-tree-build-root>/engine/main -DCMAKE_BUILD_TYPE=Release
 cmake --build <out-of-tree-build-root>/engine/main --config Release
 ```
 
-In-tree builds are blocked by a repository guard. The complete CMake option list and defaults are in the root `CMakeLists.txt`; relevant opt-in options include `ZCSR_ENABLE_BOX2D` (fetches Box2D v3.1.1 at configure time, off by default) and `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` to override the media prebuilt roots. Reproduction commands and opt-in sanitizer/fuzz presets are in `docs/TESTING.md`.
+The workspace-level umbrella build entry that drives every component checkout together belongs to the umbrella checkout repository; its shell entry, component selection, build-root and dry-run options are documented in that repository, not in this engine README.
+
+The complete CMake option list and defaults are in the root `CMakeLists.txt`; relevant opt-in options include `ZCSR_ENABLE_BOX2D` (fetches Box2D v3.1.1 at configure time, off by default) and `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` to override the media prebuilt roots. Reproduction commands and opt-in sanitizer/fuzz presets are in `docs/TESTING.md`.
 
 ## Platforms
 

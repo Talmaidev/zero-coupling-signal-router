@@ -1,5 +1,8 @@
 #ifndef ZCSR_UI_IMAGE_H
 #define ZCSR_UI_IMAGE_H
+/* Neutral image primitive: stores the resource binding, UV rect, tint and fit
+ * mode that the neutral draw list turns into an IMAGE command. No interaction
+ * behavior. */
 #include "zcsr/ui_types.h"
 #ifdef __cplusplus
 extern "C" {

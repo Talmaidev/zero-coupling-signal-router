@@ -1,8 +1,12 @@
 #ifndef ZCSR_UI_TYPES_H
 #define ZCSR_UI_TYPES_H
-/* ZCSR UI Runtime — public type definitions.
+/* ZCSR UI neutral base — public type definitions.
+ *
  * This header is the single source of truth for result codes, identities,
- * geometry, colors and node flags shared across all primitives. */
+ * geometry, colors and node flags shared across the neutral node tree and the
+ * geometry draw list. Interaction (hover / pressed / popup, input pumping,
+ * event dispatch, widget value editing) is owned by the UIM Runtime; the
+ * engine base exposes no interaction state machine. */
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -28,7 +32,6 @@ typedef enum ZCSR_Result {
 /* ---- Identities ---- */
 typedef uint32_t ZCSR_NodeId;
 typedef uint32_t ZCSR_ComponentId;
-typedef uint32_t ZCSR_EventType;
 typedef uint32_t ZCSR_PropertyId;
 
 #define ZCSR_NODE_INVALID ((ZCSR_NodeId)0u)
@@ -39,18 +42,24 @@ typedef uint32_t ZCSR_PropertyId;
  * static table in modules/ui/ui.c is the single registry. There is no runtime
  * registration API, no string-name lookup and no heap registry entry; an
  * unregistered id is rejected fail-closed at zcsr_node_create. New built-in
- * components are added by extending that static table at compile time only. */
+ * components are added by extending that static table at compile time only.
+ *
+ * Panel / Label / Separator / Image remain neutral geometry primitives in the
+ * engine draw list; Button / Toggle / Slider / Dropdown / TextInput /
+ * ScrollView identities are retained for stable cross-repo mapping, but their
+ * former interaction behavior and product state are no longer part of the
+ * engine base (owned by the UIM Runtime). */
 typedef enum ZCSR_Component {
     ZCSR_COMPONENT_PANEL       = 0x5A430001u,
     ZCSR_COMPONENT_BUTTON      = 0x5A430002u,
-    ZCSR_COMPONENT_TOGGLE      = 0x5A430003u,
-    ZCSR_COMPONENT_SLIDER      = 0x5A430004u,
-    ZCSR_COMPONENT_DROPDOWN    = 0x5A430005u,
-    ZCSR_COMPONENT_LABEL       = 0x5A430006u,
-    ZCSR_COMPONENT_SEPARATOR   = 0x5A430007u,
-    ZCSR_COMPONENT_IMAGE       = 0x5A430008u,
-    ZCSR_COMPONENT_TEXT_INPUT  = 0x5A430009u,
-    ZCSR_COMPONENT_SCROLL_VIEW = 0x5A43000Au
+    ZCSR_COMPONENT_TOGGLE       = 0x5A430003u,
+    ZCSR_COMPONENT_SLIDER       = 0x5A430004u,
+    ZCSR_COMPONENT_DROPDOWN     = 0x5A430005u,
+    ZCSR_COMPONENT_LABEL        = 0x5A430006u,
+    ZCSR_COMPONENT_SEPARATOR    = 0x5A430007u,
+    ZCSR_COMPONENT_IMAGE        = 0x5A430008u,
+    ZCSR_COMPONENT_TEXT_INPUT   = 0x5A430009u,
+    ZCSR_COMPONENT_SCROLL_VIEW  = 0x5A43000Au
 } ZCSR_Component;
 
 /* ---- Geometry ---- */

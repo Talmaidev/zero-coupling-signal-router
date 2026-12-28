@@ -1,21 +1,28 @@
 #ifndef ZCSR_UI_H
 #define ZCSR_UI_H
-/* ZCSR UI Runtime — top-level instance and node-tree API.
- * Single event queue, single draw list per instance. Zero-heap: instances come
- * from a fixed module pool, and node/event/draw storage is fixed inside each
- * instance. Capacity above the fixed limits is rejected at create time.
+/* ZCSR UI neutral base — top-level instance and node-tree API.
  *
- * Capacity contract: node/event/draw counts are bounded by the fixed compile-time
- * macros ZCSR_UI_MAX_NODE_COUNT / ZCSR_UI_MAX_EVENT_COUNT /
- * ZCSR_UI_MAX_DRAW_COMMAND_COUNT (modules/ui/ui_internal.h). A config value above
- * those limits is rejected with ZCSR_ERR_BUFFER_TOO_SMALL; a zero event/draw
- * capacity falls back to one slot. The runtime does not resize pools on demand.
+ * This engine base owns only the neutral node tree, geometry, colors, focus id
+ * and the geometry draw list. Interaction (hover / pressed / popup, input
+ * pumping, pointer capture, event dispatch, widget value editing) has been
+ * handed over to the UIM Runtime; the engine exposes no interaction state
+ * machine and no input/event queue.
  *
- * Component state: built-in component state lives in fixed inline node storage;
- * the runtime allocates no per-node heap and exposes no callback or registration
- * API. A caller that admits a statically linked component keeps its own private
- * state in caller-provided or fixed storage and binds it through the opaque
- * ZCSR_NodeId handle; the handle never exposes the internal node layout. */
+ * Zero-heap: instances come from a fixed module pool, and node/draw storage
+ * is fixed inside each instance. Capacity above the fixed limits is rejected
+ * at create time.
+ *
+ * Capacity contract: node/draw counts are bounded by the fixed compile-time
+ * macros ZCSR_UI_MAX_NODE_COUNT / ZCSR_UI_MAX_DRAW_COMMAND_COUNT
+ * (modules/ui/ui_internal.h). A config value above those limits is rejected
+ * with ZCSR_ERR_BUFFER_TOO_SMALL; a zero draw capacity falls back to one slot.
+ * The runtime does not resize pools on demand.
+ *
+ * Component state: built-in neutral geometry lives in fixed inline node
+ * storage; the base allocates no per-node heap and exposes no callback or
+ * registration API. A caller keeps its own product state in caller-provided
+ * storage and binds it through the opaque ZCSR_NodeId handle; the handle
+ * never exposes the internal node layout. */
 #include "zcsr/ui_types.h"
 
 #ifdef __cplusplus
@@ -26,7 +33,6 @@ typedef struct ZCSR_UI ZCSR_UI;
 
 typedef struct ZCSR_UIConfig {
     uint32_t max_nodes;
-    uint32_t event_queue_capacity;
     uint32_t draw_command_capacity;
     float viewport_width;
     float viewport_height;
@@ -55,15 +61,14 @@ ZCSR_Result zcsr_node_get_parent(const ZCSR_UI* ui, ZCSR_NodeId node_id, ZCSR_No
 ZCSR_Result zcsr_node_get_child_count(const ZCSR_UI* ui, ZCSR_NodeId node_id, uint32_t* out);
 ZCSR_Result zcsr_node_get_child_at(const ZCSR_UI* ui, ZCSR_NodeId node_id, uint32_t index, ZCSR_NodeId* out);
 
-/* ---- Focus ---- */
+/* ---- Focus id (neutral; the UIM Runtime owns focus behavior) ---- */
 ZCSR_Result zcsr_ui_set_focus(ZCSR_UI* ui, ZCSR_NodeId node_id);
 ZCSR_Result zcsr_ui_get_focus(const ZCSR_UI* ui, ZCSR_NodeId* out_node_id);
 
-/* ---- Fixed-pool overflow counters ----
- * The event queue and draw list are fixed-size. When they fill, overflowing
- * events / commands are dropped rather than silently kept; these accessors
- * report how many were dropped since create (zero after destroy). */
-ZCSR_Result zcsr_ui_get_dropped_events(const ZCSR_UI* ui, uint32_t* out_count);
+/* ---- Fixed-pool overflow counter ----
+ * The draw list is fixed-size. When it fills, overflowing commands are
+ * dropped rather than silently kept; this accessor reports how many were
+ * dropped since create (zero after destroy). */
 ZCSR_Result zcsr_ui_get_dropped_draw(const ZCSR_UI* ui, uint32_t* out_count);
 
 /* ---- Style colors (editor-adjustable) ---- */

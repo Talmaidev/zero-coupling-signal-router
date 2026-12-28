@@ -1,8 +1,10 @@
 #ifndef ZCSR_UI_DRAW_V2_H
 #define ZCSR_UI_DRAW_V2_H
-/* ZCSR UI Runtime — abstract draw command list.
+/* ZCSR UI neutral base — abstract geometry draw command list.
  * No GPU handles, no GL/VK/DX calls in this layer. A host backend consumes
- * the command list and turns it into real rendering. */
+ * the command list and turns it into real rendering. The commands carry
+ * neutral geometry only; widget interaction visuals are owned by the UIM
+ * Runtime. */
 #include "zcsr/ui_types.h"
 
 #ifdef __cplusplus

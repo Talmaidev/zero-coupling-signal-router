@@ -275,6 +275,18 @@ target_link_libraries(ui_runtime_test PRIVATE zcsr_ui zcsr_core)
 target_include_directories(ui_runtime_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 add_test(NAME ui_runtime COMMAND ui_runtime_test)
 
+# Neutral Paint pipeline: headless CPU contract tests (order, clip stack, DPI
+# scissor, UTF-8 TextRun, texture handle generation, fence retire, immutability).
+# 中立 Paint 链路：无头 CPU 契约测试（顺序、裁剪栈、DPI scissor、UTF-8 TextRun、
+# 纹理句柄代际、fence 退役、不可变性）。
+add_executable(ui_paint_test test_ui_paint.c)
+target_link_libraries(ui_paint_test PRIVATE zcsr_ui_paint zcsr_core)
+target_include_directories(ui_paint_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME ui_paint COMMAND ui_paint_test)
+set_tests_properties(ui_paint PROPERTIES
+    TIMEOUT ${ZCSR_FAST_TEST_TIMEOUT}
+    LABELS "module;ui;paint;fast")
+
 # Projection-space bundles: attachment must be refused with a reason when the
 # host cannot satisfy the declared needs (perspective on painter order).
 add_executable(space_attach_test test_space_attach.c)

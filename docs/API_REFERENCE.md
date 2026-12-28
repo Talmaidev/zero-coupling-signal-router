@@ -22,7 +22,7 @@ header instead of copying a prototype that could drift.
 | Assets / imaging / media | `assets.h`, `resource.h`, `file_service.h`, `image.h`, `image_animation.h`, `font.h`, `font_atlas.h`, `video.h` |
 | Scene | `scene.h`, `scene_io.h`, `scene_render.h`, `scene_submit.h` |
 | Game / runtime data | `collision.h`, `save.h`, `culling.h`, `mesh_presets.h` |
-| UI | `ui.h`, `ui_event.h`, `ui_types.h`, `ui_button.h`, `ui_toggle.h`, `ui_slider.h`, `ui_dropdown.h`, `ui_label.h`, `ui_separator.h`, `ui_image.h`, `ui_text_input.h`, `ui_text_edit.h`, `ui_scroll_view.h`, `ui_input.h`, `ui_draw_v2.h`, `ui_gl_backend.h`, `ui_gl_render_v2.h`, `ui_i18n.h` |
+| UI | `ui.h`, `ui_types.h`, `ui_label.h`, `ui_separator.h`, `ui_image.h`, `ui_text_edit.h`, `ui_draw_v2.h`, `ui_gl_backend.h`, `ui_gl_render_v2.h`, `ui_i18n.h` |
 
 
 ## Rules
@@ -684,53 +684,17 @@ prototypes.
 | `zcsr_node_get_child_at` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_ui_set_focus` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_ui_get_focus` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_get_dropped_events` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_ui_get_dropped_draw` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_node_set_color` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_node_get_color` | `include/zcsr/ui.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_poll_event` | `include/zcsr/ui_event.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_peek_event` | `include/zcsr/ui_event.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_clear_events` | `include/zcsr/ui_event.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | — | `include/zcsr/ui_types.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_button_set_text` | `include/zcsr/ui_button.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_button_set_enabled` | `include/zcsr/ui_button.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_toggle_set_value` | `include/zcsr/ui_toggle.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_toggle_get_value` | `include/zcsr/ui_toggle.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_toggle_set_text` | `include/zcsr/ui_toggle.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_toggle_set_enabled` | `include/zcsr/ui_toggle.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_set_range` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_set_step` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_set_value` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_get_value` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_set_orientation` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_slider_set_enabled` | `include/zcsr/ui_slider.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_clear_items` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_add_item` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_set_selected` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_get_selected` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_get_item_count` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_get_item_text` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_set_max_popup_height` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_dropdown_set_enabled` | `include/zcsr/ui_dropdown.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_label_set_text` | `include/zcsr/ui_label.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_label_set_color` | `include/zcsr/ui_label.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_label_set_alignment` | `include/zcsr/ui_label.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_separator_set_orientation` | `include/zcsr/ui_separator.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_separator_set_color` | `include/zcsr/ui_separator.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_separator_set_thickness` | `include/zcsr/ui_separator.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_image_set_resource` | `include/zcsr/ui_image.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_image_set_uv` | `include/zcsr/ui_image.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_image_set_tint` | `include/zcsr/ui_image.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_image_set_fit_mode` | `include/zcsr/ui_image.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_text` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_get_text` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_max_bytes` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_read_only` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_placeholder` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_cursor` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_get_cursor` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_selection` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_text_input_set_enabled` | `include/zcsr/ui_text_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_text_utf8_codepoint (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_text_utf8_decode (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_text_utf8_valid (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
@@ -752,15 +716,6 @@ prototypes.
 | `zcsr_text_set_cursor (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_text_select_all (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_text_set_selection (inline)` | `include/zcsr/ui_text_edit.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_content_size` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_offset` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_get_offset` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_scroll_axes` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_scrollbar_visibility` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_scrollbar_thickness` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_scroll_view_set_enabled` | `include/zcsr/ui_scroll_view.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_process_input` | `include/zcsr/ui_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| `zcsr_ui_release_pointer` | `include/zcsr/ui_input.h` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | `zcsr_ui_build_draw_list` | `include/zcsr/ui_draw_v2.h` | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_ui_get_draw_command_count` | `include/zcsr/ui_draw_v2.h` | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
 | `zcsr_ui_get_draw_command` | `include/zcsr/ui_draw_v2.h` | [RENDER2D_CONTRACT.md](RENDER2D_CONTRACT.md) |
