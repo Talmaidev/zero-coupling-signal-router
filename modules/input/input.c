@@ -77,7 +77,7 @@ static bool zcsr_input_push(zcsr_input* input, zcsr_key_event event) {
 }
 
 static void zcsr_input_record_key(zcsr_input* input, zcsr_keycode key, zcsr_key_action action,
-                                  bool text) {
+                                  bool text, bool repeat) {
     if (!input) return;
     if (text) {
         /* Text is not a physical key. Win32 WM_CHAR carries a character, but
@@ -85,16 +85,17 @@ static void zcsr_input_record_key(zcsr_input* input, zcsr_keycode key, zcsr_key_
          * 文本不是物理按键。Win32 WM_CHAR 携带字符，但公开契约只把 `key`
          * 留给 ZCSR_KEY_*。 */
         key = ZCSR_KEY_NONE;
+        repeat = false;
     } else {
         if (key == ZCSR_KEY_NONE || key >= ZCSR_KEY_COUNT) return;
         input->key_down[key] = (action == ZCSR_KEY_DOWN) ? 1u : 0u;
     }
-    zcsr_input_push(input, (zcsr_key_event){ key, action, text });
+    zcsr_input_push(input, (zcsr_key_event){ key, action, text, repeat });
 }
 
 bool zcsr_input_inject_key(zcsr_input* input, zcsr_keycode key, zcsr_key_action action) {
     if (!input || key == ZCSR_KEY_NONE || key >= ZCSR_KEY_COUNT) return false;
-    zcsr_input_record_key(input, key, action, false);
+    zcsr_input_record_key(input, key, action, false, false);
     return true;
 }
 
@@ -121,7 +122,7 @@ static void zcsr_input_release_all(zcsr_input* input) {
     for (uint32_t k = 1u; k < (uint32_t)ZCSR_KEY_COUNT; ++k) {
         if (input->key_down[k]) {
             input->key_down[k] = 0u;
-            zcsr_input_push(input, (zcsr_key_event){ (zcsr_keycode)k, ZCSR_KEY_UP, false });
+            zcsr_input_push(input, (zcsr_key_event){ (zcsr_keycode)k, ZCSR_KEY_UP, false, false });
         }
     }
 }
@@ -165,7 +166,7 @@ static void zcsr_input_sync_modifiers(zcsr_input* input) {
         zcsr_keycode key = zcsr_map_key((WPARAM)vk);
         if (key == ZCSR_KEY_NONE || !input->key_down[key]) continue;
         if ((GetAsyncKeyState((int)vk) & 0x8000) == 0) {
-            zcsr_input_record_key(input, key, ZCSR_KEY_UP, false);
+            zcsr_input_record_key(input, key, ZCSR_KEY_UP, false, false);
         }
     }
 }
@@ -205,17 +206,23 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
                  * IME / SendInput(KEYEVENTF_UNICODE) / 辅助输入走的不是虚拟键码，
                  * 真正的字符在下一条 WM_CHAR 里。 */
                 packet_pending = true;
-            } else if ((msg.lParam & (1L << 30)) == 0) {
-                zcsr_input_record_key(input, zcsr_map_key(msg.wParam), ZCSR_KEY_DOWN, false);
+            } else {
+                /* Bit 30 marks a repeated key-down while the key is held.
+                 * Forward it with repeat=true instead of dropping it so
+                 * text-editing consumers (terminal Backspace/Delete/arrows)
+                 * receive continuous repeats; consumers that treat shortcuts
+                 * as single edges can ignore repeat events. */
+                bool repeat = (msg.lParam & (1L << 30)) != 0;
+                zcsr_input_record_key(input, zcsr_map_key(msg.wParam), ZCSR_KEY_DOWN, false, repeat);
             }
         } else if (msg.message == WM_CHAR) {
             if (packet_pending && msg.wParam >= 32u && msg.wParam < 127u) {
-                zcsr_input_record_key(input, ZCSR_KEY_NONE, ZCSR_KEY_DOWN, true);
+                zcsr_input_record_key(input, ZCSR_KEY_NONE, ZCSR_KEY_DOWN, true, false);
             }
             packet_pending = false;
         } else if (msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) {
             if (msg.wParam == VK_PACKET) packet_pending = false;
-            else zcsr_input_record_key(input, zcsr_map_key(msg.wParam), ZCSR_KEY_UP, false);
+            else zcsr_input_record_key(input, zcsr_map_key(msg.wParam), ZCSR_KEY_UP, false, false);
         } else if (msg.message == WM_KILLFOCUS ||
                    (msg.message == WM_ACTIVATE && LOWORD(msg.wParam) == WA_INACTIVE)) {
             /* When focus leaves this window (e.g. opening a system file dialog),
@@ -266,7 +273,7 @@ bool zcsr_input_android_event(zcsr_input* input, AInputEvent* event) {
         zcsr_input_record_key(
             input, key,
             action == AKEY_EVENT_ACTION_DOWN ? ZCSR_KEY_DOWN : ZCSR_KEY_UP,
-            false);
+            false, false);
     }
     return true;
 }
@@ -333,7 +340,8 @@ static void kb_key(void* data, struct wl_keyboard* kb, uint32_t serial,
     (void)kb; (void)serial; (void)time;
     if (!input) return;
     zcsr_input_record_key(input, zcsr_map_key(key),
-                          state == WL_KEYBOARD_KEY_STATE_PRESSED ? ZCSR_KEY_DOWN : ZCSR_KEY_UP, false);
+                          state == WL_KEYBOARD_KEY_STATE_PRESSED ? ZCSR_KEY_DOWN : ZCSR_KEY_UP,
+                          false, false);
 }
 static void kb_modifiers(void* data, struct wl_keyboard* kb, uint32_t serial,
                          uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
@@ -409,7 +417,7 @@ static void zcsr_input_platform_pump(zcsr_input* input, zcsr_surface* window) {
         zcsr_keycode key = zcsr_keycode_from_native(
             ZCSR_KEY_DOMAIN_X11_KEYCODE, keycode);
         zcsr_input_record_key(input, key,
-                              down ? ZCSR_KEY_DOWN : ZCSR_KEY_UP, false);
+                              down ? ZCSR_KEY_DOWN : ZCSR_KEY_UP, false, false);
     }
 
     /* Clear the pressed table when unfocused, avoiding stuck keys after Alt-Tab.
@@ -450,7 +458,7 @@ static void zcsr_input_key_trampoline(void* ctx, uint16_t keycode, int is_down) 
     zcsr_keycode key = zcsr_keycode_from_native(
         ZCSR_KEY_DOMAIN_COCOA_KEYCODE, (uint32_t)keycode);
     if (key == ZCSR_KEY_NONE) return;
-    zcsr_input_record_key(input, key, is_down ? ZCSR_KEY_DOWN : ZCSR_KEY_UP, false);
+    zcsr_input_record_key(input, key, is_down ? ZCSR_KEY_DOWN : ZCSR_KEY_UP, false, false);
 }
 
 static void zcsr_input_platform_init(zcsr_input* input, zcsr_surface* window) {

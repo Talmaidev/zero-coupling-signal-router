@@ -196,7 +196,11 @@ ZCSR_Result zcsr_paint_gl_render(zcsr_gl_renderer* renderer, const zcsr_paint_vi
                     }
                 }
                 {
-                    float scale = cmd->u.text.font_size * dpi;
+                    /* run.font_size is logical pixels; zcsr_gl_draw_text takes a
+                     * multiplier of the bound font's native raster height. */
+                    float px = cmd->u.text.font_size * dpi;
+                    float base_px = (float)zcsr_gl_font_pixel_height(renderer);
+                    float scale = base_px > 0.0f ? px / base_px : px;
                     float tw = cmd->u.text.measured_width * dpi;
                     float tx = p.x;
                     switch (cmd->u.text.align) {

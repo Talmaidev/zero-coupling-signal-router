@@ -1,5 +1,6 @@
 #include "zcsr/platform.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,6 +42,74 @@ int main(void) {
     int i;
     int found_primary = 0;
     unsigned caps = zcsr_platform_capabilities();
+
+    /* Pure size-limit conversion/validation runs without a display or surface,
+     * including headless and Android builds. */
+    {
+        int pw = -1, ph = -1;
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 640, 1.0f, &pw, &ph) != true, 200);
+        CHECK(pw != 1024 || ph != 640, 201);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 640, 1.25f, &pw, &ph) != true, 202);
+        CHECK(pw != 1280 || ph != 800, 203);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 640, 1.5f, &pw, &ph) != true, 204);
+        CHECK(pw != 1536 || ph != 960, 205);
+
+        /* Every invalid DPI value uses 1.0, preserving the requested baseline. */
+        {
+            const float invalid_dpi[] = { 0.0f, -1.25f, NAN, INFINITY };
+            for (i = 0; i < (int)(sizeof(invalid_dpi) / sizeof(invalid_dpi[0])); ++i) {
+                CHECK(zcsr_platform_logical_min_size_to_physical(
+                          1024, 640, invalid_dpi[i], &pw, &ph) != true, 206);
+                CHECK(pw != 1024 || ph != 640, 207);
+            }
+        }
+
+        /* Zero in either logical dimension clears the whole minimum pair. */
+        pw = ph = 77;
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  0, 0, 1.5f, &pw, &ph) != true, 208);
+        CHECK(pw != 0 || ph != 0, 209);
+        pw = ph = 77;
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  0, 640, 1.5f, &pw, &ph) != true, 210);
+        CHECK(pw != 0 || ph != 0, 211);
+        pw = ph = 77;
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 0, 1.5f, &pw, &ph) != true, 212);
+        CHECK(pw != 0 || ph != 0, 213);
+
+        /* Negative logical dimensions fail closed and preserve both outputs. */
+        pw = 123; ph = 456;
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  -1, 640, 1.0f, &pw, &ph) != false, 214);
+        CHECK(pw != 123 || ph != 456, 215);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, -1, 1.0f, &pw, &ph) != false, 216);
+        CHECK(pw != 123 || ph != 456, 217);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  INT_MAX, INT_MAX, 4.0f, &pw, &ph) != false, 218);
+        CHECK(pw != 123 || ph != 456, 219);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 640, 1.0f, NULL, &ph) != false, 220);
+        CHECK(zcsr_platform_logical_min_size_to_physical(
+                  1024, 640, 1.0f, &pw, NULL) != false, 221);
+
+        /* Physical limits: 0 disables only its own bound/axis; negatives and
+         * contradictory positive ranges are rejected. */
+        CHECK(zcsr_platform_validate_size_limits(0, 0, 0, 0) != true, 222);
+        CHECK(zcsr_platform_validate_size_limits(0, 240, 1280, 720) != true, 223);
+        CHECK(zcsr_platform_validate_size_limits(800, 600, 0, 0) != true, 224);
+        CHECK(zcsr_platform_validate_size_limits(800, 0, 0, 720) != true, 225);
+        CHECK(zcsr_platform_validate_size_limits(-1, 0, 0, 0) != false, 226);
+        CHECK(zcsr_platform_validate_size_limits(0, -1, 0, 0) != false, 227);
+        CHECK(zcsr_platform_validate_size_limits(0, 0, -1, 0) != false, 228);
+        CHECK(zcsr_platform_validate_size_limits(0, 0, 0, -1) != false, 229);
+        CHECK(zcsr_platform_validate_size_limits(800, 240, 400, 720) != false, 230);
+        CHECK(zcsr_platform_validate_size_limits(320, 800, 1280, 400) != false, 231);
+    }
 
     /* Headless builds have no display backend: nothing to assert against a
      * real window.  The capability word is the authoritative signal. */
@@ -212,6 +281,11 @@ int main(void) {
                 CHECK(zcsr_surface_set_size_limits(s, 320, 800, 1280, 400) != false, 37);
                 /* 38: all zero (no limits) returns true */
                 CHECK(zcsr_surface_set_size_limits(s, 0, 0, 0, 0) != true, 38);
+                /* 49: zero minimum width clears only that bound; other axes remain. */
+                CHECK(zcsr_surface_set_size_limits(s, 0, 240, 1280, 720) != true, 49);
+                /* 50: zero maximum is allowed even below a positive minimum. */
+                CHECK(zcsr_surface_set_size_limits(s, 800, 600, 0, 0) != true, 50);
+                CHECK(zcsr_surface_set_size_limits(s, 0, 0, 0, 0) != true, 51);
                 /* 39: re-set valid limits returns true */
                 CHECK(zcsr_surface_set_size_limits(s, 400, 300, 1024, 768) != true, 39);
                 /* 40: enter fullscreen */
@@ -220,8 +294,8 @@ int main(void) {
                 CHECK(zcsr_surface_set_size_limits(s, 200, 150, 800, 600) != true, 41);
                 /* 42: leave fullscreen */
                 CHECK(zcsr_surface_set_mode(s, ZCSR_WINDOW_WINDOWED) == false, 42);
-                /* 43: platform support — Android/macOS return false, Win/Linux return true */
-#if defined(__ANDROID__) || defined(__APPLE__)
+                /* 43: Android rejects limits; Win32/Linux/macOS accept them. */
+#if defined(__ANDROID__)
                 CHECK(zcsr_surface_set_size_limits(s, 100, 100, 800, 600) != false, 43);
 #else
                 CHECK(zcsr_surface_set_size_limits(s, 100, 100, 800, 600) != true, 43);

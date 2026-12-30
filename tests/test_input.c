@@ -70,7 +70,7 @@ static void test_input(void) {
     CK("inject A down -> true",           zcsr_input_inject_key(in, ZCSR_KEY_A, ZCSR_KEY_DOWN) == true);
     CK("inject A down state",             zcsr_input_is_down(in, ZCSR_KEY_A) == true);
     CK("inject A event queued",           zcsr_input_poll(in, &ev) == true);
-    CK("inject A event code",             ev.key == ZCSR_KEY_A && ev.action == ZCSR_KEY_DOWN && ev.text == false);
+    CK("inject A event code",             ev.key == ZCSR_KEY_A && ev.action == ZCSR_KEY_DOWN && ev.text == false && ev.repeat == false);
     CK("inject A up -> true",             zcsr_input_inject_key(in, ZCSR_KEY_A, ZCSR_KEY_UP) == true);
     CK("inject A up state",               zcsr_input_is_down(in, ZCSR_KEY_A) == false);
     CK("inject A up event queued",        zcsr_input_poll(in, &ev) == true);

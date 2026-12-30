@@ -171,13 +171,38 @@ void zcsr_surface_set_dpi_callback(
     void* user
 );
 
+/* Validate physical client-area min/max limits, independent of any surface or
+ * backend capability. A zero bound means "no limit" on that axis. Returns false
+ * for negative values, or when both bounds on an axis are positive and min>max.
+ * 校验物理像素客户区尺寸限制；0 表示该轴不限，仅当同轴上下限均为正时检查 min>max。 */
+bool zcsr_platform_validate_size_limits(
+    int min_w, int min_h,
+    int max_w, int max_h
+);
+
+/* Convert a logical minimum client-size pair (96-DPI units) to physical pixels.
+ * A non-finite or non-positive dpi_scale falls back to 1.0f. Positive dimensions
+ * are rounded to the nearest pixel and clamped to at least 1; overflow returns
+ * false. Negative dimensions are rejected first. Otherwise, if either dimension
+ * is zero, BOTH outputs become zero to clear the minimum-size pair. On failure
+ * outputs are untouched. Returns false when either output pointer is NULL.
+ * 逻辑最小客户区换算：先拒绝负值；否则任一维为 0 则输出 0×0（清除整对最小尺寸）；
+ * 非法 DPI 回退 1.0；正数就近取整并至少为 1，超出 int 范围时失败；失败不改输出。 */
+bool zcsr_platform_logical_min_size_to_physical(
+    int logical_w, int logical_h,
+    float dpi_scale,
+    int* physical_w, int* physical_h
+);
+
 /*
- * Set minimum and maximum client-area sizes for the window.
- * A value of 0 means "no limit" on that axis.
- * Returns false for negative values or when min > max on the same axis.
+ * Set minimum and maximum client-area sizes in PHYSICAL pixels (not logical
+ * 96-DPI units). A value of 0 means "no limit" on that axis.
+ * Returns false for negative values or when both bounds on an axis are positive
+ * and min > max.
  * On Windows the limits are hard-enforced (WM_GETMINMAXINFO).
  * On Linux they are WM hints (XSizeHints); the window manager may ignore them.
- * On Android/macOS this is unsupported and returns false.
+ * On macOS they are applied through contentMinSize/contentMaxSize; Android is
+ * unsupported and returns false.
  * Limits may be set while fullscreen; they take effect after leaving fullscreen.
  */
 bool zcsr_surface_set_size_limits(

@@ -37,6 +37,9 @@ void zcsr_font_atlas_begin_frame(zcsr_font_atlas*);
  * Used by callers that draw from a top-left origin and need a baseline. */
 bool zcsr_font_atlas_get_metrics(const zcsr_font_atlas*, zcsr_font_metrics_info* out);
 
+/* Native rasterization pixel height of the atlas font (0 when unavailable). */
+int zcsr_font_atlas_pixel_height(const zcsr_font_atlas*);
+
 /* Enqueue a UTF-8 text string for drawing. Origin is the baseline position.
  * Enqueue-only: actual draw happens at zcsr_gl_flush.
  * New glyphs are rasterized and uploaded to the atlas on demand. */

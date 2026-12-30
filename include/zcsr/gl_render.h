@@ -296,6 +296,9 @@ void zcsr_gl_draw_text(zcsr_gl_renderer*, const char* utf8, float x, float y, fl
 struct zcsr_font_atlas;
 void zcsr_gl_set_font_atlas(zcsr_gl_renderer*, struct zcsr_font_atlas* atlas);
 struct zcsr_font_atlas* zcsr_gl_get_font_atlas(zcsr_gl_renderer*);
+/* Native glyph height in pixels of the currently bound text backend: the TTF
+ * atlas pixel_height when bound, 8 for the built-in bitmap font, 0 if none. */
+int zcsr_gl_font_pixel_height(const zcsr_gl_renderer*);
 
 /* Convenience: read a TTF/OTF file and bind it in one call. `buffer` holds the TTF
  * bytes, the zcsr_font instance and the atlas; size it with

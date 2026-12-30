@@ -48,6 +48,9 @@ void zcsr_font_destroy(zcsr_font*);
 
 bool zcsr_font_get_metrics(const zcsr_font*, zcsr_font_metrics_info* out);
 
+/* Rasterization pixel height this font was loaded with (0 for NULL). */
+int zcsr_font_pixel_height(const zcsr_font* font);
+
 /* Rasterize a single codepoint to an A8 bitmap.
  * glyph_buffer must be at least zcsr_font_glyph_buffer_bytes(font) bytes.
  * Returns false if codepoint not found or buffer too small.

@@ -90,6 +90,7 @@ typedef struct {
     bool            text;   /* Win32 WM_CHAR/IME character, not a physical key;
                                Linux/Android/macOS text is delivered by
                                zcsr_input_ext_take_text instead */
+    bool            repeat; /* auto-repeat DOWN event while the key is held */
 } zcsr_key_event;
 
 typedef struct zcsr_input zcsr_input; /* opaque */

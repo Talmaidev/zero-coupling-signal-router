@@ -32,14 +32,22 @@ static int expect_event(zcsr_input* in, zcsr_keycode key, zcsr_key_action action
         ++fails;
         return 0;
     }
-    if (ev.key != key || ev.action != action || ev.text) {
-        printf("FAIL: expected key=%u action=%d, got key=%u action=%d text=%d\n",
+    if (ev.key != key || ev.action != action || ev.text || ev.repeat) {
+        printf("FAIL: expected key=%u action=%d (non-repeat), got key=%u action=%d text=%d repeat=%d\n",
                (unsigned)key, (int)action, (unsigned)ev.key,
-               (int)ev.action, ev.text ? 1 : 0);
+               (int)ev.action, ev.text ? 1 : 0, ev.repeat ? 1 : 0);
         ++fails;
         return 0;
     }
     return 1;
+}
+
+static void post_key_auto_repeat(HWND hwnd, WPARAM vk) {
+    /* Bit 30 set marks an auto-repeat WM_KEYDOWN while the key stays held. */
+    if (!PostMessageA(hwnd, WM_KEYDOWN, vk, (LPARAM)(1L << 30))) {
+        printf("FAIL: PostMessageA(WM_KEYDOWN repeat, vk=%u)\n", (unsigned)vk);
+        ++fails;
+    }
 }
 
 int main(void) {
@@ -98,11 +106,38 @@ int main(void) {
     expect_event(in, ZCSR_KEY_DELETE, ZCSR_KEY_DOWN);
     expect_event(in, ZCSR_KEY_DELETE, ZCSR_KEY_UP);
 
+    /* Held Backspace: initial press then auto-repeat WM_KEYDOWN (bit 30 set)
+     * and final release. The repeat must stay in the queue with repeat=true. */
+    post_key(hwnd, WM_KEYDOWN, VK_BACK);
+    post_key_auto_repeat(hwnd, VK_BACK);
+    post_key_auto_repeat(hwnd, VK_BACK);
+    post_key(hwnd, WM_KEYUP, VK_BACK);
+    zcsr_input_pump(in, surface);
+    {
+        zcsr_key_event ev;
+        expect_event(in, ZCSR_KEY_BACKSPACE, ZCSR_KEY_DOWN);
+        if (zcsr_input_poll(in, &ev) &&
+            ev.key == ZCSR_KEY_BACKSPACE && ev.action == ZCSR_KEY_DOWN &&
+            !ev.text && ev.repeat) {
+            CK("first Backspace repeat flagged", true);
+        } else {
+            CK("first Backspace repeat flagged", false);
+        }
+        if (zcsr_input_poll(in, &ev) &&
+            ev.key == ZCSR_KEY_BACKSPACE && ev.action == ZCSR_KEY_DOWN &&
+            !ev.text && ev.repeat) {
+            CK("second Backspace repeat flagged", true);
+        } else {
+            CK("second Backspace repeat flagged", false);
+        }
+        expect_event(in, ZCSR_KEY_BACKSPACE, ZCSR_KEY_UP);
+    }
+
     zcsr_surface_destroy(surface);
     if (fails) {
         printf("input_win32_pump: %d failure(s)\n", fails);
         return 1;
     }
-    printf("input_win32_pump: PASS (WM_KEYDOWN/UP -> ZCSR_KEY_F5/ESC/S/DELETE)\n");
+    printf("input_win32_pump: PASS (WM_KEYDOWN/UP + auto-repeat -> ZCSR_KEY_*)\n");
     return 0;
 }

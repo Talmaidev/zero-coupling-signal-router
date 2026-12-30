@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -69,18 +70,60 @@ void zcsr_surface_set_dpi_callback(
     s->dpi_user = callback ? user : NULL;
 }
 
+bool zcsr_platform_validate_size_limits(
+    int min_w, int min_h,
+    int max_w, int max_h
+) {
+    if (min_w < 0 || min_h < 0 || max_w < 0 || max_h < 0) return false;
+    if ((min_w > 0 && max_w > 0 && min_w > max_w) ||
+        (min_h > 0 && max_h > 0 && min_h > max_h)) return false;
+    return true;
+}
+
+bool zcsr_platform_logical_min_size_to_physical(
+    int logical_w, int logical_h,
+    float dpi_scale,
+    int* physical_w, int* physical_h
+) {
+    double scale;
+    double scaled_w, scaled_h;
+    int out_w, out_h;
+
+    if (!physical_w || !physical_h) return false;
+    if (logical_w < 0 || logical_h < 0) return false;
+
+    /* A partially zero minimum cannot describe a rectangular client area.
+     * Match the shell's clear semantics: 0 in either dimension clears both. */
+    if (logical_w == 0 || logical_h == 0) {
+        *physical_w = 0;
+        *physical_h = 0;
+        return true;
+    }
+
+    scale = (isfinite(dpi_scale) && dpi_scale > 0.0f) ? (double)dpi_scale : 1.0;
+    scaled_w = floor((double)logical_w * scale + 0.5);
+    scaled_h = floor((double)logical_h * scale + 0.5);
+    if (scaled_w > (double)INT_MAX || scaled_h > (double)INT_MAX) return false;
+
+    out_w = (int)scaled_w;
+    out_h = (int)scaled_h;
+    if (out_w < 1) out_w = 1;
+    if (out_h < 1) out_h = 1;
+    *physical_w = out_w;
+    *physical_h = out_h;
+    return true;
+}
+
 bool zcsr_surface_set_size_limits(
     zcsr_surface* s,
     int min_w, int min_h,
     int max_w, int max_h
 ) {
     if (!s || !s->in_use) return false;
-    /* Capability check is owned by the backend leaf: Android / macOS /
-     * unknown platforms do not support window size limits. */
+    if (!zcsr_platform_validate_size_limits(min_w, min_h, max_w, max_h)) return false;
+    /* Capability check is owned by the backend leaf: Android does not support
+     * window size limits. */
     if (!zcsr_platform_supports_size_limits()) return false;
-    if (min_w < 0 || min_h < 0 || max_w < 0 || max_h < 0) return false;
-    if ((min_w > 0 && max_w > 0 && min_w > max_w) ||
-        (min_h > 0 && max_h > 0 && min_h > max_h)) return false;
     s->min_w = min_w;
     s->min_h = min_h;
     s->max_w = max_w;

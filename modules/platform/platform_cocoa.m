@@ -650,10 +650,10 @@ bool zcsr_surface_reset_cursor(zcsr_surface* s) {
     return false;
 }
 
-/* macOS does not expose min/max window limits through the common size-limit
- * flow; zcsr_surface_apply_size_limits above is retained for internal use. */
+/* zcsr_surface_apply_size_limits above maps the physical-pixel contract to
+ * AppKit content points and enforces both minimum and maximum content sizes. */
 bool zcsr_platform_supports_size_limits(void) {
-    return false;
+    return true;
 }
 
 /* No AppKit API to request a display refresh rate; honest false. */

@@ -334,3 +334,7 @@ bool zcsr_font_atlas_get_metrics(const zcsr_font_atlas* a, zcsr_font_metrics_inf
     if (!a || !a->font || !out) return false;
     return zcsr_font_get_metrics(a->font, out);
 }
+
+int zcsr_font_atlas_pixel_height(const zcsr_font_atlas* a) {
+    return (a && a->font) ? zcsr_font_pixel_height(a->font) : 0;
+}

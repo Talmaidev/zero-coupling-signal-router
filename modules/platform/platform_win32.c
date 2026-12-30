@@ -151,6 +151,12 @@ static LRESULT CALLBACK zcsr_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (s) zcsr_surface_dispatch_focus(s, ZCSR_FOCUS_LOST);
         return result;
     }
+    if ((msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) && wp == VK_F10) {
+        /* F10 is an application shortcut key (menu activation). Letting
+         * DefWindowProc see it opens the native window menu on top of the
+         * app UI. The input pump already recorded the key event. */
+        return 0;
+    }
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 

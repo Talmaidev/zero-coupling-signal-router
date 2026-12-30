@@ -210,6 +210,12 @@ struct zcsr_font_atlas* zcsr_gl_get_font_atlas(zcsr_gl_renderer* r) {
     return r ? r->font_atlas : NULL;
 }
 
+int zcsr_gl_font_pixel_height(const zcsr_gl_renderer* r) {
+    if (!r) return 0;
+    if (r->font_atlas) return zcsr_font_atlas_pixel_height(r->font_atlas);
+    return r->font_tex ? 8 : 0;
+}
+
 static unsigned char* gt_align(unsigned char* p, size_t a) {
     uintptr_t v = (uintptr_t)p;
     return (unsigned char*)((v + a - 1u) & ~(uintptr_t)(a - 1u));

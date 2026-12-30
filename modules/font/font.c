@@ -176,6 +176,10 @@ bool zcsr_font_get_metrics(const zcsr_font* f, zcsr_font_metrics_info* out) {
     return true;
 }
 
+int zcsr_font_pixel_height(const zcsr_font* font) {
+    return font ? font->pixel_height : 0;
+}
+
 bool zcsr_font_rasterize(const zcsr_font* font, uint32_t codepoint,
                           void* glyph_buffer, size_t glyph_bytes,
                           zcsr_font_glyph_info* out) {

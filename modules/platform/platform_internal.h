@@ -153,12 +153,12 @@ void                 zcsr_copy_name(char* dst, size_t cap, const char* src);
 void                 zcsr_display_set_name(zcsr_display_info* out, const char* name);
 zcsr_display_info    zcsr_unknown_display(int id);
 
-/* Per-backend window size-limit support. True on Win32 and Linux non-Android
- * (X11/Wayland/headless); false on macOS and Android. When true, the backend
- * also provides zcsr_surface_apply_size_limits().
+/* Per-backend window size-limit support. True on Win32, macOS and non-Android
+ * Linux (X11/Wayland/headless); false on Android. When true, the backend also
+ * provides zcsr_surface_apply_size_limits().
  *
- * 各后端窗口尺寸限制支持。Win32 和 Linux 非 Android（X11/Wayland/headless）为
- * true；macOS 和 Android 为 false。为 true 时后端也提供
+ * 各后端窗口尺寸限制支持。Win32、macOS 和 Linux 非 Android
+ * （X11/Wayland/headless）为 true；Android 为 false。为 true 时后端也提供
  * zcsr_surface_apply_size_limits()。 */
 bool zcsr_platform_supports_size_limits(void);
 void zcsr_surface_apply_size_limits(zcsr_surface* s);
