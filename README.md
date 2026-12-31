@@ -48,32 +48,33 @@ The workspace-level umbrella build entry that drives every component checkout to
 
 The complete CMake option list and defaults are in the root `CMakeLists.txt`; relevant opt-in options include `ZCSR_ENABLE_BOX2D` (fetches Box2D v3.1.1 at configure time, off by default) and `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` to override the media prebuilt roots. Reproduction commands and opt-in sanitizer/fuzz presets are in `docs/TESTING.md`.
 
+On Linux, window builds need the engine's platform development packages. For X11/GLX with ALSA audio:
+
+```sh
+sudo apt-get install libx11-dev libgl1-mesa-dev libasound2-dev
+```
+
+`libxrandr-dev` is optional (refresh-rate query and exclusive-fullscreen mode switching); `libxtst-dev` is needed for the X11 input extension test. Wayland/EGL uses `wayland-client`, `wayland-scanner`, `wayland-protocols`, `libxkbcommon-dev` and `libegl1-mesa-dev`; audio can alternatively use `libpipewire-0.3-dev` + `libspa-0.2-dev`. Without window development packages, configure selects `ZCSR_LINUX_WINDOW_BACKEND=none` and builds the headless libraries and tests.
+
 ## Platforms
 
 Maintenance baselines: Windows 10+, macOS 15+, Android 13+ (API 33+), and the Linux 2026 / SteamOS current PC baseline. Older systems may run by accident; the project does not commit to compatibility shims or add artificial version gates. GL 3.3 Core / GLES 3.x context requirements, Android `minSdkVersion=33` and the macOS 15.0 deployment target are recorded in `docs/GL_BACKEND_CONTRACT.md`.
 
-Verification status is per platform and does not transfer across hosts:
-
-- Windows 10+: the CI `windows` job configures, builds Release and runs CTest; a local out-of-tree Release configure, build and CTest run has also been performed, and the local FFmpeg/libwebp prebuilt roots are probed and enabled.
-- Linux 2026 / SteamOS: CI `linux` and `linux-sanitizers` jobs configure headless, build and run CTest on the runner. A Windows-local verification does not run a native Linux build; native Linux media backend acceptance remains unverified locally.
-- macOS 15+: the CI `macos-build` job configures, builds and runs the configured CTest suite on a macOS runner; Windows-local review covers source, CMake probe paths and CI configuration statically. Real-Mac NSOpenGL and linear-frame GUI acceptance requires a macOS GUI session and is handled by `tools/verify_macos_linear.sh`; Apple hardware compile/runtime and media backend acceptance have not been observed locally.
-- Android 13+ / API 33+: the CI `android-build` job configures and builds the NDK r27c `arm64-v8a` shell target. Windows-local verification does not run an NDK or on-device build; on-device lifecycle, input and marker checks, and Android media backend acceptance, are not part of that shell target.
-
-Platform source branches cover Win32, Cocoa, X11/GLX, Wayland/EGL and Android input and AAudio audio. The full per-platform matrix, media dependency boundaries and unverified items are in `docs/PLATFORM_VERIFICATION.md`.
+Platform source branches cover Win32, Cocoa, X11/GLX, Wayland/EGL and Android input and AAudio audio. Per-platform backends, system dependencies and limitations are documented in `docs/PLATFORM_VERIFICATION.md`.
 
 ## Documentation
 
 `docs/README.md` is the documentation index. The tree keeps three ownership axes:
 
 - `docs/API_REFERENCE.md` indexes public functions with parameters, returns, ownership and error-convention pointers; public headers are the signature authority.
-- Module manuals keep their own math, physics and discrete technical classifications and evidence states.
+- Module manuals keep their own math, physics and discrete technical classifications and status.
 - `docs/ARCHITECTURE.md` owns the system boundary, the out-of-contract scope table and component relations.
 
 Other entry points:
 
 - `docs/SPACE_CONTRACT.md` — projection-space classification, bundle fields and fail-closed rules.
 - `docs/MEDIA_T0_SPEC.md` — frozen media contract: format tiers, dependency probing, decoder and seek boundaries.
-- `docs/PLATFORM_VERIFICATION.md` — per-platform build/run verification matrix and remaining unverified items.
+- `docs/PLATFORM_VERIFICATION.md` — per-platform backend/dependency notes and limitations.
 - `docs/TESTING.md` — test layering, build layout, reproduction commands and gate criteria.
 
 ## License

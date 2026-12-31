@@ -56,8 +56,7 @@ zcsr_gl_destroy(r);
 GLES 3.x 上下文校验、Android `minSdkVersion=33`、macOS deployment target 15.0；
 口径见 `docs/GL_BACKEND_CONTRACT.md` §10.1。
 
-- 平台验证状态（Windows、Linux、macOS、Android 的构建/CI 覆盖、媒体依赖边界与未验收项）
-  见 `docs/PLATFORM_VERIFICATION.md`；macOS 真实 GUI 验收以 `tools/verify_macos_linear.sh` 为准。
+- 各系统后端、系统依赖与限制见 `docs/PLATFORM_VERIFICATION.md`。
 
 - 内部版本：1.0.0（`zcsr/version.h` 的 `ZCSR_VERSION_STRING`）；测试树版本 pin 契约
   见 `docs/RELEASE_POLICY.md`。
@@ -128,7 +127,7 @@ Entry 是否存在由 layout 编译决定；调用 active tier 未编入的 symb
 `ZCSR_BUILD_ROOT` 由自己的 wrapper 覆盖。复现命令、测试分层与守卫判据见
 `docs/TESTING.md`。
 
-Windows（`-G` 为示例 generator；CI 使用 runner 默认 generator，不要照搬）：
+Windows（`-G` 为示例 generator）：
 
 ```
 cmake -S <repo> -B <build-root>/<repo>/main -G "Visual Studio 18 2026" -A x64
@@ -144,11 +143,16 @@ cmake --build <build-root>/<repo>/main -j
 ctest --test-dir <build-root>/<repo>/main --output-on-failure
 ```
 
-Linux backend dependencies：X11/GLX 需要 `libx11-dev`、`libgl1-mesa-dev`，
-`libxrandr-dev` 可选；`inputext_x11` 需要 `libxtst-dev`；Wayland/EGL 需要
+Linux 的 X11/GLX + ALSA 构建需要：
+
+```sh
+sudo apt-get install libx11-dev libgl1-mesa-dev libasound2-dev
+```
+
+`libxrandr-dev` 可选；`inputext_x11` 测试需要 `libxtst-dev`；Wayland/EGL 使用
 `wayland-client`、`wayland-scanner`、`wayland-protocols`、`libxkbcommon-dev`、
-`libegl1-mesa-dev`；audio 可选 `libpipewire-0.3-dev` + `libspa-0.2-dev` 或
-`libasound2-dev`。
+`libegl1-mesa-dev`；audio 也可用 `libpipewire-0.3-dev` + `libspa-0.2-dev`。
+缺少窗口开发包时配置使用 `ZCSR_LINUX_WINDOW_BACKEND=none`，仍可构建 headless 库与测试。
 
 macOS 15+：
 
@@ -158,9 +162,8 @@ cmake --build <build-root>/<repo>/macos -j
 ./tools/verify_macos_linear.sh
 ```
 
-GL backend entries 需要真实 GUI session。macOS CI 作业运行配置内 CTest；缺少 FFmpeg/libwebp
-时，对应 media backend 注册为显式 skip。真实 Mac 上的 NSOpenGL/linear frame GUI 验收由独立脚本
-`tools/verify_macos_linear.sh` 完成，见 `docs/PLATFORM_VERIFICATION.md`。
+GL backend 条目需要真实 GUI session。缺少 FFmpeg/libwebp 时，对应 media backend
+注册为显式 skip。macOS 的 NSOpenGL/linear frame 检查脚本为 `tools/verify_macos_linear.sh`。
 
 Android（NDK r27c，ABI `arm64-v8a`，Android 13+ / API 33+）：
 
@@ -175,7 +178,7 @@ cmake --build "<build-root>/<repo>/android-arm64" --parallel
 GLES 3.0 特性声明由 ES 3.x 运行上下文满足下限；lifecycle、input、AAudio 与 native
 marker 见 `android/README.md`；打包与设备测试脚本见 `docs/TESTING.md`。Android 可选
 FFmpeg/libwebp 走 ABI-specific prebuilt root 或 `ZCSR_FFMPEG_ROOT` / `ZCSR_LIBWEBP_ROOT` 覆盖，当前
-Android CI 壳不链接这些可选 media backend。
+Android 壳目标不链接这些可选 media backend。
 
 ## Optional media dependencies
 
