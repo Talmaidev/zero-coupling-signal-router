@@ -366,3 +366,6 @@ Cross-repo / tooling / CI alignment (internal)
   (Git Bash, MSYS2, WSL, or another POSIX sh on Windows). Documentation states
   contracts and behavior only; it does not record self-measurement counts or
   pass/fail tallies.
+
+2026-12-31
+- collision: new 3D query header include/zcsr/collision_3d.h + modules/collision/collision_3d.c (sphere sweep as exact rounded-box query; ray/box/sphere overlaps); tests/test_collision_3d.c + CTest collision_3d
