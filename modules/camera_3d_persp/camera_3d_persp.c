@@ -133,7 +133,7 @@ bool zcsr_camera_3d_persp_view_make(const zcsr_camera_3d_persp* c,
     /* Closed-form Euler equivalent of the LookAt F x U_ref residual: the
      * basis cross product F x R. In a valid orthonormal basis |F x R| = 1;
      * reject only when it collapses toward zero (degenerate / non-finite
-     * pair of axes). Threshold matches the 1e-6 plan EPS: length >= 1e-6. */
+     * pair of axes). Threshold uses a 1e-6 epsilon: length >= 1e-6. */
     {
         float vx = fy * rz - fz * ry;
         float vy = fz * rx - fx * rz;
